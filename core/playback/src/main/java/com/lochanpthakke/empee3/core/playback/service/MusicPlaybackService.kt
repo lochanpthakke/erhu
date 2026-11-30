@@ -77,15 +77,21 @@ class MusicPlaybackService : MediaLibraryService() {
 
     private var mediaLibrarySession: MediaLibrarySession? = null
     private lateinit var serviceScope: CoroutineScope
+    private var sessionArtworkPlayer: com.erhu.erhu.core.playback.service.SessionArtworkPlayer? = null
+    private var sessionArtworkLoader: SongArtworkBitmapLoader? = null
 
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + dispatchers.main)
         val artworkLoader = SongArtworkBitmapLoader(this)
+        sessionArtworkLoader = artworkLoader
         setMediaNotificationProvider(com.erhu.erhu.core.playback.service.StableArtworkNotificationProvider(this, artworkLoader))
 
+        val artworkPlayer = com.erhu.erhu.core.playback.service.SessionArtworkPlayer(player, artworkLoader)
+        sessionArtworkPlayer = artworkPlayer
+
         val sessionPlayer =
-            object : ForwardingPlayer(player) {
+            object : ForwardingPlayer(artworkPlayer) {
                 override fun play() {
                     if (Build.VERSION.SDK_INT >= 35) ensurePlaybackForeground()
                     super.play()
@@ -228,6 +234,10 @@ class MusicPlaybackService : MediaLibraryService() {
             release()
             mediaLibrarySession = null
         }
+        sessionArtworkPlayer?.close()
+        sessionArtworkPlayer = null
+        sessionArtworkLoader?.close()
+        sessionArtworkLoader = null
         serviceScope.cancel()
         super.onDestroy()
     }
