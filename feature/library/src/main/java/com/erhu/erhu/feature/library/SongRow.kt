@@ -1,6 +1,8 @@
 package com.erhu.erhu.feature.library
 
-import androidx.compose.foundation.basicMarquee
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,20 +56,18 @@ fun SongRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.title,
-                modifier = Modifier.basicMarquee(),
+                modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                 style = TextStyles.itemTitle,
                 color = if (isHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "${song.artist} • ${song.album}",
-                modifier = Modifier.basicMarquee(),
+            com.erhu.erhu.core.designsystem.component.MetadataSubtitle(
+                artist = song.artist,
+                album = song.album,
                 style = TextStyles.itemSubtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         trailing()

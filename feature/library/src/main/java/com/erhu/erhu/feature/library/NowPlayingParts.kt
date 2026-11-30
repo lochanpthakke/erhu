@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -319,6 +322,7 @@ private fun CardMetadata(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
+                modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                 text = track.title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
@@ -349,7 +353,7 @@ private fun CardMetadata(
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { textLayoutResult = it },
                     modifier =
-                        Modifier.pointerInput(annotatedString) {
+                        Modifier.metadataMarquee(com.erhu.erhu.core.model.MetadataTextField.ARTIST).pointerInput(annotatedString) {
                             detectTapGestures { offset ->
                                 val layout = textLayoutResult ?: return@detectTapGestures
                                 val charOffset = layout.getOffsetForPosition(offset)
@@ -363,6 +367,7 @@ private fun CardMetadata(
                 )
             } else {
                 Text(
+                    modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
                     text = track.artist,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -379,15 +384,17 @@ private fun CardMetadata(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
-                        if (albumId != null && onOpenAlbum != null) {
-                            Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onOpenAlbum(albumId) },
-                            )
-                        } else {
-                            Modifier
-                        },
+                        Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE).then(
+                            if (albumId != null && onOpenAlbum != null) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onOpenAlbum(albumId) },
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
         }

@@ -272,6 +272,9 @@ private fun NavigationSettingsSubPage(
     onBack: () -> Unit,
 ) {
     val defaultStartSection by viewModel.defaultStartSection.collectAsState()
+    val marquee by viewModel.textDisplayPreferences.collectAsState()
+    val autoDownloadLyrics by viewModel.autoDownloadLyrics.collectAsState()
+    var preferenceError by remember { mutableStateOf<String?>(null) }
     val navigationSetup by viewModel.navigationSetup.collectAsState()
     val setup = navigationSetup
     val context = LocalContext.current
@@ -294,6 +297,40 @@ private fun NavigationSettingsSubPage(
                 }
             }
         }
+        SettingsSection(title = stringResource(R.string.settings_marquee_title)) {
+            SettingsGroup {
+                listOf(
+                    Triple(com.erhu.erhu.core.model.MetadataTextField.SONG_TITLE, R.string.settings_marquee_song_titles, marquee.songTitles),
+                    Triple(com.erhu.erhu.core.model.MetadataTextField.ALBUM_TITLE, R.string.settings_marquee_album_titles, marquee.albumTitles),
+                    Triple(com.erhu.erhu.core.model.MetadataTextField.ARTIST, R.string.settings_marquee_artists, marquee.artists),
+                ).forEach { (field, label, checked) ->
+                    row {
+                        SettingsSwitchRow(title = stringResource(label), checked = checked, onCheckedChange = { enabled ->
+                            scope.launch {
+                                preferenceError = null
+                                val result = viewModel.setMarquee(field, enabled)
+                                if (result is AppResult.Error) preferenceError = result.error.localizedMessage(context)
+                            }
+                        })
+                    }
+                }
+            }
+        }
+        SettingsSection(title = stringResource(R.string.settings_lyrics_title)) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.settings_auto_download_lyrics),
+                summary = stringResource(R.string.settings_auto_download_lyrics_summary),
+                checked = autoDownloadLyrics,
+                onCheckedChange = { enabled ->
+                    scope.launch {
+                        preferenceError = null
+                        val result = viewModel.setAutoDownloadLyrics(enabled)
+                        if (result is AppResult.Error) preferenceError = result.error.localizedMessage(context)
+                    }
+                },
+            )
+        }
+        preferenceError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (setup != null) {
             val saved = navigationQuickAccess(setup.shortcuts, setup.vybeEnabled)
             val selected = shortcutDraft?.let { navigationQuickAccess(it, setup.vybeEnabled) } ?: saved

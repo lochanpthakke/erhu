@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -362,6 +365,7 @@ private fun TopArtistsSection(
                 Spacer(modifier = Modifier.width(Spacing.md))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
+                        modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
                         text = ranked.artist.name,
                         style = TextStyles.listTitle,
                         color = MaterialTheme.colorScheme.onSurface,

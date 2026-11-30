@@ -231,6 +231,7 @@ fun MainScaffold(
     val playbackRepository = libraryViewModel.playbackRepository
 
     val selectedTheme by themeViewModel.appTheme.collectAsState()
+    val textDisplayPreferences by themeViewModel.textDisplayPreferences.collectAsState()
     val selectedThemeId by themeViewModel.appThemeId.collectAsState()
     val glassEffectEnabled by themeViewModel.glassEffectEnabled.collectAsState()
     val sidebarGlassyness by themeViewModel.sidebarGlassyness.collectAsState()
@@ -300,6 +301,7 @@ fun MainScaffold(
     val setFocusedArtwork = remember { { uri: String? -> focusedArtworkUri.value = uri } }
     CompositionLocalProvider(
         LocalSetFocusedArtworkUri provides setFocusedArtwork,
+        com.erhu.erhu.core.designsystem.component.LocalTextDisplayPreferences provides textDisplayPreferences,
     ) {
         ErhuTheme(
             themeManifest = currentTheme,

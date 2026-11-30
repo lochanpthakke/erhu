@@ -32,6 +32,35 @@ class ThemeRepositoryImpl
     ) : ThemeRepository {
         private val scope = CoroutineScope(Dispatchers.IO)
 
+        override val textDisplayPreferences = dataStore.data.map { proto ->
+            com.erhu.erhu.core.model.TextDisplayPreferences(
+                songTitles = !proto.hasMarqueeSongTitles() || proto.marqueeSongTitles,
+                albumTitles = !proto.hasMarqueeAlbumTitles() || proto.marqueeAlbumTitles,
+                artists = !proto.hasMarqueeArtists() || proto.marqueeArtists,
+            )
+        }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.erhu.erhu.core.model.TextDisplayPreferences())
+
+        override val autoDownloadLyrics = dataStore.data.map { it.autoDownloadLyrics }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+        override suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { current ->
+                val builder = current.toBuilder()
+                when (field) {
+                    com.erhu.erhu.core.model.MetadataTextField.SONG_TITLE -> builder.setMarqueeSongTitles(enabled)
+                    com.erhu.erhu.core.model.MetadataTextField.ALBUM_TITLE -> builder.setMarqueeAlbumTitles(enabled)
+                    com.erhu.erhu.core.model.MetadataTextField.ARTIST -> builder.setMarqueeArtists(enabled)
+                }
+                builder.build()
+            }
+            Unit
+        }
+
+        override suspend fun setAutoDownloadLyrics(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setAutoDownloadLyrics(enabled).build() }
+            Unit
+        }
+
         private val _appThemeState = MutableStateFlow<ThemeManifest>(BuiltInThemes.DEFAULT_DARK)
         override val appThemeState: StateFlow<ThemeManifest> = _appThemeState.asStateFlow()
 

@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -105,6 +108,8 @@ fun CustomArtworkDialog(
             Spacer(modifier = Modifier.height(Spacing.xs))
 
             Text(
+
+                modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                 text = song.title,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

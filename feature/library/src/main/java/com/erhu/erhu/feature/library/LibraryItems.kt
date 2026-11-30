@@ -1,8 +1,10 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -75,6 +77,9 @@ fun TrackRow(
     LibraryRow(
         title = song.title,
         subtitle = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(META_SEPARATOR),
+        subtitleContent = {
+            com.erhu.erhu.core.designsystem.component.MetadataSubtitle(song.artist, song.album, TextStyles.listSubtitle, MaterialTheme.colorScheme.onSurfaceVariant)
+        },
         isHighlighted = isCurrent,
         onClick = onClick,
         modifier = modifier,
@@ -115,6 +120,7 @@ fun ArtistRow(
 ) {
     LibraryRow(
         title = artist.name,
+        titleField = MetadataTextField.ARTIST,
         subtitle = "${songCountText(artist.songCount)}$META_SEPARATOR${albumCountText(artist.albumCount)}",
         isHighlighted = false,
         onClick = onClick,
@@ -148,12 +154,14 @@ fun AlbumTile(
         )
         Spacer(modifier = Modifier.height(Spacing.sm))
         Text(
+            modifier = Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE),
             text = album.title,
             style = TextStyles.tileTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
+            modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
             text = album.artist,
             style = TextStyles.tileSubtitle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -269,6 +277,7 @@ fun ArtistTile(
         )
         Spacer(modifier = Modifier.height(Spacing.sm))
         Text(
+            modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
             text = artist.name,
             style = TextStyles.tileTitle,
             maxLines = 1,
@@ -297,6 +306,8 @@ private fun LibraryRow(
     // Trailing icon buttons carry their own padding, so rows with actions use a small end inset.
     endInset: Dp = Spacing.xs,
     trailing: @Composable RowScope.() -> Unit = {},
+    titleField: MetadataTextField = MetadataTextField.SONG_TITLE,
+    subtitleContent: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Row(
@@ -316,15 +327,14 @@ private fun LibraryRow(
                 color = if (isHighlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(),
+                modifier = Modifier.metadataMarquee(titleField),
             )
-            Text(
+            if (subtitleContent != null) subtitleContent() else Text(
                 text = subtitle,
                 style = TextStyles.listSubtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(),
             )
         }
         trailing()

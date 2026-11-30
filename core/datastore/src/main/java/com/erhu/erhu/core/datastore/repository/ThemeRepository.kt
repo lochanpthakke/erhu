@@ -16,6 +16,10 @@ data class NavigationSetup(
 )
 
 interface ThemeRepository {
+    val textDisplayPreferences: StateFlow<com.erhu.erhu.core.model.TextDisplayPreferences>
+    val autoDownloadLyrics: StateFlow<Boolean>
+    suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit>
+    suspend fun setAutoDownloadLyrics(enabled: Boolean): AppResult<Unit>
     /**
      * The resolved app theme. For System Default this is Default Dark (no device
      * appearance is known here); the UI resolves it with [appThemeId].

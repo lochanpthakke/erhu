@@ -558,6 +558,19 @@ class LibraryViewModel
          * lyrics of its own (and the user did not pick an online result instead). A newer song cancels
          * the wait for an older one; the shared request still finishes and is cached.
          */
+        init {
+            viewModelScope.launch {
+                val playingSong = playbackRepository.playbackState.map { state ->
+                    state.currentSong?.id.takeIf { state.status == com.erhu.erhu.core.model.PlaybackStatus.PLAYING }
+                }.distinctUntilChanged()
+                combine(playingSong, themeRepository.autoDownloadLyrics) { id, enabled -> id.takeIf { enabled } }
+                    .distinctUntilChanged()
+                    .collect { id ->
+                        if (id != null && lyricsIdentity != currentTrack(id)) startLyricsLookup(id, refresh = false)
+                    }
+            }
+        }
+
         private fun startLyricsLookup(
             songId: Long,
             refresh: Boolean,
@@ -589,7 +602,7 @@ class LibraryViewModel
                             previous?.userChosen == true,
                             previous?.saved,
                         )
-                    val result = onlineLyrics.lookup(track, refresh)
+                    val result = onlineLyrics.lookupAndSave(track, refresh)
                     if (currentTrack(songId) == track && lyricsGeneration == generation) {
                         val view = result.toView(songId, previous?.candidate)
                         onlineLyricsView.value =
@@ -636,7 +649,7 @@ class LibraryViewModel
             lyricsLookupJob?.cancel()
             manualLyricsSearch.value = ManualLyricsSearch.Idle
             viewModelScope.launch {
-                val found = onlineLyrics.choose(track, candidate)
+                val found = onlineLyrics.chooseAndSave(track, candidate)
                 if (currentTrack(songId) == track && generation == lyricsGeneration) onlineLyricsView.value = found.toView(songId, null)
             }
         }

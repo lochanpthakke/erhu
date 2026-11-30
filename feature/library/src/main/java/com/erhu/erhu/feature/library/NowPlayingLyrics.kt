@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,10 +69,11 @@ internal fun LyricsPanel(
     onSeek: (Long) -> Unit,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    lookupEnabled: Boolean = true,
 ) {
     // The panel is where lyrics show now: asking for them works as the lyrics page always did
     // (once per song, file lyrics first, then the cached / LRCLIB lookup).
-    if (actions != null) LaunchedEffect(songId) { actions.onShown(songId) }
+    if (actions != null && lookupEnabled) LaunchedEffect(songId) { actions.onShown(songId) }
     val current = lyrics?.takeIf { it.songId == songId }
     val plain = remember(current?.text) { LyricsParser.parse(current?.text) is Lyrics.Plain }
     LyricsSurfaceTheme(colors) {
@@ -202,6 +206,7 @@ internal fun ExpandedLyrics(
                 Spacer(modifier = Modifier.width(Spacing.xs))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
+                        modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                         text = song.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -210,6 +215,7 @@ internal fun ExpandedLyrics(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
+                        modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
                         text = song.artist,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.secondary,

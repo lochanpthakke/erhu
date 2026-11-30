@@ -32,6 +32,7 @@ sealed interface OnlineLyricsResult {
         val userChosen: Boolean,
         val fetchedAtMs: Long,
         val saved: CachedLyrics? = null,
+        val saveError: String? = null,
     ) : OnlineLyricsResult
 
     data object NotFound : OnlineLyricsResult
@@ -179,6 +180,47 @@ class OnlineLyricsRepository(
                     }
             }
         return job.await()
+    }
+
+    /** A viewed or automatically requested match is retained in durable app storage. */
+    suspend fun lookupAndSave(track: LyricsTrack, refresh: Boolean = false): OnlineLyricsResult =
+        when (val result = lookup(track, refresh)) {
+            is OnlineLyricsResult.Found -> retain(track, result)
+            else -> result
+        }
+
+    suspend fun chooseAndSave(track: LyricsTrack, candidate: LyricsCandidate): OnlineLyricsResult.Found =
+        retain(track, choose(track, candidate))
+
+    private suspend fun retain(track: LyricsTrack, result: OnlineLyricsResult.Found): OnlineLyricsResult.Found {
+        if (result.candidate.bestText.isNullOrBlank()) return result
+        return try {
+            val saved = withContext(io) {
+                storageLock.withLock {
+                    val existing = cache.get(track.songId)
+                    if (existing != null && (!existing.matches(track) || existing.explicitDownload)) {
+                        if (!existing.matches(track)) throw IOException("Saved lyrics belong to different song metadata")
+                        existing
+                    } else {
+                        if (existing == null && cache.contains(track.songId)) throw IOException("Saved lyrics could not be read")
+                        val entry = CachedLyrics(
+                            songId = track.songId,
+                            fingerprint = fingerprint(track.query),
+                            status = CachedStatus.FOUND,
+                            candidate = result.candidate,
+                            fetchedAtMs = result.fetchedAtMs,
+                            userChosen = result.userChosen,
+                            sourceUri = track.sourceUri,
+                        )
+                        if (entry != existing) cache.put(entry)
+                        entry
+                    }
+                }
+            }
+            result.copy(saved = saved)
+        } catch (error: IOException) {
+            result.copy(saveError = error.message ?: "Could not save lyrics")
+        }
     }
 
     /** Manual search: everything a provider returns for [freeText] (or the track's own fields), not filtered. */

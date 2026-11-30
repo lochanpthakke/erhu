@@ -81,6 +81,8 @@ class MusicPlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + dispatchers.main)
+        val artworkLoader = SongArtworkBitmapLoader(this)
+        setMediaNotificationProvider(com.erhu.erhu.core.playback.service.StableArtworkNotificationProvider(this, artworkLoader))
 
         val sessionPlayer =
             object : ForwardingPlayer(player) {
@@ -102,7 +104,7 @@ class MusicPlaybackService : MediaLibraryService() {
         val builder =
             MediaLibrarySession
                 .Builder(this, sessionPlayer, LibrarySessionCallback())
-                .setBitmapLoader(SongArtworkBitmapLoader(this))
+                .setBitmapLoader(artworkLoader)
                 .setLibraryErrorReplicationMode(MediaLibrarySession.LIBRARY_ERROR_REPLICATION_MODE_NON_FATAL)
         packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent ->
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)

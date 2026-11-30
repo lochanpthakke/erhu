@@ -83,6 +83,10 @@ message PlaybackStateProto {
   string songs_mood = 43;
   // A confirmed configuration always includes Home. Empty means setup is pending.
   repeated string navigation_quick_access = 44;
+  optional bool marquee_song_titles = 45;
+  optional bool marquee_album_titles = 46;
+  optional bool marquee_artists = 47;
+  bool auto_download_lyrics = 48;
 }
 
 message LyricsTimingAdjustmentProto {

@@ -43,6 +43,10 @@ class ThemeViewModel
         val onboardingCompleted = themeRepository.onboardingCompleted
 
         val navigationSetup = themeRepository.navigationSetup
+        val textDisplayPreferences = themeRepository.textDisplayPreferences
+        val autoDownloadLyrics = themeRepository.autoDownloadLyrics
+        suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean) = themeRepository.setMarquee(field, enabled)
+        suspend fun setAutoDownloadLyrics(enabled: Boolean) = themeRepository.setAutoDownloadLyrics(enabled)
 
         suspend fun saveNavigationQuickAccess(
             sections: List<String>,

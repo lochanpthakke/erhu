@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Scrolling text</string>
+    <string name="settings_marquee_song_titles">Marquee song titles</string>
+    <string name="settings_marquee_album_titles">Marquee album titles</string>
+    <string name="settings_marquee_artists">Marquee song artists</string>
+    <string name="settings_lyrics_title">Lyrics</string>
+    <string name="settings_auto_download_lyrics">Auto download all lyrics</string>
+    <string name="settings_auto_download_lyrics_summary">Download and save lyrics as songs play. When off, download only when you open the lyrics view.</string>
+</resources>

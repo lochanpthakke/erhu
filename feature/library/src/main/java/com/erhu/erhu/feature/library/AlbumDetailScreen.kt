@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -641,7 +644,7 @@ private fun AlbumTitleBlock(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = header::onHeroTitleLayout,
-            modifier = Modifier.collapsingHeroTitle(header),
+            modifier = Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE).then(Modifier.collapsingHeroTitle(header)),
         )
         Spacer(modifier = Modifier.height(Spacing.xs))
         Text(
@@ -651,7 +654,7 @@ private fun AlbumTitleBlock(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.collapsingHeroDetails(header),
+            modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST).then(Modifier.collapsingHeroDetails(header)),
         )
         Spacer(modifier = Modifier.height(Spacing.xs))
         val factsText = songs?.let { albumFacts(album, it) }.orEmpty()

@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -451,11 +454,13 @@ fun AnimatedArtworkScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
+                            modifier = Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE),
                             text = selectedDiagnosticItem.album.title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
+                            modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
                             text = selectedDiagnosticItem.album.artist,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

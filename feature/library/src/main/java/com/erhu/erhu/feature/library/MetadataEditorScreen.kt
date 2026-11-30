@@ -2,13 +2,15 @@
 
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -973,7 +975,7 @@ private fun RepairQueueCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = queueItem.song.title,
-                        modifier = Modifier.basicMarquee(),
+                        modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -981,18 +983,11 @@ private fun RepairQueueCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text =
-                            stringResource(
-                                CommonR.string.repair_item_subtitle,
-                                queueItem.song.artist,
-                                queueItem.song.album,
-                            ),
-                        modifier = Modifier.basicMarquee(),
+                    com.erhu.erhu.core.designsystem.component.MetadataSubtitle(
+                        artist = queueItem.song.artist,
+                        album = queueItem.song.album,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     if (queueItem.status == "UNCHANGED") {
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1501,6 +1496,7 @@ private fun ArtistSquareRow(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
+                        modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
                         text = artist.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
@@ -1567,6 +1563,7 @@ private fun AlbumSquareRow(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
+                        modifier = Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE),
                         text = album.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
@@ -1609,6 +1606,7 @@ private fun TrackRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
+                    modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                     text = song.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,

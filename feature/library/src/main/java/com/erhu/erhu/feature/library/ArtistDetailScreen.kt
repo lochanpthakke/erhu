@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -590,7 +593,7 @@ private fun ArtistTitleBlock(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = header::onHeroTitleLayout,
-            modifier = Modifier.collapsingHeroTitle(header),
+            modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST).then(Modifier.collapsingHeroTitle(header)),
         )
         Spacer(modifier = Modifier.height(Spacing.xs))
         Text(
@@ -721,6 +724,7 @@ private fun CompactAlbumTile(
         )
         Spacer(modifier = Modifier.height(Spacing.xs))
         Text(
+            modifier = Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE),
             text = album.title,
             style = TextStyles.tileTitle,
             maxLines = 1,

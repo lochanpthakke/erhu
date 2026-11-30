@@ -1,5 +1,8 @@
 package com.erhu.erhu.feature.library
 
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -259,8 +262,9 @@ internal fun SongTile(
                     .clip(Radius.mediumShape),
         )
         Spacer(modifier = Modifier.height(Spacing.sm))
-        Text(text = song.title, style = TextStyles.tileTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE), text = song.title, style = TextStyles.tileTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
+            modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
             text = song.artist,
             style = TextStyles.tileSubtitle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

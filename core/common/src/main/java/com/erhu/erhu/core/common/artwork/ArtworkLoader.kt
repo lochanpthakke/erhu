@@ -50,6 +50,12 @@ object ArtworkLoader {
         latestBySong.get(songUri)
             ?: albumArtUri?.let { latestBySong.get(it) }
 
+    /** Exact software cache entry for notification IPC, without decoding or resizing on main. */
+    fun peekAtSize(songUri: String, albumArtUri: String?, sizePx: Int): Bitmap? {
+        val source = albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) } ?: songUri
+        return bitmapCache.get("$source@$sizePx")
+    }
+
     /**
      * GPU (hardware) copies of [bitmapCache] entries, for drawing only. A software bitmap is
      * uploaded to the GPU on the RenderThread in the first frame that draws it, and an artwork

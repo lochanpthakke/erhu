@@ -19,6 +19,39 @@ import java.io.File
 import java.io.IOException
 
 class LyricsDownloadsTest {
+    @Test fun viewedLyricsSurviveRepositoryRecreationWithoutNetwork() = runBlocking {
+        val directory = folder.newFolder("durable-lyrics")
+        val writer = repository(FileOnlineLyricsCache(directory))
+        val downloaded = writer.lookupAndSave(track) as OnlineLyricsResult.Found
+        assertTrue(downloaded.saved != null)
+        val requests = calls
+        offline = true
+        val reader = repository(FileOnlineLyricsCache(directory))
+        val reopened = reader.lookupAndSave(track) as OnlineLyricsResult.Found
+        assertEquals(candidate, reopened.candidate)
+        assertTrue(reopened.fromCache)
+        assertEquals(requests, calls)
+    }
+
+    @Test fun viewedLyricsReportDiskFailureAndKeepReadableText() = runBlocking {
+        store.failWrite = true
+        val found = repository().lookupAndSave(track) as OnlineLyricsResult.Found
+        assertEquals(candidate, found.candidate)
+        assertTrue(found.saveError != null)
+        assertNull(found.saved)
+    }
+
+    @Test fun oldTemporaryLyricsAreRetainedWhenOpenedOffline() = runBlocking {
+        val temporary = Store()
+        temporary.entries[track.songId] = legacy().copy(userChosen = false)
+        offline = true
+        val repository = OnlineLyricsRepository(listOf(provider), store, Threads, responseCache = temporary) { clock }
+        val found = repository.lookupAndSave(track) as OnlineLyricsResult.Found
+        assertEquals(candidate, found.saved?.candidate)
+        assertEquals(candidate, store.entries[track.songId]?.candidate)
+        assertEquals(0, calls)
+    }
+
     @get:Rule val folder = TemporaryFolder()
     private val track = LyricsTrack(7, LyricsQuery("Song", "Artist", "Album", 200_000))
     private val candidate =

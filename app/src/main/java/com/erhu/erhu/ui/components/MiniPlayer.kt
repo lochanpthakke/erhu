@@ -1,6 +1,8 @@
 package com.erhu.erhu.ui.components
 
-import androidx.compose.foundation.basicMarquee
+import com.erhu.erhu.core.designsystem.component.metadataMarquee
+import com.erhu.erhu.core.model.MetadataTextField
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -169,7 +171,7 @@ fun MiniPlayer(
                         Column {
                             Text(
                                 text = track.title,
-                                modifier = Modifier.basicMarquee(),
+                                modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -178,7 +180,7 @@ fun MiniPlayer(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = track.artist,
-                                modifier = Modifier.basicMarquee(),
+                                modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

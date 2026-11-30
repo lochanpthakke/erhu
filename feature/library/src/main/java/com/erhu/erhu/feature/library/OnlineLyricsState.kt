@@ -97,7 +97,7 @@ internal fun OnlineLyricsResult.toView(
     previous: LyricsCandidate?,
 ): OnlineLyricsView =
     when (this) {
-        is OnlineLyricsResult.Found -> OnlineLyricsView(songId, LyricsLookup.Idle, candidate, fromCache, userChosen, saved)
+        is OnlineLyricsResult.Found -> OnlineLyricsView(songId, LyricsLookup.Idle, candidate, fromCache, userChosen, saved, saveError = saveError)
         OnlineLyricsResult.NotFound -> OnlineLyricsView(songId, LyricsLookup.NotFound, previous)
         OnlineLyricsResult.Instrumental -> OnlineLyricsView(songId, LyricsLookup.Instrumental)
         OnlineLyricsResult.Offline -> OnlineLyricsView(songId, LyricsLookup.Offline, previous)

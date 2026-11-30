@@ -525,6 +525,7 @@ fun NowPlayingScreen(
                             }
                             LyricsPanel(
                                 songId = song.id,
+                                lookupEnabled = pageScroll.value > 0 && (transition == null || transition.isSettledOpen),
                                 lyrics = lyrics.value,
                                 position = position,
                                 isPlaying = isPlaying,
