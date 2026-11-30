@@ -87,6 +87,8 @@ message PlaybackStateProto {
   optional bool marquee_album_titles = 46;
   optional bool marquee_artists = 47;
   bool auto_download_lyrics = 48;
+  // False (including existing installs) uses blurred artwork. True follows the app theme.
+  bool now_playing_background_follows_theme = 49;
 }
 
 message LyricsTimingAdjustmentProto {

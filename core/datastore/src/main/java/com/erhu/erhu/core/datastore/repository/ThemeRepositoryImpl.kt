@@ -43,6 +43,11 @@ class ThemeRepositoryImpl
         override val autoDownloadLyrics = dataStore.data.map { it.autoDownloadLyrics }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
+        val nowPlayingBackgroundFollowsTheme: StateFlow<Boolean> =
+            dataStore.data
+                .map { it.nowPlayingBackgroundFollowsTheme }
+                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
         override suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit> = appResultOf {
             dataStore.updateData { current ->
                 val builder = current.toBuilder()
@@ -60,6 +65,12 @@ class ThemeRepositoryImpl
             dataStore.updateData { it.toBuilder().setAutoDownloadLyrics(enabled).build() }
             Unit
         }
+
+        suspend fun setNowPlayingBackgroundFollowsTheme(enabled: Boolean): AppResult<Unit> =
+            appResultOf {
+                dataStore.updateData { it.toBuilder().setNowPlayingBackgroundFollowsTheme(enabled).build() }
+                Unit
+            }
 
         private val _appThemeState = MutableStateFlow<ThemeManifest>(BuiltInThemes.DEFAULT_DARK)
         override val appThemeState: StateFlow<ThemeManifest> = _appThemeState.asStateFlow()

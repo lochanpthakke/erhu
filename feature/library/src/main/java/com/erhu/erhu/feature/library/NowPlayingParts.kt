@@ -4,7 +4,6 @@ import com.erhu.erhu.core.designsystem.component.metadataMarquee
 import com.erhu.erhu.core.model.MetadataTextField
 
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -586,15 +585,10 @@ private fun ToggleIconButton(
     feedbackValue: Any = active,
     content: @Composable () -> Unit,
 ) {
-    // On/off is a colour change that fades, never a jump.
-    val background =
-        animatedStateColor(
-            if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0f),
-            label = "toggleBackground",
-        )
+    val contentColor = LocalContentColor.current
     val foreground =
         animatedStateColor(
-            if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface.copy(alpha = INACTIVE_ALPHA),
+            if (active) contentColor else contentColor.copy(alpha = contentColor.alpha * INACTIVE_ALPHA),
             label = "toggleForeground",
         )
     PressIconButton(onClick = onClick, modifier = modifier) {
@@ -602,8 +596,6 @@ private fun ToggleIconButton(
             modifier =
                 Modifier
                     .selectionJiggle(feedbackValue)
-                    .clip(CircleShape)
-                    .background(background)
                     .padding(6.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides foreground) {

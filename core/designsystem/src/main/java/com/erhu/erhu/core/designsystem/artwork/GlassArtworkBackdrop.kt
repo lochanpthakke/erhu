@@ -1,7 +1,11 @@
 package com.erhu.erhu.core.designsystem.artwork
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Build
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,11 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -32,45 +36,45 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.designsystem.theme.LocalGlassTokens
+import com.erhu.erhu.core.model.RemoteRef
 import com.erhu.erhu.core.model.Song
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
-/** Tiny source bitmap: upscaling it is itself a soft blur, and it costs almost nothing. */
-private const val BACKDROP_SOURCE_PX = 48
+private const val BACKDROP_SOURCE_PX = 192
 private const val DEFAULT_BLUR_RADIUS_DP = 40
 private const val DEFAULT_FALLBACK_SCRIM_ALPHA = 0.85f
+private const val MAX_SOFTWARE_RASTER_EDGE_PX = 384
+private const val BOX_BLUR_PASSES = 3
 
 /**
- * The flattened backdrop is rendered at this share of the screen's size and drawn scaled up: under a
- * 40 dp blur nothing finer survives, and each render (and its GPU readback) is ~16x cheaper.
+ * The flattened backdrop is rendered at this share of the screen's size and drawn scaled up.
+ * This limits processing and readback to about a sixteenth of the screen's pixels.
  */
 private const val RASTER_SCALE = 0.25f
 
 /** Rendered backdrops kept: the current track's, its neighbours' and the one just left. */
 private const val RASTER_CACHE_SIZE = 4
 
-/** Neighbours are pre-rendered only once a track change (and its card motion) has settled. */
+/** Leave the card transition time to settle before preparing neighbouring backdrops. */
 private const val PREWARM_DELAY_MS = 700L
-
-/** A render waits this long, so superseded slider/theme changes never render at all. */
-private const val RENDER_DELAY_MS = 100L
 
 /**
  * Full-bleed, blurred album art behind the Now Playing screen.
  *
- * - Android 12+: the blur is flattened once per track into a small bitmap (see [RASTER_SCALE]),
- *   so the glass consumers sample a plain image. The [upcoming] tracks (queue neighbours) are
- *   rendered ahead of time, so a skip swaps in a ready image instead of blurring live while the
- *   player animates. A track that is not ready yet keeps the previous image until its own is.
- * - Android 8–11: Modifier.blur is a no-op there, so the look comes from
- *   upscaling a 48 px thumbnail with bilinear filtering plus the scrim.
- * When artwork is unavailable, draws the theme background to keep the layer intact.
+ * Both renderers prepare a small bitmap for the glass consumers to sample. Queue neighbours
+ * are prepared after the current backdrop. On a cache miss, the last finished image stays visible
+ * while the current artwork loads. Missing artwork uses the opaque theme background.
  */
 @Composable
 fun GlassArtworkBackdrop(
@@ -90,89 +94,78 @@ fun GlassArtworkBackdrop(
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val cache = remember { BackdropCache() }
-    val style = BackdropStyle(viewport, blurRadius, opaqueBackground, scrimColor, density.density)
-    val rasterSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && viewport.width > 0 && viewport.height > 0
-    val key = song?.let { BackdropKey(it.uri, it.artworkUri, style) }
-
-    // The flattened image on screen: the current track's once rendered, until then the last one shown.
+    val style = BackdropStyle(viewport, with(density) { blurRadius.toPx().coerceAtLeast(0f) }, opaqueBackground, scrimColor)
+    val current = song?.let { BackdropKey.forSong(it, style) }
+    val neighbours = upcoming.mapNotNull { it?.let { next -> BackdropKey.forSong(next, style) } }
+    val requests = (listOfNotNull(current) + neighbours).distinct()
+    val activeKey by rememberUpdatedState(current)
     var shown by remember { mutableStateOf<ImageBitmap?>(null) }
-    val raster = if (key == null || !rasterSupported) null else cache.get(key) ?: shown
-    // Before any image is flattened (first open, older Android): the live blur of the small source.
-    val source by produceState<Bitmap?>(initialValue = null, song?.uri, song?.artworkUri) {
-        value = song?.let { ArtworkLoader.load(context, it.uri, it.artworkUri, BACKDROP_SOURCE_PX) }
-    }
+    val raster = current?.let { cache.get(it) ?: shown }
 
-    LaunchedEffect(key, rasterSupported) {
-        if (key == null || !rasterSupported) return@LaunchedEffect
-        cache.get(key)?.let {
-            shown = it
+    LaunchedEffect(current, requests) {
+        if (current == null || viewport.width <= 0 || viewport.height <= 0) {
+            shown = null
             return@LaunchedEffect
         }
-        // Superseded changes (rapid skips, slider drags) are cancelled here; the previous image stays meanwhile.
-        delay(RENDER_DELAY_MS)
-        val bitmap = ArtworkLoader.load(context, key.uri, key.artworkUri, BACKDROP_SOURCE_PX)
-        val raster = bitmap?.let { renderBackdrop(graphics, density, direction, it, style) }
-        if (raster != null) cache.put(key, raster)
-        shown = raster
-    }
-    // Pre-render the neighbours after the change has settled, one at a time, away from the card motion.
-    val upcomingKeys = upcoming.mapNotNull { next -> next?.let { BackdropKey(it.uri, it.artworkUri, style) } }
-    LaunchedEffect(upcomingKeys, rasterSupported) {
-        if (!rasterSupported) return@LaunchedEffect
-        delay(PREWARM_DELAY_MS)
-        for (next in upcomingKeys) {
-            if (cache.get(next) != null) continue
-            val bitmap = ArtworkLoader.load(context, next.uri, next.artworkUri, BACKDROP_SOURCE_PX) ?: continue
-            renderBackdrop(graphics, density, direction, bitmap, style)?.let { cache.put(next, it) }
+        // A single worker gives the latest current track priority and avoids competing renders.
+        for ((index, request) in requests.withIndex()) {
+            // The first request is the current track; all remaining requests are speculative.
+            if (index == 1) delay(PREWARM_DELAY_MS)
+            ensureActive()
+            if (activeKey != current) break
+            val cached = cache.get(request)
+            val image =
+                cached ?: ArtworkLoader.load(context, request.uri, request.artworkUri, BACKDROP_SOURCE_PX)?.let { source ->
+                    renderBackdrop(graphics, density, direction, source, request.style)
+                }
+            ensureActive()
+            if (activeKey != current) break
+            if (cached == null && image != null) cache.put(request, image)
+            if (request == current) shown = image
         }
     }
 
-    val live = source
     Box(modifier = modifier.fillMaxSize().background(opaqueBackground).onSizeChanged { viewport = it }) {
-        when {
-            raster != null ->
-                Image(
-                    bitmap = raster,
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    filterQuality = FilterQuality.Low,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            live != null -> {
-                Image(
-                    bitmap = live.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.Low,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .blur(blurRadius),
-                )
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .background(scrimColor),
-                )
-            }
+        if (raster != null) {
+            Image(
+                bitmap = raster,
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                filterQuality = FilterQuality.Low,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
 
 private data class BackdropStyle(
     val viewport: IntSize,
-    val radius: Dp,
+    val radiusPx: Float,
     val background: Color,
     val scrim: Color,
-    val density: Float,
 )
 
 private data class BackdropKey(
     val uri: String,
     val artworkUri: String?,
     val style: BackdropStyle,
-)
+) {
+    companion object {
+        fun forSong(
+            song: Song,
+            style: BackdropStyle,
+        ): BackdropKey {
+            val artworkUri = song.artworkUri
+            // Remote covers have their own identity. Local tracks can have distinct embedded
+            // images even when MediaStore reports the same album artwork URI for all of them.
+            val remoteCover =
+                artworkUri?.takeIf {
+                    RemoteRef.isStreamUri(song.uri) && it.startsWith("${RemoteRef.ARTWORK_SCHEME}://")
+                }
+            return BackdropKey(remoteCover ?: song.uri, artworkUri, style)
+        }
+    }
+}
 
 /** A few flattened backdrops; the least recently used is dropped first. */
 private class BackdropCache {
@@ -197,6 +190,25 @@ private suspend fun renderBackdrop(
     source: Bitmap,
     style: BackdropStyle,
 ): ImageBitmap? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+            return renderHardwareBackdrop(graphics, density, direction, source, style)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: RuntimeException) {
+            Log.w("ArtworkBackdrop", "Hardware backdrop unavailable, using software blur", error)
+        }
+    }
+    return withContext(Dispatchers.Default) { renderSoftwareBackdrop(source, style) }
+}
+
+private suspend fun renderHardwareBackdrop(
+    graphics: GraphicsContext,
+    density: Density,
+    direction: LayoutDirection,
+    source: Bitmap,
+    style: BackdropStyle,
+): ImageBitmap {
     val size =
         IntSize(
             (style.viewport.width * RASTER_SCALE).toInt().coerceAtLeast(1),
@@ -204,10 +216,9 @@ private suspend fun renderBackdrop(
         )
     val image = source.asImageBitmap()
     val blurred = graphics.createGraphicsLayer()
-    val frame = graphics.createGraphicsLayer()
     return try {
-        val px = with(density) { style.radius.toPx() } * RASTER_SCALE
-        blurred.renderEffect = BlurEffect(px, px, TileMode.Decal)
+        val px = style.radiusPx * RASTER_SCALE
+        if (px > 0f) blurred.renderEffect = BlurEffect(px, px, TileMode.Decal)
         blurred.clip = true
         blurred.record(density, direction, size) {
             val scale = maxOf(size.width.toFloat() / image.width, size.height.toFloat() / image.height)
@@ -221,20 +232,97 @@ private suspend fun renderBackdrop(
                 )
             }
         }
-        frame.record(density, direction, size) {
-            drawRect(style.background)
-            drawLayer(blurred)
-            drawRect(style.scrim)
+        val frame = graphics.createGraphicsLayer()
+        try {
+            frame.record(density, direction, size) {
+                drawRect(style.background)
+                drawLayer(blurred)
+                drawRect(style.scrim)
+            }
+            frame.toImageBitmap()
+        } finally {
+            graphics.releaseGraphicsLayer(frame)
         }
-        frame.toImageBitmap()
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-        throw cancelled
-    } catch (error: RuntimeException) {
-        // Renderer readback is optional. Keep the original GPU blur on unsupported drivers.
-        android.util.Log.w("ArtworkBackdrop", "Backdrop caching unavailable", error)
-        null
     } finally {
         graphics.releaseGraphicsLayer(blurred)
-        graphics.releaseGraphicsLayer(frame)
+    }
+}
+
+private suspend fun renderSoftwareBackdrop(
+    source: Bitmap,
+    style: BackdropStyle,
+): ImageBitmap? {
+    val softwareSource =
+        if (source.config == Bitmap.Config.HARDWARE) {
+            source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        } else {
+            source
+        }
+    val viewport = style.viewport
+    val scale = minOf(RASTER_SCALE, MAX_SOFTWARE_RASTER_EDGE_PX.toFloat() / maxOf(viewport.width, viewport.height))
+    val width = (viewport.width * scale).roundToInt().coerceAtLeast(1)
+    val height = (viewport.height * scale).roundToInt().coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(style.background.toArgb())
+
+    val cropScale = maxOf(width.toFloat() / softwareSource.width, height.toFloat() / softwareSource.height)
+    val scaledWidth = softwareSource.width * cropScale
+    val scaledHeight = softwareSource.height * cropScale
+    val left = (width - scaledWidth) / 2f
+    val top = (height - scaledHeight) / 2f
+    val crop = RectF(left, top, left + scaledWidth, top + scaledHeight)
+    canvas.drawBitmap(softwareSource, null, crop, Paint(Paint.FILTER_BITMAP_FLAG))
+
+    val radius = (style.radiusPx * scale).roundToInt().coerceIn(0, MAX_SOFTWARE_RASTER_EDGE_PX)
+    if (radius > 0) {
+        val pixels = IntArray(width * height)
+        val scratch = IntArray(pixels.size)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        // Three separable box passes approximate a Gaussian. Each pass transposes its output
+        // so both horizontal and vertical passes read contiguous rows.
+        repeat(BOX_BLUR_PASSES) {
+            blurRowsAndTranspose(pixels, scratch, width, height, radius)
+            blurRowsAndTranspose(scratch, pixels, height, width, radius)
+        }
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+    }
+    canvas.drawColor(style.scrim.toArgb())
+    return bitmap.asImageBitmap()
+}
+
+/** Sliding window with edge extension. The input is opaque because it is drawn over the theme surface. */
+private suspend fun blurRowsAndTranspose(
+    source: IntArray,
+    target: IntArray,
+    width: Int,
+    height: Int,
+    radius: Int,
+) {
+    val context = currentCoroutineContext()
+    val diameter = radius * 2 + 1
+    val lastColumn = width - 1
+    for (row in 0 until height) {
+        context.ensureActive()
+        val start = row * width
+        // Starting at half the divisor rounds each channel to the nearest integer.
+        var red = radius
+        var green = radius
+        var blue = radius
+        for (offset in -radius..radius) {
+            val pixel = source[start + offset.coerceIn(0, lastColumn)]
+            red += (pixel ushr 16) and 0xff
+            green += (pixel ushr 8) and 0xff
+            blue += pixel and 0xff
+        }
+        for (column in 0 until width) {
+            target[column * height + row] =
+                (0xff shl 24) or ((red / diameter) shl 16) or ((green / diameter) shl 8) or (blue / diameter)
+            val entering = source[start + (column + radius + 1).coerceAtMost(lastColumn)]
+            val leaving = source[start + (column - radius).coerceAtLeast(0)]
+            red += ((entering ushr 16) and 0xff) - ((leaving ushr 16) and 0xff)
+            green += ((entering ushr 8) and 0xff) - ((leaving ushr 8) and 0xff)
+            blue += (entering and 0xff) - (leaving and 0xff)
+        }
     }
 }
