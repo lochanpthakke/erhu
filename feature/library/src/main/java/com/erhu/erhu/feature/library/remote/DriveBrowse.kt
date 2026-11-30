@@ -242,7 +242,16 @@ class DriveBrowseViewModel
             val searching = query.isNotEmpty()
             if (!searching && _state.value.crumbs.isEmpty()) {
                 // The top level is a fixed menu; nothing to fetch.
-                _state.update { it.copy(loading = false, error = null, folders = emptyList(), tracks = emptyList(), canLoadMore = false, searching = false) }
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        error = null,
+                        folders = emptyList(),
+                        tracks = emptyList(),
+                        canLoadMore = false,
+                        searching = false,
+                    )
+                }
                 return
             }
             loadJob =
@@ -320,7 +329,16 @@ class DriveBrowseViewModel
                     _state.value.tracks.filter { it.durationMs == 0L }.take(TAG_PASS_LIMIT).forEach { song ->
                         val fileId = song.remote?.remoteId ?: return@forEach
                         val read = withContext(dispatchers.io) { tags.read(sourceId, fileId) } ?: return@forEach
-                        val updated = repository.applyTags(song, read.title, read.artist, read.album, read.durationMs)
+                        val updated =
+                            repository.applyTags(
+                                song = song,
+                                title = read.title,
+                                artist = read.artist,
+                                album = read.album,
+                                durationMs = read.durationMs,
+                                genre = read.genre,
+                                year = read.year,
+                            )
                         _state.update { page -> page.copy(tracks = page.tracks.map { if (it.id == updated.id) updated else it }) }
                     }
                 }
@@ -418,7 +436,9 @@ fun DriveBrowseScreen(
                 data = result.data,
                 launchConsent = { pendingIntent ->
                     consentLauncher?.launch(
-                        androidx.activity.result.IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+                        androidx.activity.result.IntentSenderRequest
+                            .Builder(pendingIntent.intentSender)
+                            .build(),
                     )
                 },
             )
@@ -479,7 +499,13 @@ fun DriveBrowseScreen(
             }
             if (shownFolder != null) {
                 item(key = "library") {
-                    Column(Modifier.padding(horizontal = Spacing.screenGutter).padding(bottom = Spacing.sm).fillMaxWidth().groupSurface()) {
+                    Column(
+                        Modifier
+                            .padding(horizontal = Spacing.screenGutter)
+                            .padding(bottom = Spacing.sm)
+                            .fillMaxWidth()
+                            .groupSurface(),
+                    ) {
                         if (synced == null) {
                             GroupRow(
                                 "Add to Library",
@@ -580,7 +606,12 @@ fun DriveBrowseScreen(
                             Icon(
                                 imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = if (song.isFavorite) "Remove from favourites" else "Add to favourites",
-                                tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint =
+                                    if (song.isFavorite) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
                         }
                     },
@@ -619,5 +650,5 @@ internal fun librarySummary(status: FolderSyncStatus): String =
         status.running && status.found == 0 -> "Looking for music in Drive..."
         status.running -> "Syncing: ${status.found} songs found, ${status.tagged} read"
         status.message != null -> "Last sync failed: ${status.message}. Tap to try again"
-        else -> "Tap to sync now. Syncing carries on with erhu minimised, and repeats every few hours"
+        else -> "Tap to refresh now. Synced music stays cached until you refresh again"
     }
