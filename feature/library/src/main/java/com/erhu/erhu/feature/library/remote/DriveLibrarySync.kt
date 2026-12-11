@@ -67,7 +67,11 @@ data class FolderSyncStatus(
     val found: Int = 0,
     val tagged: Int = 0,
     val message: String? = null,
+    val smbStage: SmbSyncStage = SmbSyncStage.QUEUED,
+    val metadataFailures: Int = 0,
 )
+
+enum class SmbSyncStage { QUEUED, DISCOVERY, METADATA, DATABASE, COMPLETE }
 
 /**
  * Keeps Google Drive folders added to the Library in step with Drive: lists each folder with its
@@ -84,6 +88,7 @@ class DriveLibrarySync
         private val library: LibraryRepository,
         private val auth: GoogleDriveAuth,
         private val drive: DriveClient,
+        private val smb: com.erhu.erhu.core.network.remote.smb.SmbLibrary,
         private val tags: DriveMetadataReader,
         private val dispatchers: DispatcherProvider,
         private val metadata: MetadataRepository,
@@ -215,21 +220,47 @@ class DriveLibrarySync
                 set(folder.id) { FolderSyncStatus(running = true) }
                 try {
                     val found =
-                        if (source.provider ==
-                            RemoteProvider.SUBSONIC
-                        ) {
+                        if (source.provider == RemoteProvider.SMB) {
+                            set(folder.id) { it.copy(smbStage = SmbSyncStage.DISCOVERY) }
+                            withContext(dispatchers.io) {
+                                smb.index(source) { total, processed, discoveryComplete, metadataFailures ->
+                                    set(folder.id) {
+                                        it.copy(
+                                            found = total,
+                                            tagged = processed,
+                                            metadataFailures = metadataFailures,
+                                            smbStage = if (discoveryComplete) SmbSyncStage.METADATA else SmbSyncStage.DISCOVERY,
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (source.provider == RemoteProvider.SUBSONIC) {
                             listServer(folder)
                         } else {
                             list(folder).map { (item, parent) -> item.toTrack() to parent }
                         }
                     set(folder.id) { it.copy(found = found.size) }
+                    if (source.provider == RemoteProvider.SMB) {
+                        set(folder.id) { it.copy(smbStage = SmbSyncStage.DATABASE) }
+                    }
                     val synced = repository.syncSongs(source, found.map { it.first })
                     val membershipChanged =
                         repository.setLibraryFolderTracks(
                             folder.id,
                             synced.songs.zip(found).associate { (song, item) -> song.id to item.second },
+                            markSynced = source.provider != RemoteProvider.SMB,
                         )
                     val listingChanged = synced.changed || membershipChanged
+                    if (source.provider == RemoteProvider.SMB) {
+                        val result = library.requestRescanAfterChange()
+                        if (result is AppResult.Error) {
+                            set(folder.id) { it.copy(running = false, message = "Could not update the library. Refresh to retry.") }
+                            return@withLock
+                        }
+                        repository.markLibraryFolderSynced(folder.id)
+                        set(folder.id) { it.copy(running = false, tagged = synced.songs.size, smbStage = SmbSyncStage.COMPLETE) }
+                        return@withLock
+                    }
                     readTags(
                         folder = folder,
                         songs = synced.songs,
@@ -238,10 +269,22 @@ class DriveLibrarySync
                     )
                     set(folder.id) { it.copy(running = false) }
                 } catch (e: CancellationException) {
-                    set(folder.id) { it.copy(running = false) }
+                    set(folder.id) {
+                        it.copy(running = false, message = if (source.provider == RemoteProvider.SMB) "Indexing interrupted. Refresh to retry." else null)
+                    }
                     throw e
                 } catch (e: Exception) {
-                    set(folder.id) { it.copy(running = false, message = e.remoteMessage()) }
+                    set(folder.id) {
+                        val message = if (source.provider == RemoteProvider.SMB) {
+                            val stage = when (it.smbStage) {
+                                SmbSyncStage.QUEUED, SmbSyncStage.DISCOVERY -> "Discovery"
+                                SmbSyncStage.METADATA -> "Reading metadata (${it.tagged} of ${it.found})"
+                                SmbSyncStage.DATABASE, SmbSyncStage.COMPLETE -> "Updating library"
+                            }
+                            "$stage: ${smb.indexingFailure(e)}"
+                        } else e.remoteMessage()
+                        it.copy(running = false, message = message)
+                    }
                 }
             }
 

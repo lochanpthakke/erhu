@@ -34,6 +34,7 @@ android {
 
     defaultConfig {
         minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val announcementUrl =
             providers.gradleProperty("erhu.announcements.url").orNull
                 ?: System.getenv("ERHU_ANNOUNCEMENTS_URL").orEmpty()
@@ -74,4 +75,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    implementation("com.hierynomus:smbj:0.15.0")
+    androidTestImplementation(libs.androidx.junit)
 }

@@ -31,6 +31,7 @@ class RemoteMediaSources
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val smb: com.erhu.erhu.core.network.remote.smb.SmbLibrary,
         resolvers: Set<@JvmSuppressWildcards RemoteStreamResolver>,
         artworkSources: Set<@JvmSuppressWildcards com.erhu.erhu.core.model.RemoteArtworkSource>,
     ) {
@@ -51,18 +52,36 @@ class RemoteMediaSources
             ResolvingDataSource.Factory(
                 DefaultDataSource.Factory(
                     context,
-                    DefaultHttpDataSource
-                        .Factory()
-                        .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
-                        .setReadTimeoutMs(READ_TIMEOUT_MS),
+                    DataSource.Factory {
+                        SmbPlaybackSource(smb, DefaultHttpDataSource.Factory()
+                            .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
+                            .setReadTimeoutMs(READ_TIMEOUT_MS).createDataSource())
+                    },
                 ),
                 ::resolve,
             )
 
         fun mediaSourceFactory(): MediaSource.Factory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory())
 
+        internal val smbCacheSettings get() = smb.audioCache.settings
+        private val smbPrefetchMutex = kotlinx.coroutines.sync.Mutex()
+
+        internal fun setSmbPlaybackBuffering(buffering: Boolean) {
+            smb.audioCache.playbackBuffering = buffering
+        }
+
+        internal suspend fun prefetchSmb(ref: RemoteRef, byteLimit: Long) {
+            smbPrefetchMutex.lock()
+            try {
+                smb.prefetch(ref, byteLimit)
+            } finally {
+                smbPrefetchMutex.unlock()
+            }
+        }
+
         private fun resolve(dataSpec: DataSpec): DataSpec {
             val ref = RemoteRef.parseStream(dataSpec.uri.toString()) ?: return dataSpec
+            if (ref.provider == com.erhu.erhu.core.model.RemoteProvider.SMB) return dataSpec
             val resolver =
                 byProvider[ref.provider]
                     ?: throw RemoteAccessException(RemoteAccessException.Reason.SOURCE_MISSING, "No remote library for this track")

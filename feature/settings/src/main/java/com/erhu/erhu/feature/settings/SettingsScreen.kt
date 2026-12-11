@@ -435,6 +435,7 @@ private fun LibrarySettingsSubPage(
         }
 
     SettingsPage(title = title, navigation = TopBarNavigation.Detail(onBack)) {
+        SmbCacheSettingsSection()
         SettingsSection(title = stringResource(R.string.settings_scan_location_section)) {
             SettingsGroup(selectable = true) {
                 row {

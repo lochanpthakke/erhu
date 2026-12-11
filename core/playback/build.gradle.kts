@@ -22,6 +22,7 @@ android {
 
 dependencies {
     implementation(project(":core:common"))
+    implementation(project(":core:network"))
     api(project(":core:model"))
     implementation(project(":core:database"))
     implementation(project(":core:sound"))

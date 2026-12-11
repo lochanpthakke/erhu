@@ -65,6 +65,12 @@ fun RemoteLibrariesScreen(
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val syncedFolders by viewModel.syncedFolders.collectAsStateWithLifecycle()
     val addServer by viewModel.addServer.collectAsStateWithLifecycle()
+    val smbState by viewModel.smbState.collectAsStateWithLifecycle()
+    val hasSmbSources = sources.any { it.provider == RemoteProvider.SMB }
+    var addingSmb by remember { mutableStateOf(false) }
+    LaunchedEffect(smbState.added) {
+        if (smbState.added > 0) addingSmb = false
+    }
     var removing by remember { mutableStateOf<RemoteSource?>(null) }
     val driveState by viewModel.driveState.collectAsStateWithLifecycle()
     var driveConsentLauncher: androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest>? = null
@@ -100,6 +106,9 @@ fun RemoteLibrariesScreen(
     ) { innerPadding ->
         val scroll = innerPadding.forScrollingContent(topOverlay = true)
         val listState = rememberLazyListState()
+        LaunchedEffect(sources.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
         CompositionLocalProvider(LocalCollapsingTitle provides collapsingTitle) { ReportTitleScroll(listState) }
         LazyColumn(
             state = listState,
@@ -118,25 +127,61 @@ fun RemoteLibrariesScreen(
                 items(sources, key = { it.id }) { source ->
                     val sourceFolders = syncedFolders[source.id].orEmpty()
                     Column(Modifier.fillMaxWidth().groupSurface()) {
-                        GroupRow(
-                            title = source.name,
-                            summary = source.summary(),
-                            icon = if (source.provider == RemoteProvider.GOOGLE_DRIVE) Icons.Default.Cloud else Icons.Default.Dns,
-                            trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            onClick = { onOpenSource(source) },
-                        )
+                        if (source.provider == RemoteProvider.SMB) {
+                            SmbFolderDetails(source, sourceFolders)
+                        } else {
+                            GroupRow(
+                                title = source.name,
+                                summary = source.summary(),
+                                icon = if (source.provider == RemoteProvider.GOOGLE_DRIVE) Icons.Default.Cloud else Icons.Default.Dns,
+                                trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                onClick = { onOpenSource(source) },
+                            )
+                        }
                         if (sourceFolders.isNotEmpty()) {
                             GroupDivider()
                             GroupRow(
-                                title = "Refresh synced music",
-                                summary = sourceSyncSummary(sourceFolders),
+                                title = if (source.provider == RemoteProvider.SMB && sourceFolders.any { it.second.message != null }) "Retry indexing"
+                                    else "Refresh synced music",
+                                summary = if (source.provider == RemoteProvider.SMB) null else sourceSyncSummary(sourceFolders),
                                 icon = Icons.Default.Refresh,
                                 enabled = sourceFolders.none { it.second.running },
                                 onClick = { viewModel.syncSource(source.id) },
                             )
                         }
+                        if (source.provider == RemoteProvider.SMB) {
+                            var edits by remember(source.id) { mutableStateOf(viewModel.lyricsEditingEnabled(source.id)) }
+                            GroupDivider()
+                            GroupToggleRow(
+                                title = "Allow embedded lyrics edits",
+                                summary = "Allow Save to file for MP3s on this share",
+                                checked = edits,
+                                onCheckedChange = { enabled ->
+                                    viewModel.setLyricsEditing(source.id, enabled)
+                                    edits = enabled
+                                },
+                            )
+                        }
                         GroupDivider()
                         GroupRow(title = "Disconnect", icon = Icons.Default.LinkOff, onClick = { removing = source })
+                    }
+                }
+            }
+            item(key = "smb") {
+                if (hasSmbSources && !addingSmb) {
+                    Column(Modifier.fillMaxWidth().groupSurface()) {
+                        GroupRow(
+                            title = "Add another SMB location",
+                            trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            onClick = { addingSmb = true },
+                        )
+                    }
+                } else {
+                    SmbForm(smbState, viewModel::connectSmb) {
+                        viewModel.failSmb("Local network access is required. Allow it in Android app permissions and try again.")
+                    }
+                    if (hasSmbSources && !smbState.connecting) {
+                        TextButton(onClick = { addingSmb = false }) { Text("Cancel") }
                     }
                 }
             }
@@ -190,6 +235,31 @@ fun RemoteLibrariesScreen(
         }
     }
 
+    if (smbState.connecting) {
+        GlassAlertDialog(
+            onDismissRequest = {},
+            title = { Text("Connecting to SMB") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    ProgressBar()
+                    Text(smbState.progress)
+                }
+            },
+            confirmButton = {},
+        )
+    } else {
+        smbState.result?.let { result ->
+            GlassAlertDialog(
+                onDismissRequest = viewModel::dismissSmbResult,
+                title = { Text(if (result.success) "Connection successful" else "Connection failed") },
+                text = { Text(result.message) },
+                confirmButton = {
+                    TextButton(onClick = viewModel::dismissSmbResult) { Text("OK") }
+                },
+            )
+        }
+    }
+
     removing?.let { source ->
         GlassAlertDialog(
             onDismissRequest = { removing = null },
@@ -218,6 +288,69 @@ fun RemoteLibrariesScreen(
 /** The Google Drive section, greyed out in builds that cannot sign in to Google. */
 private const val UNAVAILABLE_ALPHA = 0.38f
 
+@Composable
+private fun SmbFolderDetails(
+    source: RemoteSource,
+    folders: List<Pair<RemoteLibraryFolderEntity, FolderSyncStatus>>,
+) {
+    val address = runCatching { java.net.URI(source.baseUrl.orEmpty()) }.getOrNull()
+    val folderName = address?.path?.trim('/')?.takeIf { it.isNotBlank() } ?: source.name
+    val port = address?.port?.takeIf { it > 0 } ?: 445
+    val host = address?.host ?: source.name
+    val current = folders.firstOrNull()
+    val folder = current?.first
+    val status = current?.second
+    val running = status?.running == true
+    val error = status?.message
+    val total = status?.found ?: 0
+    val processed = status?.tagged ?: 0
+    val stage = status?.smbStage ?: SmbSyncStage.QUEUED
+    Column(
+        Modifier.fillMaxWidth().padding(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Text("Network share (SMB)", style = TextStyles.supporting, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(folderName, style = MaterialTheme.typography.titleMedium)
+        Text("$host · Port $port", style = TextStyles.supporting, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            running -> {
+                val label = when (stage) {
+                    SmbSyncStage.QUEUED -> "Waiting to index…"
+                    SmbSyncStage.DISCOVERY -> "Discovering music…"
+                    SmbSyncStage.METADATA -> "Reading metadata and artwork…"
+                    SmbSyncStage.DATABASE -> "Updating library…"
+                    SmbSyncStage.COMPLETE -> "Finishing…"
+                }
+                Text(label, style = TextStyles.supporting)
+                ProgressBar(progress = if (stage == SmbSyncStage.METADATA && total > 0) {
+                    { processed.toFloat().div(total).coerceIn(0f, 1f) }
+                } else null)
+                Text(if (stage == SmbSyncStage.METADATA) "$processed of $total songs processed" else "$total songs discovered",
+                    style = TextStyles.supporting)
+            }
+            error != null -> {
+                Text("Indexing failed", color = MaterialTheme.colorScheme.error)
+                Text(error, style = TextStyles.supporting)
+            }
+            folder == null -> {
+                Text("Preparing indexing…", style = TextStyles.supporting)
+                ProgressBar()
+            }
+            folder.syncedAt == 0L -> Text("Waiting for first sync", style = TextStyles.supporting)
+            else -> {
+                Text("$total songs indexed", style = TextStyles.supporting)
+                if (status != null && status.metadataFailures > 0) {
+                    Text("${status.metadataFailures} songs have incomplete metadata. Refresh to retry.", style = TextStyles.supporting,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val date = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                    .format(java.util.Date(folder.syncedAt))
+                Text("Last synced: $date", style = TextStyles.supporting, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
 private fun sourceSyncSummary(folders: List<Pair<RemoteLibraryFolderEntity, FolderSyncStatus>>): String {
     val running = folders.map { it.second }.filter { it.running }
     val failure = folders.firstNotNullOfOrNull { it.second.message }
@@ -234,6 +367,7 @@ private fun sourceSyncSummary(folders: List<Pair<RemoteLibraryFolderEntity, Fold
 }
 
 private fun RemoteSource.summary(): String {
+    if (provider == RemoteProvider.SMB) return "SMB · Tap to refresh indexed music"
     if (provider == RemoteProvider.GOOGLE_DRIVE) return "Google Drive • Read-only"
     val who = listOf(account?.takeIf { it.isNotBlank() } ?: "API key", "Navidrome / Subsonic").joinToString(" • ")
     return if (allowInsecure) "$who • Not encrypted" else who

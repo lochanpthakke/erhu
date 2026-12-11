@@ -85,6 +85,7 @@ class RemoteLibraryRepository
                             isFavorite = it.isFavorite,
                             genre = it.genre,
                             year = it.year,
+                            lyrics = it.embeddedLyrics,
                             updatedAt = now,
                         )
                     },
@@ -133,6 +134,8 @@ class RemoteLibraryRepository
 
         suspend fun getLibraryFolders(): List<RemoteLibraryFolderEntity> = dao.getLibraryFolders()
 
+        suspend fun libraryFolderTrackCount(folderId: Long): Int = dao.getLibraryFolderTracks(folderId).size
+
         /** Adds [folderId] of [sourceId] to the Library and returns its row (the existing one when already added). */
         suspend fun addLibraryFolder(
             sourceId: Long,
@@ -161,11 +164,14 @@ class RemoteLibraryRepository
         suspend fun setLibraryFolderTracks(
             folderId: Long,
             tracks: Map<Long, String>,
+            markSynced: Boolean = true,
         ): Boolean {
             val changed = dao.replaceLibraryFolderTracks(folderId, tracks)
-            dao.setLibraryFolderSynced(folderId, timeSource.now())
+            if (markSynced) markLibraryFolderSynced(folderId)
             return changed
         }
+
+        suspend fun markLibraryFolderSynced(folderId: Long) = dao.setLibraryFolderSynced(folderId, timeSource.now())
 
         /** The stored rows of [songIds] (what a sync has already read about them). */
         suspend fun getTracks(songIds: List<Long>): Map<Long, RemoteTrackEntity> =

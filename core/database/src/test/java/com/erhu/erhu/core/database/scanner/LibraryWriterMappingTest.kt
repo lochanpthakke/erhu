@@ -44,4 +44,23 @@ class LibraryWriterMappingTest {
         assertEquals("https://img/d.jpg", entities.artists.first { it.artistKey == "drake" }.artworkUri)
         assertEquals("Drake", entities.crossRefs.first { it.songId == 1L && it.position == 0 }.creditText)
     }
+
+    @Test
+    fun `remote album uses a later track cover when its first track has none`() {
+        val raw = listOf(
+            RawTrack(1, "First", "Artist", null, "Her Loss", 1, 1, "/m", false),
+            RawTrack(2, "Second", "Artist", null, "Her Loss", 2, 1, "/m", false),
+        )
+        val cover = "erhu-remote-art://smb/1/cover"
+        val entities = LibraryModelBuilder.build(raw, emptyMap()).toEntities(
+            listOf(
+                song(1, 1, 2022).copy(uri = "erhu-remote://smb/1/first", artworkUri = null),
+                song(2, 2, 2022).copy(uri = "erhu-remote://smb/1/second", artworkUri = cover),
+            ),
+            emptyMap(),
+        )
+        assertEquals(cover, entities.albums.single().artworkUri)
+        assertEquals(cover, entities.songs.first { it.id == 1L }.artworkUri)
+        assertEquals(cover, entities.songs.first { it.id == 2L }.artworkUri)
+    }
 }

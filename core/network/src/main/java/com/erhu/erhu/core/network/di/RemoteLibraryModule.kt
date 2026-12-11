@@ -21,6 +21,10 @@ import javax.inject.Singleton
 abstract class RemoteLibraryModule {
     @Binds
     @IntoSet
+    abstract fun smbArtwork(impl: com.erhu.erhu.core.network.remote.smb.SmbLibrary): RemoteArtworkSource
+
+    @Binds
+    @IntoSet
     abstract fun subsonicStreams(impl: SubsonicStreamResolver): RemoteStreamResolver
 
     @Binds

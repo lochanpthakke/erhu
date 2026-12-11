@@ -11,6 +11,7 @@ enum class RemoteProvider(
 ) {
     GOOGLE_DRIVE("drive"),
     SUBSONIC("subsonic"),
+    SMB("smb"),
     ;
 
     companion object {
@@ -47,6 +48,7 @@ data class RemoteTrack(
     /** The server's genre and year, when it reports them (Subsonic does; Drive knows only file names). */
     val genre: String? = null,
     val year: Int = 0,
+    val embeddedLyrics: String? = null,
 )
 
 /**

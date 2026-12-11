@@ -79,6 +79,11 @@ fun ViewMetadataScreen(
             .hiltViewModel(),
     onDismiss: () -> Unit,
 ) {
+    val remote = com.erhu.erhu.core.model.RemoteRef.parseStream(song.uri)
+    if (remote?.provider == com.erhu.erhu.core.model.RemoteProvider.SMB) {
+        com.erhu.erhu.feature.library.remote.SmbLyricsDialog(song, remote, onDismiss)
+        return
+    }
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 

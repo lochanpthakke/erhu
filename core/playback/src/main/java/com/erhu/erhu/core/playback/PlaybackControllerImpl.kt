@@ -252,7 +252,14 @@ class PlaybackControllerImpl
                 override fun onPlayerError(error: PlaybackException) {
                     handlePlayerError(error)
                 }
+
+                override fun onEvents(player: Player, events: Player.Events) {
+                    scheduleSmbPrefetch()
+                }
             }
+
+        private var smbPrefetchJob: Job? = null
+        private var smbPrefetchPlan = emptyList<Pair<com.erhu.erhu.core.model.RemoteRef, Long>>()
 
         init {
             player.addListener(playerListener)
@@ -268,6 +275,54 @@ class PlaybackControllerImpl
             scope.launch { restorePersistedState() }
             // Turning a collection's transitions on or off (or changing them) applies to the boundary ahead.
             scope.launch { transitionSettings.config.collect { transitions?.reevaluate() } }
+            scope.launch {
+                mediaSources.smbCacheSettings.collect {
+                    smbPrefetchJob?.cancel()
+                    smbPrefetchPlan = emptyList()
+                    scheduleSmbPrefetch()
+                }
+            }
+        }
+
+        private fun scheduleSmbPrefetch() {
+            val settings = mediaSources.smbCacheSettings.value
+            val currentRemote = com.erhu.erhu.core.model.RemoteRef.parseStream(
+                player.currentMediaItem?.localConfiguration?.uri?.toString(),
+            )?.provider == com.erhu.erhu.core.model.RemoteProvider.SMB
+            mediaSources.setSmbPlaybackBuffering(currentRemote && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
+            val plan = buildList {
+                if (!player.isPlaying || !settings.preload) return@buildList
+                val timeline = player.currentTimeline
+                val repeatMode = if (player.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
+                val seen = mutableSetOf(player.currentMediaItemIndex)
+                var next = player.nextMediaItemIndex
+                repeat(settings.upcomingTracks) { distance ->
+                    if (next == C.INDEX_UNSET || !seen.add(next)) return@buildList
+                    val item = player.getMediaItemAt(next)
+                    val ref = com.erhu.erhu.core.model.RemoteRef.parseStream(item.localConfiguration?.uri?.toString())
+                    if (ref?.provider == com.erhu.erhu.core.model.RemoteProvider.SMB) {
+                        // MP3 at 320 kbps: about 30 seconds for the nearest tracks, 10 for the rest.
+                        add(ref to if (distance < settings.upcomingTracks / 5) 1_200_000L else 400_000L)
+                    }
+                    next = timeline.getNextWindowIndex(next, repeatMode, player.shuffleModeEnabled)
+                }
+            }
+            if (plan == smbPrefetchPlan) return
+            smbPrefetchPlan = plan
+            smbPrefetchJob?.cancel()
+            if (plan.isEmpty()) return
+            smbPrefetchJob = scope.launch(dispatcherProvider.io) {
+                delay(250)
+                for ((ref, bytes) in plan) {
+                    try {
+                        mediaSources.prefetchSmb(ref, bytes)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Prefetch is optional. The foreground player owns playback error handling.
+                    }
+                }
+            }
         }
 
         private fun tailShouldPlay(): Boolean =

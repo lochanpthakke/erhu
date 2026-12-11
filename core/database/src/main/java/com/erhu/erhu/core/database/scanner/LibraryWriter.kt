@@ -29,7 +29,7 @@ data class LibraryEntities(
     val unverified: List<UnverifiedCreditSegmentEntity>,
 )
 
-/** Maps one built model onto entities; album year/artwork come from the album's first track. */
+/** Maps one built model onto entities; remote albums may use another track's available cover. */
 internal fun LibraryModel.toEntities(
     scannedSongs: List<SongEntity>,
     artworkByKey: Map<String, String>,
@@ -41,10 +41,16 @@ internal fun LibraryModel.toEntities(
         }
     val albumEntities =
         albums.map { album ->
-            val first =
+            val tracks =
                 album.songIds
                     .mapNotNull(songById::get)
-                    .minWithOrNull(compareBy({ it.discNumber }, { it.trackNumber }, { it.id }))
+                    .sortedWith(compareBy({ it.discNumber }, { it.trackNumber }, { it.id }))
+            val first = tracks.firstOrNull()
+            val artwork =
+                first?.artworkUri?.takeIf { it.isNotBlank() }
+                    ?: tracks.firstNotNullOfOrNull { track ->
+                        track.artworkUri?.takeIf { it.startsWith("erhu-remote-art://") }
+                    }
             AlbumEntity(
                 id = album.id,
                 title = album.title,
@@ -52,14 +58,24 @@ internal fun LibraryModel.toEntities(
                 artistId = album.leadArtistId,
                 songCount = album.songIds.size,
                 year = first?.year ?: 0,
-                artworkUri = first?.artworkUri,
+                artworkUri = artwork,
                 isCompilation = album.isCompilation,
                 albumArtistInconsistent = album.albumArtistInconsistent,
                 groupingKey = album.groupingKey,
             )
         }
+    val albumArtwork = albumEntities.associate { it.id to it.artworkUri }
     return LibraryEntities(
-        songs = assignedSongs,
+        songs = assignedSongs.map { song ->
+            val cover = albumArtwork[song.albumId]
+            if (song.uri.startsWith("erhu-remote://") && song.artworkUri.isNullOrBlank() &&
+                cover?.startsWith("erhu-remote-art://") == true
+            ) {
+                song.copy(artworkUri = cover)
+            } else {
+                song
+            }
+        },
         crossRefs =
             credits.map {
                 SongArtistCrossRefEntity(

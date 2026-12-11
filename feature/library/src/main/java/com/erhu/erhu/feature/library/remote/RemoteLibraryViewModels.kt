@@ -86,7 +86,7 @@ class RemoteFavorites
                     subsonic.setStarred(connection, ref.remoteId, favorite)
                 }
                 // Drive has no favourites of its own that erhu may change (read-only access).
-                RemoteProvider.GOOGLE_DRIVE -> Unit
+                RemoteProvider.GOOGLE_DRIVE, RemoteProvider.SMB -> Unit
             }
             repository.setFavorite(song.id, favorite)
         }
@@ -105,6 +105,7 @@ class RemoteLibrariesViewModel
     constructor(
         private val repository: RemoteLibraryRepository,
         private val credentials: RemoteCredentialStore,
+        private val smb: com.erhu.erhu.core.network.remote.smb.SmbLibrary,
         private val connections: SubsonicConnections,
         private val subsonic: SubsonicClient,
         private val driveAuth: GoogleDriveAuth,
@@ -203,13 +204,24 @@ class RemoteLibrariesViewModel
             repository.observeSources().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         val syncedFolders: StateFlow<Map<Long, List<Pair<RemoteLibraryFolderEntity, FolderSyncStatus>>>> =
-            combine(librarySync.folders, librarySync.status) { folders, status ->
+            combine(
+                librarySync.folders.map { folders ->
+                    folders.map { folder -> folder to repository.libraryFolderTrackCount(folder.id) }
+                },
+                librarySync.status,
+            ) { folders, status ->
                 folders
-                    .map { folder -> folder to (status[folder.id] ?: FolderSyncStatus()) }
+                    .map { (folder, count) ->
+                        folder to (status[folder.id] ?: FolderSyncStatus(found = count, tagged = count))
+                    }
                     .groupBy { (folder, _) -> folder.sourceId }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
 
         fun syncSource(sourceId: Long) = librarySync.syncSource(sourceId)
+
+        fun lyricsEditingEnabled(sourceId: Long) = smb.lyricsEditingEnabled(sourceId)
+
+        fun setLyricsEditing(sourceId: Long, enabled: Boolean) = smb.setLyricsEditing(sourceId, enabled)
 
         private val _addServer = MutableStateFlow(AddServerState())
         val addServer: StateFlow<AddServerState> = _addServer.asStateFlow()
@@ -270,7 +282,68 @@ class RemoteLibrariesViewModel
                 connections.forget(source.id)
                 driveAuth.invalidate(source.id)
                 driveTags.forget(source.id)
-                withContext(dispatchers.io) { credentials.delete(source.id) }
+                withContext(dispatchers.io) {
+                    credentials.delete(source.id)
+                    if (source.provider == RemoteProvider.SMB) smb.forget(source.id)
+                }
+            }
+        }
+
+        private val _smbState = MutableStateFlow(SmbConnectionState())
+        val smbState = _smbState.asStateFlow()
+
+        fun dismissSmbResult() {
+            _smbState.update { it.copy(result = null) }
+        }
+
+        fun failSmb(message: String) {
+            _smbState.update { it.copy(connecting = false, result = SmbConnectionResult(false, message)) }
+        }
+
+        fun connectSmb(address: String, port: String, username: String, domain: String, password: String) {
+            if (_smbState.value.connecting) return
+            if (username.isBlank() || password.isEmpty()) return failSmb("Enter the SMB account and password")
+            val number = port.trim().toIntOrNull()?.takeIf { it in 1..65535 }
+                ?: return failSmb("Enter a port between 1 and 65535")
+            val account = username.trim()
+            if (domain.isNotBlank() && '\\' in account) return failSmb("Enter the domain in only one field")
+            val login = if (domain.isBlank()) account else "${domain.trim()}\\$account"
+            _smbState.update { it.copy(connecting = true, progress = "Connecting…", result = null) }
+            viewModelScope.launch {
+                try {
+                    val uri = smb.endpoint(address, number)
+                    val source = RemoteSource(0, RemoteProvider.SMB, uri.authority + uri.path, uri.toASCIIString(), login)
+                    withContext(dispatchers.io) {
+                        smb.check(source, password) { message -> _smbState.update { it.copy(progress = message) } }
+                    }
+                    _smbState.update { it.copy(progress = "Saving connection…") }
+                    val existing = repository.observeSources().first().firstOrNull {
+                        it.provider == RemoteProvider.SMB && it.baseUrl == source.baseUrl && it.account == source.account
+                    }
+                    val id = existing?.id ?: repository.addSource(source)
+                    try {
+                        withContext(dispatchers.io) { credentials.save(id, password) }
+                    } catch (e: IOException) {
+                        if (existing == null) repository.removeSource(id)
+                        throw e
+                    }
+                    withContext(dispatchers.io) { smb.forgetPlaybackSession(id) }
+                    librarySync.add(id, "/", null, source.name)
+                    _smbState.update {
+                        SmbConnectionState(added = it.added + 1,
+                            result = SmbConnectionResult(true, "Connected to ${source.name}. Library indexing is being scheduled."))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failSmb(when (e) {
+                        is com.erhu.erhu.core.network.remote.smb.SmbConnectionFailure -> e.message ?: "SMB connection failed."
+                        is IllegalArgumentException -> e.message ?: "Enter a valid SMB address and port."
+                        is java.net.URISyntaxException -> "Enter smb://host/share or smb://host/share/folder"
+                        is IOException -> "Could not save the connection securely. Please try again."
+                        else -> "Could not complete the SMB connection."
+                    })
+                }
             }
         }
 
@@ -282,6 +355,15 @@ class RemoteLibrariesViewModel
             const val STOP_TIMEOUT_MS = 5_000L
         }
     }
+
+data class SmbConnectionResult(val success: Boolean, val message: String)
+
+data class SmbConnectionState(
+    val connecting: Boolean = false,
+    val progress: String = "",
+    val added: Int = 0,
+    val result: SmbConnectionResult? = null,
+)
 
 /** The pages of a server's browser. [name] travels in the route. */
 enum class RemotePageKind {

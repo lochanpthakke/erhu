@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.MoreVert
@@ -660,6 +661,7 @@ private fun AlbumTitleBlock(
         val factsText = songs?.let { albumFacts(album, it) }.orEmpty()
         val isLossless = songs?.any { it.isLossless } == true
         val isDolbyAtmos = songs?.any { it.isDolbyAtmos } == true
+        val hasRemoteTracks = songs?.any { com.erhu.erhu.core.model.RemoteRef.isStreamUri(it.uri) } == true
 
         Row(
             horizontalArrangement = Arrangement.Center,
@@ -679,6 +681,22 @@ private fun AlbumTitleBlock(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (hasRemoteTracks) {
+                Text(
+                    text = " · ",
+                    style = TextStyles.metadata,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val cloudSize = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    TextStyles.metadata.fontSize.toDp()
+                }
+                Icon(
+                    imageVector = Icons.Default.Cloud,
+                    contentDescription = "Contains remote library tracks",
+                    modifier = Modifier.size(cloudSize),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (isDolbyAtmos) {
                 Spacer(modifier = Modifier.width(Spacing.xs))
                 DolbyAtmosBadge()

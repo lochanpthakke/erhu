@@ -217,13 +217,13 @@ interface RemoteLibraryDao {
                     val updated =
                         merged.copy(
                             updatedAt = known.updatedAt,
-                            isFavorite = if (known.provider == RemoteProvider.GOOGLE_DRIVE.key) known.isFavorite else fresh.isFavorite,
+                            isFavorite = if (known.provider == RemoteProvider.SUBSONIC.key) fresh.isFavorite else known.isFavorite,
                             libraryFolderId = known.libraryFolderId,
                             parentFolder = known.parentFolder,
                             // The server's current genre/year when it reports one, else what a details pass found.
                             genre = fresh.genre ?: known.genre,
                             year = fresh.year.takeIf { it > 0 } ?: known.year,
-                            lyrics = known.lyrics,
+                            lyrics = if (known.provider == RemoteProvider.SMB.key) fresh.lyrics else known.lyrics,
                             detailsVersion = known.detailsVersion,
                         )
                     if (updated != known) {

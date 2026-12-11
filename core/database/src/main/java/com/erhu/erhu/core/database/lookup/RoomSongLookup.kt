@@ -21,7 +21,16 @@ class RoomSongLookup
         override suspend fun getSongsByIds(ids: List<Long>): List<Song> {
             val (remote, local) = ids.partition(RemoteIds::isRemote)
             val localSongs = if (local.isEmpty()) emptyList() else songDao.getSongsByIds(local).map { it.toDomainModel() }
-            val remoteSongs = if (remote.isEmpty()) emptyList() else remoteDao.getTracksByIds(remote).mapNotNull { it.toSong() }
+            val indexedRemote = remote.chunked(500).flatMap { songDao.getSongsByIds(it) }.associateBy { it.id }
+            val remoteSongs = remote.chunked(500).flatMap { remoteDao.getTracksByIds(it) }.mapNotNull { row ->
+                row.toSong()?.let { song ->
+                    if (song.artworkUri.isNullOrBlank()) {
+                        song.copy(artworkUri = indexedRemote[song.id]?.artworkUri)
+                    } else {
+                        song
+                    }
+                }
+            }
             return localSongs + remoteSongs
         }
     }
