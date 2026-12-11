@@ -46,6 +46,7 @@ internal fun NowPlayingMenu(
     isHidden: Boolean,
     loopOn: Boolean,
     enabled: Boolean,
+    downloadSong: com.erhu.erhu.core.model.Song? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     GlassMenuAnchor {
@@ -76,6 +77,7 @@ internal fun NowPlayingMenu(
                 GroupDivider()
             }
             Group(stringResource(R.string.player_menu_group_library))
+            com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(listOfNotNull(downloadSong), "Download song") { open = false }
             MenuItem(stringResource(R.string.player_menu_bookmark_moment), Icons.Default.BookmarkAdd, close(actions.onAddBookmark))
             MenuItem(
                 stringResource(if (loopOn) R.string.player_menu_bookmarks_ab_loop_on else R.string.player_menu_bookmarks_ab_loop),

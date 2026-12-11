@@ -71,6 +71,7 @@ class RemoteMediaSources
         }
 
         internal suspend fun prefetchSmb(ref: RemoteRef, byteLimit: Long) {
+            if (com.erhu.erhu.core.common.storage.SmbDownloadedFiles.available(context, ref.streamUri()) != null) return
             smbPrefetchMutex.lock()
             try {
                 smb.prefetch(ref, byteLimit)
@@ -81,7 +82,10 @@ class RemoteMediaSources
 
         private fun resolve(dataSpec: DataSpec): DataSpec {
             val ref = RemoteRef.parseStream(dataSpec.uri.toString()) ?: return dataSpec
-            if (ref.provider == com.erhu.erhu.core.model.RemoteProvider.SMB) return dataSpec
+            if (ref.provider == com.erhu.erhu.core.model.RemoteProvider.SMB) {
+                val downloaded = com.erhu.erhu.core.common.storage.SmbDownloadedFiles.available(context, ref.streamUri())
+                return if (downloaded == null) dataSpec else dataSpec.buildUpon().setUri(downloaded).build()
+            }
             val resolver =
                 byProvider[ref.provider]
                     ?: throw RemoteAccessException(RemoteAccessException.Reason.SOURCE_MISSING, "No remote library for this track")

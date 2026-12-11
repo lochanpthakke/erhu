@@ -288,6 +288,21 @@ class MediaStoreScanner
                     songs += song
                 }
 
+                // A downloaded SMB copy retains its remote track's library identity (playlists, history, favorites).
+                val smbUris = songs.asSequence().map { it.uri }.filter { it.startsWith("erhu-remote://smb/") }.toSet()
+                val copies = com.erhu.erhu.core.common.storage.SmbDownloadedFiles.entries(context)
+                    .filterKeys { it in smbUris }.values
+                val copyUris = copies.flatMap { listOfNotNull(it.uri, it.mediaUri) }.toSet()
+                val copyPaths = copies.mapNotNull { it.path }.toSet()
+                val copiedLocalIds = songs.filter {
+                    !com.erhu.erhu.core.model.RemoteIds.isRemote(it.id) &&
+                        (it.uri in copyUris || it.filePath in copyPaths)
+                }.mapTo(HashSet()) { it.id }
+                if (copiedLocalIds.isNotEmpty()) {
+                    songs.removeAll { it.id in copiedLocalIds }
+                    rawTracks.removeAll { it.songId in copiedLocalIds }
+                }
+
                 // The same track twice (a copy in Downloads and Music, a re-download, a Drive copy of a phone
                 // file) is listed once: the copy already in the library, else the first found (device files
                 // come before remote ones). The files themselves are never touched.

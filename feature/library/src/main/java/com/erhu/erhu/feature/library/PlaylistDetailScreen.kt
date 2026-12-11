@@ -172,6 +172,7 @@ fun PlaylistDetailScreen(
                 actions = {
                     playlist?.takeIf { it.id == playlistId }?.let {
                         PlaylistMenu(
+                            songs = songs,
                             onEdit = { showEditor = true },
                             onDelete = { confirmDelete = true },
                         )
@@ -399,6 +400,7 @@ private fun PlaylistActions(
 
 @Composable
 private fun PlaylistMenu(
+    songs: List<Song>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -413,6 +415,7 @@ private fun PlaylistMenu(
             onDismissRequest = { expanded = false },
             albumMotionPilot = true,
         ) {
+            com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(songs, "Download playlist") { expanded = false }
             GlassMenuItem(
                 icon = Icons.Default.Edit,
                 text = { Text(stringResource(CommonR.string.playlist_edit)) },

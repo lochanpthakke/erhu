@@ -285,6 +285,24 @@ class SmbLibrary @Inject constructor(
         }
     }
 
+    /** Explicit downloads read the original server file, using an independent SMB session. */
+    fun openDownload(ref: RemoteRef): MediaDataSource {
+        require(ref.provider == provider)
+        val source = sources.source(ref.sourceId)?.takeIf { it.provider == provider }
+            ?: throw IOException("SMB source was removed")
+        val parts = ref.remoteId.split('/')
+        require(parts.all(::validName))
+        val handles = Handles()
+        try {
+            val disk = share(handles, source, password(source.id))
+            val path = (listOf(root(source)) + parts).filter(String::isNotEmpty).joinToString("\\")
+            return reader(disk, path, handles, shareAccess = setOf(SMB2ShareAccess.FILE_SHARE_READ))
+        } catch (e: Exception) {
+            runCatching { handles.close() }
+            throw e
+        }
+    }
+
     suspend fun prefetch(ref: RemoteRef, byteLimit: Long) {
         if (!audioCache.mayPrefetch()) return
         open(ref).use { input ->
@@ -306,9 +324,10 @@ class SmbLibrary @Inject constructor(
         handles: Handles,
         knownLength: Long? = null,
         onReadFailure: (IOException) -> Unit = {},
+        shareAccess: Set<SMB2ShareAccess> = SMB2ShareAccess.ALL,
     ): MediaDataSource {
         val file = handles.keep(disk.openFile(path, setOf(AccessMask.FILE_READ_DATA, AccessMask.FILE_READ_ATTRIBUTES),
-            java.util.EnumSet.noneOf(FileAttributes::class.java), SMB2ShareAccess.ALL,
+            java.util.EnumSet.noneOf(FileAttributes::class.java), shareAccess,
             SMB2CreateDisposition.FILE_OPEN, setOf(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)))
         val length = knownLength ?: file.fileInformation.standardInformation.endOfFile
         return object : MediaDataSource() {

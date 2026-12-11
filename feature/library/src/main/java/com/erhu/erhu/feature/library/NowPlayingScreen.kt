@@ -386,6 +386,7 @@ fun NowPlayingScreen(
                             isHidden = isHiddenFromMixes,
                             loopOn = playbackState.abLoop?.enabled == true,
                             enabled = song != null,
+                            downloadSong = song,
                         )
                     },
                     glass = false,

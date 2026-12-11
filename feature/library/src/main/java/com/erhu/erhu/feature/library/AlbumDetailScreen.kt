@@ -284,6 +284,7 @@ fun AlbumDetailScreen(
                                     }
                                     GlassMenuDivider()
                                     GlassMenuSection(stringResource(CommonR.string.menu_section_album))
+                                    com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(songs, "Download album") { menuExpanded = false }
                                     GlassMenuItem(
                                         icon = Icons.Default.AutoFixHigh,
                                         text = { Text(stringResource(CommonR.string.menu_auto_fix_tags)) },

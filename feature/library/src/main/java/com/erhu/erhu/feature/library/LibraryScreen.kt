@@ -554,6 +554,7 @@ internal fun LibrarySongRow(
                 }
                 GlassMenuDivider()
                 GlassMenuSection(stringResource(CommonR.string.menu_section_library))
+                com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(listOf(song), "Download song") { menuExpanded = false }
                 GlassMenuItem(
                     icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                     text = { Text(stringResource(CommonR.string.song_menu_add_to_playlist)) },
