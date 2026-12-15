@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -859,13 +860,20 @@ private fun NowPlayingLandscapeContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     val artSide = minOf(maxWidth * 0.78f, maxHeight).coerceAtLeast(88.dp)
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(artSide)
-                                .nowPlayingSurface(lyricsColors, Radius.largeShape)
-                                .padding(Spacing.xs),
-                    ) {
+                    Box(modifier = Modifier.size(artSide)) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        alpha =
+                                            if (transition != null) {
+                                                ((transition.fraction - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                                            } else {
+                                                1f
+                                            }
+                                    }.nowPlayingSurface(lyricsColors, Radius.largeShape),
+                        )
                         HeroAnimatedArtwork(
                             song = song,
                             isCurrent = true,
@@ -878,6 +886,7 @@ private fun NowPlayingLandscapeContent(
                             modifier =
                                 Modifier
                                     .fillMaxSize()
+                                    .padding(Spacing.xs)
                                     .clip(Radius.largeShape)
                                     .playerArtworkTravel(transition),
                         )
@@ -892,6 +901,7 @@ private fun NowPlayingLandscapeContent(
                         albumId = albumId,
                         onOpenArtist = onOpenArtist,
                         onOpenAlbum = onOpenAlbum,
+                        modifier = Modifier.revealWithPlayer(transition, start = 0.35f, end = 0.80f),
                     )
                 }
                 CompositionLocalProvider(
@@ -957,26 +967,25 @@ private fun NowPlayingLandscapeContent(
             contentAlignment = Alignment.Center,
         ) {
             val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(120.dp)
-            Box(
-                modifier =
-                    Modifier
-                        .size(artSide)
-                        .nowPlayingSurface(lyricsColors, Radius.largeShape)
-                        .padding(Spacing.xs),
-            ) {
-                HeroAnimatedArtwork(
-                    song = song,
-                    isCurrent = true,
-                    isPlaying = isPlaying && (transition == null || transition.isSettledOpen),
-                    libraryRepository = libraryRepository,
-                    animatedArtworkRepository = animatedArtworkRepository,
-                    coverVideo = coverVideo,
-                    customArtworkPath = customArtworkPath,
-                    isCustomAnimated = isCustomAnimated,
+            Box(modifier = Modifier.size(artSide)) {
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                alpha =
+                                    if (transition != null) {
+                                        ((transition.fraction - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                                    } else {
+                                        1f
+                                    }
+                            }.nowPlayingSurface(lyricsColors, Radius.largeShape),
+                )
+                Box(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .clip(Radius.largeShape)
+                            .padding(Spacing.xs)
                             .onGloballyPositioned { coordinates ->
                                 if (transition != null) {
                                     val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
@@ -984,8 +993,24 @@ private fun NowPlayingLandscapeContent(
                                         transition.measuredCardArtworkBounds = bounds
                                     }
                                 }
-                            }.playerArtworkTravel(transition),
-                )
+                            },
+                ) {
+                    HeroAnimatedArtwork(
+                        song = song,
+                        isCurrent = true,
+                        isPlaying = isPlaying && (transition == null || transition.isSettledOpen),
+                        libraryRepository = libraryRepository,
+                        animatedArtworkRepository = animatedArtworkRepository,
+                        coverVideo = coverVideo,
+                        customArtworkPath = customArtworkPath,
+                        isCustomAnimated = isCustomAnimated,
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .clip(Radius.largeShape)
+                                .playerArtworkTravel(transition),
+                    )
+                }
             }
         }
 
@@ -1005,6 +1030,7 @@ private fun NowPlayingLandscapeContent(
                     albumId = albumId,
                     onOpenArtist = onOpenArtist,
                     onOpenAlbum = onOpenAlbum,
+                    modifier = Modifier.revealWithPlayer(transition, start = 0.35f, end = 0.80f),
                 )
             }
             Spacer(modifier = Modifier.height(Spacing.sm))

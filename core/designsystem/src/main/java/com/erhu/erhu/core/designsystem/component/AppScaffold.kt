@@ -28,6 +28,9 @@ import com.erhu.erhu.core.designsystem.theme.rememberGlassBackdrop
  */
 val LocalBottomChromeHeight = compositionLocalOf { 0.dp }
 
+/** Optional override for [AppScaffold]'s default background (used in landscape split so ambient glow bleeds seamlessly). */
+val LocalAppScaffoldContainerColor = compositionLocalOf { Color.Unspecified }
+
 /** [AppScaffold] padding split for a scrolling container. */
 @Immutable
 data class ScrollingPadding(
@@ -78,7 +81,7 @@ fun AppScaffold(
     bottomBar: (@Composable () -> Unit)? = null,
     snackbarHost: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
-    containerColor: Color = MaterialTheme.colorScheme.background,
+    containerColor: Color = LocalAppScaffoldContainerColor.current.let { if (it == Color.Unspecified) MaterialTheme.colorScheme.background else it },
     contentBackdrop: GlassBackdrop? = LocalGlassBackdrop.current,
     /**
      * Whether the content is recorded as the backdrop of this screen's own glass bars. A screen

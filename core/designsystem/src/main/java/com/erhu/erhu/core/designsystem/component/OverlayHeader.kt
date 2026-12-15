@@ -1,5 +1,6 @@
 package com.erhu.erhu.core.designsystem.component
 
+import android.content.res.Configuration
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -108,6 +110,7 @@ fun OverlayHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val scrim = ErhuGlass.backdropColor(MaterialTheme.colorScheme.background)
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val merge = remember { TitleMerge() }
     val collapse: () -> Float = { collapsingHeader?.progress ?: collapsingTitle?.progress ?: 0f }
     Box(
@@ -120,15 +123,21 @@ fun OverlayHeader(
                     } else {
                         Modifier
                     },
-                ).drawBehind {
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to scrim.copy(alpha = SCRIM_TOP_ALPHA),
-                            SCRIM_MID_STOP to scrim.copy(alpha = SCRIM_MID_ALPHA),
-                            1f to Color.Transparent,
-                        ),
-                    )
-                }.windowInsetsPadding(WindowInsets.statusBars)
+                ).then(
+                    if (!isLandscape) {
+                        Modifier.drawBehind {
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to scrim.copy(alpha = SCRIM_TOP_ALPHA),
+                                    SCRIM_MID_STOP to scrim.copy(alpha = SCRIM_MID_ALPHA),
+                                    1f to Color.Transparent,
+                                ),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                ).windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = Spacing.sm, vertical = Spacing.sm),
     ) {
         val colors =

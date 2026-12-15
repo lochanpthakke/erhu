@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -99,6 +101,7 @@ import androidx.navigation.toRoute
 import com.erhu.erhu.core.common.artwork.ArtworkLoader
 import com.erhu.erhu.core.common.perf.Interactions
 import com.erhu.erhu.core.designsystem.component.GlassAlertDialog
+import com.erhu.erhu.core.designsystem.component.LocalAppScaffoldContainerColor
 import com.erhu.erhu.core.designsystem.component.LocalBottomChromeHeight
 import com.erhu.erhu.core.designsystem.component.ReportInteraction
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
@@ -154,6 +157,7 @@ import com.erhu.erhu.feature.library.builder.LibraryBuilderViewModel
 import com.erhu.erhu.feature.library.collectStablePlaybackState
 import com.erhu.erhu.feature.library.isVybeMix
 import com.erhu.erhu.feature.library.rememberLibraryChromeState
+import com.erhu.erhu.feature.library.rememberLyricsColors
 import com.erhu.erhu.feature.library.rememberPlayerTransitionState
 import com.erhu.erhu.feature.library.share.SongShareDialog
 import com.erhu.erhu.feature.library.share.StatsShareDialog
@@ -589,7 +593,60 @@ fun MainScaffold(
                         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                             val isLandscape =
                                 androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-                            Box(modifier = Modifier.fillMaxSize().reportScrolling()) {
+                            val splitGlowActive = isLandscape && !isOnIntroduction && hasCurrentSong
+                            val splitGlowColors = rememberLyricsColors(if (splitGlowActive) playbackState.value.currentSong else null)
+                            val splitGlowTop = splitGlowColors.cardGradient.firstOrNull() ?: splitGlowColors.surface
+                            val splitGlowBottom = splitGlowColors.cardGradient.lastOrNull() ?: splitGlowColors.accent
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (splitGlowActive) {
+                                                val plainBase =
+                                                    if (!ErhuGlass.isActive) {
+                                                        Modifier.background(MaterialTheme.colorScheme.background)
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                plainBase.drawBehind {
+                                                    val spread = size.height * 0.68f
+                                                    drawCircle(
+                                                        brush =
+                                                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                                                colors =
+                                                                    listOf(
+                                                                        splitGlowTop.copy(alpha = 0.92f),
+                                                                        splitGlowTop.copy(alpha = 0.42f),
+                                                                        Color.Transparent,
+                                                                    ),
+                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                                                                radius = spread,
+                                                            ),
+                                                        radius = spread,
+                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                                                    )
+                                                    drawCircle(
+                                                        brush =
+                                                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                                                colors =
+                                                                    listOf(
+                                                                        splitGlowBottom.copy(alpha = 0.86f),
+                                                                        splitGlowBottom.copy(alpha = 0.38f),
+                                                                        Color.Transparent,
+                                                                    ),
+                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                                                                radius = spread,
+                                                            ),
+                                                        radius = spread,
+                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                                                    )
+                                                }
+                                            } else {
+                                                Modifier
+                                            },
+                                        ).reportScrolling(),
+                            ) {
                                 Row(modifier = Modifier.fillMaxSize()) {
                                     if (isLandscape && !isOnIntroduction && hasCurrentSong) {
                                         val currentSongId = playbackState.value.currentSong?.id
@@ -626,6 +683,7 @@ fun MainScaffold(
                                     ) {
                                         Scaffold(
                                     modifier = Modifier.glassBackdropSource(shellBackdrop),
+                                    containerColor = if (splitGlowActive) Color.Transparent else MaterialTheme.colorScheme.background,
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     bottomBar = {
                                         if (!isLandscape && !isOnIntroduction) {
@@ -688,7 +746,11 @@ fun MainScaffold(
                                         } else {
                                             innerPadding.calculateBottomPadding()
                                         }
-                                    CompositionLocalProvider(LocalBottomChromeHeight provides bottomChromeHeight) {
+                                    CompositionLocalProvider(
+                                        LocalBottomChromeHeight provides bottomChromeHeight,
+                                        LocalAppScaffoldContainerColor provides
+                                            if (splitGlowActive) Color.Transparent else Color.Unspecified,
+                                    ) {
                                         NavHost(
                                             navController = navController,
                                             startDestination = Library,
