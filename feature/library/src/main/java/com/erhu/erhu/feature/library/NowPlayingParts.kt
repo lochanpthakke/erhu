@@ -305,7 +305,7 @@ internal fun CarouselCard(
 
 /** Title, artist and (when there is room) album under the artwork; long names end in an ellipsis. */
 @Composable
-private fun CardMetadata(
+internal fun CardMetadata(
     track: Song,
     showAlbum: Boolean,
     favorite: (@Composable () -> Unit)?,
@@ -446,6 +446,7 @@ internal fun TransportControls(
     onToggleStack: () -> Unit,
     stackProgress: () -> Float = { if (stacked) 1f else 0f },
     modifier: Modifier = Modifier,
+    showUtilityRow: Boolean = true,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -522,40 +523,42 @@ internal fun TransportControls(
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Slot {
-                PressIconButton(onClick = onAddToPlaylist) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = stringResource(R.string.playlist_add_to_title))
-                }
-            }
-            // The actions sit under shuffle, play / pause and repeat; the columns between stay empty.
-            Slot {}
-            Slot {
-                PressIconButton(onClick = onToggleStack) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Layers,
-                            contentDescription = if (!stacked) stringResource(R.string.player_cd_stack_albums) else null,
-                            modifier = Modifier.graphicsLayer { alpha = 1f - stackProgress().coerceIn(0f, 1f) },
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ViewCarousel,
-                            contentDescription = if (stacked) stringResource(R.string.player_cd_unstack_albums) else null,
-                            modifier = Modifier.graphicsLayer { alpha = stackProgress().coerceIn(0f, 1f) },
-                        )
+        if (showUtilityRow) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Slot {
+                    PressIconButton(onClick = onAddToPlaylist) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = stringResource(R.string.playlist_add_to_title))
                     }
                 }
-            }
-            Slot {}
-            Slot {
-                PressIconButton(onClick = onQueue) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = stringResource(R.string.player_menu_queue),
-                    )
+                // The actions sit under shuffle, play / pause and repeat; the columns between stay empty.
+                Slot {}
+                Slot {
+                    PressIconButton(onClick = onToggleStack) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Layers,
+                                contentDescription = if (!stacked) stringResource(R.string.player_cd_stack_albums) else null,
+                                modifier = Modifier.graphicsLayer { alpha = 1f - stackProgress().coerceIn(0f, 1f) },
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ViewCarousel,
+                                contentDescription = if (stacked) stringResource(R.string.player_cd_unstack_albums) else null,
+                                modifier = Modifier.graphicsLayer { alpha = stackProgress().coerceIn(0f, 1f) },
+                            )
+                        }
+                    }
+                }
+                Slot {}
+                Slot {
+                    PressIconButton(onClick = onQueue) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                            contentDescription = stringResource(R.string.player_menu_queue),
+                        )
+                    }
                 }
             }
         }

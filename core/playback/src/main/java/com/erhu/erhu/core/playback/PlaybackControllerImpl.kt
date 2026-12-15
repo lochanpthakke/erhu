@@ -142,6 +142,7 @@ class PlaybackControllerImpl
 
         /** Persisting before the restore finished would overwrite the saved queue with an empty one. */
         private var restoreFinished = false
+        private var restoreFailed = false
         private val restoration = CompletableDeferred<Unit>()
         private var consecutiveErrors = 0
 
@@ -498,6 +499,7 @@ class PlaybackControllerImpl
             } catch (
                 @Suppress("TooGenericExceptionCaught") e: Exception,
             ) {
+                restoreFailed = true
                 logger.w(TAG, "Could not restore playback state: ${e.message}", e)
             } finally {
                 restoreFinished = true
@@ -519,7 +521,7 @@ class PlaybackControllerImpl
         }
 
         private fun persistState() {
-            if (!restoreFinished) return
+            if (!restoreFinished || (restoreFailed && player.mediaItemCount == 0)) return
             val snapshot =
                 PersistedPlaybackState(
                     queueSongIds = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1L },

@@ -274,6 +274,7 @@ private fun NavigationSettingsSubPage(
     val defaultStartSection by viewModel.defaultStartSection.collectAsState()
     val marquee by viewModel.textDisplayPreferences.collectAsState()
     val autoDownloadLyrics by viewModel.autoDownloadLyrics.collectAsState()
+    val portraitImmersiveMode by viewModel.portraitImmersiveMode.collectAsState()
     var preferenceError by remember { mutableStateOf<String?>(null) }
     val navigationSetup by viewModel.navigationSetup.collectAsState()
     val setup = navigationSetup
@@ -315,6 +316,20 @@ private fun NavigationSettingsSubPage(
                     }
                 }
             }
+        }
+        SettingsSection(title = "Display") {
+            SettingsSwitchRow(
+                title = "Fullscreen in portrait",
+                summary = "Hide the status bar in portrait mode (drag down from the top edge to reveal). Landscape is always fullscreen.",
+                checked = portraitImmersiveMode,
+                onCheckedChange = { enabled ->
+                    scope.launch {
+                        preferenceError = null
+                        val result = viewModel.setPortraitImmersiveMode(enabled)
+                        if (result is AppResult.Error) preferenceError = result.error.localizedMessage(context)
+                    }
+                },
+            )
         }
         SettingsSection(title = stringResource(R.string.settings_lyrics_title)) {
             SettingsSwitchRow(

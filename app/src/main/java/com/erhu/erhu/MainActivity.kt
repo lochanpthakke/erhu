@@ -1,10 +1,23 @@
 package com.erhu.erhu
 
+import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.erhu.erhu.core.datastore.repository.ThemeRepository
 import com.erhu.erhu.core.playback.service.PlaybackServiceConnector
 import com.erhu.erhu.feature.library.MetadataRepairOperation
 import com.erhu.erhu.feature.library.service.MetadataRepairService
@@ -21,6 +34,8 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var announcements: com.erhu.erhu.announcements.AnnouncementController
 
     @Inject lateinit var metadataRepair: MetadataRepairOperation
+
+    @Inject lateinit var themeRepository: ThemeRepository
 
     private fun openMetadataRepair(intent: Intent) {
         if (intent.getBooleanExtra(MetadataRepairService.EXTRA_OPEN_REPAIR, false)) {
@@ -49,12 +64,31 @@ class MainActivity : AppCompatActivity() {
         // notification / lock-screen controls) exist as soon as playback starts.
         playbackServiceConnector.ensureConnected()
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes =
+                window.attributes.apply {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+        }
         // Debug builds: slow frames logged with what the app was doing (no-op otherwise).
         FrameDiagnostics.install(this)
         // Compose otherwise reports every appearing UI node to the system content-capture service
         // on the main thread; on Samsung that work lands in the frames of each track change.
         androidx.compose.ui.contentcapture.ContentCaptureManager.isEnabled = false
         setContent {
+            val portraitImmersive by themeRepository.portraitImmersiveMode.collectAsState()
+            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val immersive = isLandscape || portraitImmersive
+            val view = LocalView.current
+            LaunchedEffect(immersive) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (immersive) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
+            }
             ErhuTheme {
                 com.erhu.erhu.onboarding
                     .AppEntry()

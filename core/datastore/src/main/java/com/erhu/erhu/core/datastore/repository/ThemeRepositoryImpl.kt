@@ -43,6 +43,9 @@ class ThemeRepositoryImpl
         override val autoDownloadLyrics = dataStore.data.map { it.autoDownloadLyrics }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
+        override val portraitImmersiveMode = dataStore.data.map { it.portraitImmersiveMode }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
         val nowPlayingBackgroundFollowsTheme: StateFlow<Boolean> =
             dataStore.data
                 .map { it.nowPlayingBackgroundFollowsTheme }
@@ -63,6 +66,11 @@ class ThemeRepositoryImpl
 
         override suspend fun setAutoDownloadLyrics(enabled: Boolean): AppResult<Unit> = appResultOf {
             dataStore.updateData { it.toBuilder().setAutoDownloadLyrics(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setPortraitImmersiveMode(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setPortraitImmersiveMode(enabled).build() }
             Unit
         }
 

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
@@ -17,15 +18,22 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Cloud
@@ -122,6 +130,7 @@ import com.erhu.erhu.feature.library.AudioDetailsViewModel
 import com.erhu.erhu.feature.library.CustomArtworkDialog
 import com.erhu.erhu.feature.library.FeaturedAlbumsViewModel
 import com.erhu.erhu.feature.library.LibraryBottomChrome
+import com.erhu.erhu.feature.library.LibraryLandscapeChrome
 import com.erhu.erhu.feature.library.LibraryScreen
 import com.erhu.erhu.feature.library.LibrarySection
 import com.erhu.erhu.feature.library.LibraryViewModel
@@ -178,6 +187,7 @@ import com.erhu.erhu.navigation.navExit
 import com.erhu.erhu.navigation.navPopEnter
 import com.erhu.erhu.navigation.navPopExit
 import com.erhu.erhu.ui.components.ExpandingPlayer
+import com.erhu.erhu.ui.components.LandscapeNowPlayingCard
 import com.erhu.erhu.ui.components.MiniPlayer
 import com.erhu.erhu.ui.components.WriteAccessRequestEffect
 import kotlinx.coroutines.Job
@@ -500,9 +510,16 @@ fun MainScaffold(
                             Column(
                                 modifier =
                                     Modifier
-                                        .fillMaxWidth()
-                                        .padding(Spacing.xl),
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(bottom = Spacing.lg),
                             ) {
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(Spacing.xl),
+                                ) {
                                 Text(
                                     text = stringResource(R.string.app_name),
                                     style = MaterialTheme.typography.headlineMedium,
@@ -560,6 +577,7 @@ fun MainScaffold(
                                     colors = itemColors,
                                 )
                             }
+                            }
                         }
                     },
                 ) {
@@ -569,12 +587,48 @@ fun MainScaffold(
                     // to edge (no padding here) and their top bars own the status bar.
                     SharedTransitionLayout {
                         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                            val isLandscape =
+                                androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                             Box(modifier = Modifier.fillMaxSize().reportScrolling()) {
-                                Scaffold(
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    if (isLandscape && !isOnIntroduction && hasCurrentSong) {
+                                        val currentSongId = playbackState.value.currentSong?.id
+                                        val currentCustomArtwork = currentSongId?.let { customArtworkMap[it] }
+                                        CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .weight(0.32f)
+                                                        .fillMaxHeight()
+                                                        .windowInsetsPadding(
+                                                            WindowInsets.navigationBars.only(
+                                                                WindowInsetsSides.Start,
+                                                            ),
+                                                        ).padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md),
+                                            ) {
+                                                LandscapeNowPlayingCard(
+                                                    playbackRepository = playbackRepository,
+                                                    onCardClick = { openPlayer() },
+                                                    onAddToPlaylist = {
+                                                        playbackState.value.currentSong?.let { songForPlaylist = it }
+                                                    },
+                                                    customArtworkPath = currentCustomArtwork?.filePath,
+                                                    isCustomAnimated = currentCustomArtwork?.isAnimated == true,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .weight(if (isLandscape && !isOnIntroduction && hasCurrentSong) 0.68f else 1f)
+                                                .fillMaxHeight(),
+                                    ) {
+                                        Scaffold(
                                     modifier = Modifier.glassBackdropSource(shellBackdrop),
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     bottomBar = {
-                                        if (!isOnIntroduction) {
+                                        if (!isLandscape && !isOnIntroduction) {
                                             CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
                                                 // Under glass, content scrolls beneath the chrome; the fade keeps it legible.
                                                 // Stack: mini player, then (on Library) the section navigation, then the gesture area.
@@ -628,7 +682,13 @@ fun MainScaffold(
                                         }
                                     },
                                 ) { innerPadding ->
-                                    CompositionLocalProvider(LocalBottomChromeHeight provides innerPadding.calculateBottomPadding()) {
+                                    val bottomChromeHeight =
+                                        if (isLandscape) {
+                                            if ((isOnLibrary && isLibraryContentShown) || isOnSongs) 76.dp else 16.dp
+                                        } else {
+                                            innerPadding.calculateBottomPadding()
+                                        }
+                                    CompositionLocalProvider(LocalBottomChromeHeight provides bottomChromeHeight) {
                                         NavHost(
                                             navController = navController,
                                             startDestination = Library,
@@ -948,6 +1008,33 @@ fun MainScaffold(
                                                         visualizerViewModel = visualizerViewModel,
                                                     )
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+                                        if (isLandscape && !isOnIntroduction) {
+                                            CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
+                                                LibraryLandscapeChrome(
+                                                    showNavigation = (isOnLibrary && isLibraryContentShown) || isOnSongs,
+                                                    selected = if (isOnSongs) LibrarySection.LIBRARY else visibleLibrarySection,
+                                                    onSelect = { section ->
+                                                        val current = if (isOnSongs) LibrarySection.LIBRARY else visibleLibrarySection
+                                                        if (section == current) {
+                                                            scrollCurrentTabToTop()
+                                                        } else {
+                                                            if (isOnSongs) navController.popBackStack<Library>(false)
+                                                            librarySection = section.visibleWithVybe(vybeEnabled)
+                                                        }
+                                                    },
+                                                    onSearch = {
+                                                        if (isOnSongs) {
+                                                            isSongsSearchActive = true
+                                                        } else {
+                                                            isLibrarySearchActive = true
+                                                        }
+                                                    },
+                                                    searching = if (isOnSongs) isSongsSearchActive else isLibrarySearchActive,
+                                                )
                                             }
                                         }
                                     }

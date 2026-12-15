@@ -2,16 +2,20 @@ package com.erhu.erhu.feature.library
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
@@ -46,6 +50,7 @@ import com.erhu.erhu.core.designsystem.component.capsuleEmphasis
 import com.erhu.erhu.core.designsystem.component.capsuleSlot
 import com.erhu.erhu.core.designsystem.component.pressScale
 import com.erhu.erhu.core.designsystem.component.selectionJiggle
+import com.erhu.erhu.core.designsystem.foundation.ComponentSize
 import com.erhu.erhu.core.designsystem.foundation.IconSize
 import com.erhu.erhu.core.designsystem.foundation.Motion
 import com.erhu.erhu.core.designsystem.foundation.Spacing
@@ -315,4 +320,80 @@ private fun NavigationLabel(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,
     )
+}
+
+/**
+ * Floating vertical icon-only navigation pill for landscape mode, sharing the
+ * same glass material and capsule width as [LibrarySearchButton].
+ */
+@Composable
+fun LibraryNavigationRail(
+    selected: LibrarySection,
+    onSelect: (LibrarySection) -> Unit,
+    modifier: Modifier = Modifier,
+    searching: Boolean = false,
+    quickAccess: List<String> = emptyList(),
+) {
+    val glass = ErhuGlass.isActive
+    val shape = BottomChrome.shape()
+    val vybeEnabled = LocalVybeEnabled.current
+    val sections = remember(quickAccess, vybeEnabled) { navigationQuickAccess(quickAccess, vybeEnabled) }
+    val visibleSelected = selected.visibleWithVybe(vybeEnabled)
+    val accent = if (glass) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        modifier =
+            modifier
+                .width(ComponentSize.chromeAction)
+                .liquidGlass(shape),
+        shape = shape,
+        color = ErhuGlass.containerColor(MaterialTheme.colorScheme.surfaceVariant),
+        contentColor = quiet,
+        shadowElevation = if (glass) 0.dp else BottomChrome.elevation,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .padding(vertical = Spacing.xs)
+                    .selectableGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            sections.forEach { section ->
+                val isSelected = section == visibleSelected && !searching
+                val interactionSource = remember { MutableInteractionSource() }
+                val label = stringResource(section.labelRes)
+                val highlightAlpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = Motion.fade(),
+                    label = "railItemHighlight",
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(ComponentSize.chromeAction - Spacing.xs * 2)
+                            .background(
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f * highlightAlpha),
+                                shape = CircleShape,
+                            ).selectable(
+                                selected = isSelected,
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelect(section) },
+                                role = Role.Tab,
+                            ).pressScale(interactionSource)
+                            .selectionJiggle(isSelected, identity = section, kickWhen = { it == true })
+                            .clearAndSetSemantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) section.selectedIcon else section.icon,
+                        contentDescription = null,
+                        tint = if (isSelected) accent else quiet,
+                    )
+                }
+            }
+        }
+    }
 }

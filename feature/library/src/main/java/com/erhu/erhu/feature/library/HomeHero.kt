@@ -1,5 +1,6 @@
 package com.erhu.erhu.feature.library
 
+import android.content.res.Configuration
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -42,6 +43,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -121,17 +123,28 @@ internal fun SmartMixHero(
     val pageCount = featured.size + if (needsMoreListening) 1 else 0
     if (pageCount == 0) return
     val pager = rememberPagerState { pageCount }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pager,
-            contentPadding = PaddingValues(horizontal = Spacing.screenGutter),
-            pageSpacing = Spacing.md,
+            contentPadding = PaddingValues(horizontal = if (isLandscape) 0.dp else Spacing.screenGutter),
+            pageSpacing = if (isLandscape) 0.dp else Spacing.md,
             key = { page -> featured.getOrNull(page)?.kind?.key ?: "more-listening" },
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            BoxWithConstraints(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(if (isLandscape) Modifier.padding(horizontal = Spacing.screenGutter) else Modifier),
+            ) {
                 // Wide on every phone, never towering on a tablet or squashed on a small screen.
-                val height = (maxWidth / BANNER_ASPECT).coerceIn(BANNER_MIN_HEIGHT, BANNER_MAX_HEIGHT)
+                val height =
+                    if (isLandscape) {
+                        156.dp
+                    } else {
+                        (maxWidth / BANNER_ASPECT).coerceIn(BANNER_MIN_HEIGHT, BANNER_MAX_HEIGHT)
+                    }
                 val bannerModifier = Modifier.fillMaxWidth().height(height)
                 val mix = featured.getOrNull(page)
                 if (mix != null) {

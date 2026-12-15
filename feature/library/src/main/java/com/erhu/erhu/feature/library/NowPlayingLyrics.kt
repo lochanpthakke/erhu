@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,6 +72,10 @@ internal fun LyricsPanel(
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
     lookupEnabled: Boolean = true,
+    shape: Shape = Radius.largeShape,
+    expanded: Boolean = false,
+    song: Song? = null,
+    onPlayPause: (() -> Unit)? = null,
 ) {
     // The panel is where lyrics show now: asking for them works as the lyrics page always did
     // (once per song, file lyrics first, then the cached / LRCLIB lookup).
@@ -81,8 +87,8 @@ internal fun LyricsPanel(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .nowPlayingSurface(colors, Radius.largeShape)
-                    .clip(Radius.largeShape),
+                    .nowPlayingSurface(colors, shape)
+                    .clip(shape),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.xs),
@@ -97,7 +103,7 @@ internal fun LyricsPanel(
                 )
                 PressIconButton(onClick = onExpand) {
                     Icon(
-                        imageVector = Icons.Default.OpenInFull,
+                        imageVector = if (expanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
                         contentDescription = stringResource(R.string.lyrics_cd_expand),
                         modifier = Modifier.size(IconSize.small),
                     )
@@ -105,7 +111,22 @@ internal fun LyricsPanel(
             }
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 key(songId) {
-                    if (current?.text != null) {
+                    if (expanded && song != null) {
+                        CompositionLocalProvider(LocalLyricsLook provides LyricsLook(alignStart = true)) {
+                            SongLyricsView(
+                                songId = songId,
+                                lyrics = lyrics,
+                                position = position,
+                                isPlaying = isPlaying,
+                                onSeek = onSeek,
+                                modifier = Modifier.fillMaxSize(),
+                                actions = actions,
+                                searchQuery = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "),
+                                song = song,
+                                onPlayPause = onPlayPause,
+                            )
+                        }
+                    } else if (current?.text != null) {
                         CompositionLocalProvider(LocalLyricsLook provides LyricsLook(compact = true, alignStart = true)) {
                             LyricsContent(current, position, isPlaying, onSeek)
                         }

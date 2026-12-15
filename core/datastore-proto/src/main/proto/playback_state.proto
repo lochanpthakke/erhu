@@ -89,6 +89,8 @@ message PlaybackStateProto {
   bool auto_download_lyrics = 48;
   // False (including existing installs) uses blurred artwork. True follows the app theme.
   bool now_playing_background_follows_theme = 49;
+  // False (default): status bar stays visible in portrait; landscape is always immersive.
+  bool portrait_immersive_mode = 50;
 }
 
 message LyricsTimingAdjustmentProto {

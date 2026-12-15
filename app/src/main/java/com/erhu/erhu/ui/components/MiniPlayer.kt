@@ -5,23 +5,32 @@ import com.erhu.erhu.core.model.MetadataTextField
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -265,3 +274,202 @@ fun MiniPlayer(
 
 /** The mini player fades out over this part of the expansion (the surface covers it). */
 private const val MINI_FADE_SPAN = 0.2f
+
+/**
+ * Persistent left-third Now Playing card for landscape mode:
+ * square artwork, title/artist, live progress bar, and Shuffle / Prev / Play-Pause / Next / + (Add to playlist).
+ */
+@Composable
+@Suppress("LongMethod")
+fun LandscapeNowPlayingCard(
+    playbackRepository: PlaybackRepository,
+    onCardClick: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    modifier: Modifier = Modifier,
+    customArtworkPath: String? = null,
+    isCustomAnimated: Boolean = false,
+) {
+    val playbackState by playbackRepository.collectStablePlaybackState()
+    val position = playbackRepository.collectPlaybackPosition()
+    val song = playbackState.currentSong ?: return
+    val durationMs = playbackState.durationMs
+    val isPlaying =
+        playbackState.status == PlaybackStatus.PLAYING ||
+            playbackState.status == PlaybackStatus.BUFFERING
+    val glass = ErhuGlass.isActive
+    val shape = Radius.largeShape
+    val interactionSource = remember { MutableInteractionSource() }
+    val transition = LocalPlayerTransition.current
+    val fullyExpanded by remember(transition) { derivedStateOf { transition?.isSettledOpen == true } }
+
+    Card(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    if (transition != null) {
+                        val bounds = coordinates.boundsInRoot()
+                        if (transition.miniBounds != bounds) {
+                            transition.miniBounds = bounds
+                        }
+                    }
+                }.graphicsLayer {
+                    val p = transition?.fraction ?: 0f
+                    alpha = (1f - p / MINI_FADE_SPAN).coerceIn(0f, 1f)
+                }.then(if (transition != null) Modifier.playerDrag(transition, expandsUpward = true) else Modifier)
+                .glassPressEffect(interactionSource, shape)
+                .liquidGlass(shape)
+                .clickable(interactionSource = interactionSource, indication = glassIndication(), onClick = onCardClick),
+        shape = shape,
+        colors =
+            CardDefaults.cardColors(
+                containerColor = ErhuGlass.containerColor(MaterialTheme.colorScheme.surfaceVariant),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (glass) 0.dp else BottomChrome.elevation),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(Spacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
+                AnimatedTrack(
+                    song = song,
+                    index = playbackState.currentIndex,
+                    shuffle = playbackState.shuffleModeEnabled,
+                    animate = !fullyExpanded,
+                ) { track ->
+                    SongArtwork(
+                        song = track,
+                        contentDescription =
+                            androidx.compose.ui.res.stringResource(
+                                com.erhu.erhu.core.common.R.string.cd_album_artwork,
+                            ),
+                        customArtworkPath = customArtworkPath,
+                        isAnimated = isCustomAnimated,
+                        modifier =
+                            Modifier
+                                .onGloballyPositioned { coordinates ->
+                                    if (transition != null) {
+                                        val bounds = coordinates.boundsInRoot()
+                                        if (transition.miniArtworkBounds != bounds) {
+                                            transition.miniArtworkBounds = bounds
+                                        }
+                                    }
+                                }.graphicsLayer { alpha = if ((transition?.fraction ?: 0f) > 0f) 0f else 1f }
+                                .size(artSide)
+                                .clip(Radius.mediumShape),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.sm))
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = song.title,
+                    modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = song.artist,
+                    modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(Spacing.xs))
+
+            LinearProgressIndicator(
+                progress = {
+                    if (durationMs > 0) (position.value.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(ComponentSize.miniProgress)
+                        .clip(CircleShape),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+            )
+
+            Spacer(modifier = Modifier.height(Spacing.xs))
+
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PressIconButton(onClick = { playbackRepository.setShuffleModeEnabled(!playbackState.shuffleModeEnabled) }) {
+                        Icon(
+                            imageVector = Icons.Default.Shuffle,
+                            contentDescription = null,
+                            tint =
+                                if (playbackState.shuffleModeEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                        )
+                    }
+                    PressIconButton(onClick = { playbackRepository.skipPrevious() }, nudge = -1) {
+                        Icon(
+                            imageVector = Icons.Default.SkipPrevious,
+                            contentDescription =
+                                androidx.compose.ui.res.stringResource(com.erhu.erhu.core.common.R.string.cd_previous_track),
+                        )
+                    }
+                    FilledIconButton(
+                        onClick = { if (isPlaying) playbackRepository.pause() else playbackRepository.play() },
+                        shape = CircleShape,
+                        modifier = Modifier.size(40.dp),
+                        colors =
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.onSurface,
+                                contentColor = MaterialTheme.colorScheme.surface,
+                            ),
+                    ) {
+                        SwapIcon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow) { icon ->
+                            Icon(
+                                imageVector = icon,
+                                contentDescription =
+                                    androidx.compose.ui.res.stringResource(
+                                        if (isPlaying) {
+                                            com.erhu.erhu.core.common.R.string.cd_pause
+                                        } else {
+                                            com.erhu.erhu.core.common.R.string.cd_play
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+                    PressIconButton(onClick = { playbackRepository.skipNext() }, nudge = 1) {
+                        Icon(
+                            imageVector = Icons.Default.SkipNext,
+                            contentDescription =
+                                androidx.compose.ui.res.stringResource(com.erhu.erhu.core.common.R.string.cd_next_track),
+                        )
+                    }
+                    PressIconButton(onClick = onAddToPlaylist) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

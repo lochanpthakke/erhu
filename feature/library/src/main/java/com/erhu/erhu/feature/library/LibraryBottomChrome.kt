@@ -4,12 +4,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.erhu.erhu.core.designsystem.component.BottomChrome
 import com.erhu.erhu.core.designsystem.foundation.ComponentSize
@@ -147,3 +157,43 @@ private fun Modifier.stepAsideForPlayer(transition: PlayerTransitionState?): Mod
         translationY = p * size.height
         alpha = (1f - p / CONTROLS_FADE_SPAN).coerceIn(0f, 1f)
     }
+
+/**
+ * Landscape floating chrome overlay for the right two-thirds pane:
+ * horizontal floating Navigation pill + Search pill, centered at the bottom with no background strips.
+ */
+@Composable
+fun LibraryLandscapeChrome(
+    showNavigation: Boolean,
+    selected: LibrarySection,
+    onSelect: (LibrarySection) -> Unit,
+    onSearch: () -> Unit,
+    searching: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val stepAside = Modifier.stepAsideForPlayer(LocalPlayerTransition.current)
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)),
+    ) {
+        AnimatedVisibility(
+            visible = showNavigation,
+            enter = fadeIn(Motion.fade(Motion.CONTENT)),
+            exit = fadeOut(Motion.fade(Motion.MICRO)),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 520.dp)
+                    .then(stepAside),
+        ) {
+            LibraryBottomControls(
+                selected = selected,
+                onSelect = onSelect,
+                onSearch = onSearch,
+                searching = searching,
+            )
+        }
+    }
+}

@@ -56,3 +56,7 @@
 
 # Glance stores widget implementation names across process death/app updates.
 -keepnames class com.lochanpthakke.empee3.widget.** extends androidx.glance.appwidget.GlanceAppWidget
+
+# SMBJ / MBassy optional Java desktop dependencies not present on Android
+-dontwarn javax.el.**
+-dontwarn org.ietf.jgss.**
