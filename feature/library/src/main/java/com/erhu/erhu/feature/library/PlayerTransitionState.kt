@@ -198,38 +198,79 @@ val LocalPlayerTransition = staticCompositionLocalOf<PlayerTransitionState?> { n
 fun Modifier.playerDrag(
     state: PlayerTransitionState,
     expandsUpward: Boolean,
+    /** When true (landscape card), dragging left, down, or up expands the player. */
+    allowLeftAndDownExpand: Boolean = false,
+    /** When true (landscape Now Playing), both upward and downward drags collapse the player. */
+    collapseBothDirections: Boolean = false,
     /** Whether a drag may start now (Now Playing: only while its page is scrolled to the top). */
     canStart: () -> Boolean = { true },
 ): Modifier {
     val scope = rememberCoroutineScope()
-    return pointerInput(state, expandsUpward) {
+    return pointerInput(state, expandsUpward, allowLeftAndDownExpand, collapseBothDirections) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var slop = Offset.Zero
             val start =
                 awaitTouchSlopOrCancellation(down.id) { change, over ->
-                    // Only claim clearly vertical drags in this handler's direction.
                     val vertical = abs(over.y) > abs(over.x)
-                    val rightWay = if (expandsUpward) over.y < 0 else over.y > 0
-                    if (vertical && rightWay && canStart()) {
+                    val horizontal = abs(over.x) > abs(over.y)
+                    val rightWay =
+                        when {
+                            expandsUpward && allowLeftAndDownExpand ->
+                                (vertical && over.y != 0f) || (horizontal && over.x < 0f)
+                            expandsUpward -> vertical && over.y < 0f
+                            collapseBothDirections -> vertical && over.y != 0f
+                            else -> vertical && over.y > 0f
+                        }
+                    if (rightWay && canStart()) {
                         change.consume()
                         slop = over
                     }
                 } ?: return@awaitEachGesture
             if (slop == Offset.Zero) return@awaitEachGesture
-            // A full transition is the distance from the mini player to the top of the screen.
-            val travel = state.miniBounds.top.takeIf { it > 0f } ?: size.height.toFloat().coerceAtLeast(1f)
+            val isHorizontal = abs(slop.x) > abs(slop.y)
+            // Sign maps pointer delta along the active axis to progress delta (+1 = expand, -1 = collapse).
+            val sign =
+                when {
+                    expandsUpward && isHorizontal -> -1f
+                    expandsUpward -> if (slop.y < 0f) -1f else 1f
+                    else -> if (slop.y > 0f) -1f else 1f
+                }
+            val rawTravel =
+                when {
+                    isHorizontal -> size.width.toFloat()
+                    allowLeftAndDownExpand -> size.height.toFloat()
+                    else -> state.miniBounds.top.takeIf { it > size.height * 0.5f } ?: size.height.toFloat()
+                }.coerceAtLeast(1f)
+            // Scale travel slightly for landscape expand and bidirectional collapse so longer swipes
+            // and quick flicks both reach the settle threshold comfortably.
+            val travel =
+                if (allowLeftAndDownExpand || collapseBothDirections) {
+                    (rawTravel * BIDIRECTIONAL_TRAVEL_FRACTION).coerceAtLeast(1f)
+                } else {
+                    rawTravel
+                }
             val tracker = VelocityTracker()
             tracker.addPosition(down.uptimeMillis, down.position)
             start.historical.forEach { tracker.addPosition(it.uptimeMillis, it.position) }
             tracker.addPosition(start.uptimeMillis, start.position)
-            state.dragBy(-slop.y / travel)
+            val initialDelta = if (isHorizontal) slop.x else slop.y
+            state.dragBy(sign * initialDelta / travel)
             try {
-                if (start.pressed) trackDrag(start.id, tracker) { delta -> state.dragBy(-delta.y / travel) }
+                if (start.pressed) {
+                    trackDrag(start.id, tracker) { delta ->
+                        val axisDelta = if (isHorizontal) delta.x else delta.y
+                        state.dragBy(sign * axisDelta / travel)
+                    }
+                }
             } finally {
-                val velocity = -tracker.calculateVelocity().y / travel
+                val calculated = tracker.calculateVelocity()
+                val axisVelocity = if (isHorizontal) calculated.x else calculated.y
+                val velocity = sign * axisVelocity / travel
                 scope.launch { state.release(velocity) }
             }
         }
     }
 }
+
+private const val BIDIRECTIONAL_TRAVEL_FRACTION = 0.6f

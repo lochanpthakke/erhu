@@ -21,8 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Radio
@@ -67,7 +65,9 @@ import com.erhu.erhu.core.designsystem.component.GlassMenuItem
 import com.erhu.erhu.core.designsystem.component.GlassMenuSection
 import com.erhu.erhu.core.designsystem.component.LocalCollapsingTitle
 import com.erhu.erhu.core.designsystem.component.OverlayHeader
+import com.erhu.erhu.core.designsystem.component.LocalUseStarFavoriteIcon
 import com.erhu.erhu.core.designsystem.component.PressIconButton
+import com.erhu.erhu.core.designsystem.component.favoriteIcon
 import com.erhu.erhu.core.designsystem.component.ReportInteraction
 import com.erhu.erhu.core.designsystem.component.ReportTitleScroll
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
@@ -501,14 +501,15 @@ internal fun LibrarySongRow(
     ) {
         // Smaller glyphs inside full-size touch targets: the title stays the strongest element.
         PressIconButton(onClick = { actions.onToggleFavorite(song) }) {
+            val starSize = if (LocalUseStarFavoriteIcon.current) IconSize.small * 1.15f else IconSize.small
             Icon(
-                imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                imageVector = favoriteIcon(song.isFavorite),
                 contentDescription =
                     stringResource(
                         if (song.isFavorite) CommonR.string.song_cd_favorite_remove else CommonR.string.song_cd_favorite_add,
                     ),
                 tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(IconSize.small).selectionJiggle(song.isFavorite, identity = song.id, expressive = true),
+                modifier = Modifier.size(starSize).selectionJiggle(song.isFavorite, identity = song.id, expressive = true),
             )
         }
         GlassMenuAnchor {

@@ -189,12 +189,18 @@ internal fun LinearSeekBar(
                     }
                 }.pointerInput(Unit) {
                     detectTapGestures { offset ->
-                        latestOnSeek(WaveformTimeline.positionAtX(offset.x, size.width.toFloat(), latestDuration))
+                        val insetPx = HEAD_RADIUS.toPx()
+                        val usableWidth = (size.width - 2f * insetPx).coerceAtLeast(1f)
+                        latestOnSeek(WaveformTimeline.positionAtX(offset.x - insetPx, usableWidth, latestDuration))
                     }
                 }.pointerInput(Unit) {
                     var last: Long? = null
 
-                    fun at(x: Float) = WaveformTimeline.positionAtX(x, size.width.toFloat(), latestDuration)
+                    fun at(x: Float): Long {
+                        val insetPx = HEAD_RADIUS.toPx()
+                        val usableWidth = (size.width - 2f * insetPx).coerceAtLeast(1f)
+                        return WaveformTimeline.positionAtX(x - insetPx, usableWidth, latestDuration)
+                    }
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
                             last = at(offset.x)
@@ -239,9 +245,9 @@ internal fun LinearSeekBar(
                     val centre = lerp(head, Color.White, CENTRE_LIFT)
                     val contour = lerp(head, Color.White, CONTOUR_LIFT).copy(alpha = CONTOUR_ALPHA)
                     onDrawBehind {
-                        // Edge to edge, aligned with the time labels (as the touch mapping is); the knob may overhang the ends.
-                        val left = 0f
-                        val width = size.width
+                        // Inset by headRadius so the knob's outer edge aligns with the time labels and title.
+                        val left = headRadius
+                        val width = (size.width - 2f * headRadius).coerceAtLeast(1f)
                         val y = size.height / 2
                         val thickness = thin + (thick - thin) * scrub
                         val duration = latestDuration

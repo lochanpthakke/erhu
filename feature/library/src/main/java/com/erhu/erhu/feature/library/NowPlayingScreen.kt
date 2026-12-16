@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -209,9 +210,26 @@ fun NowPlayingScreen(
                 }
         }
     }
+    var showAudioDetails by remember { mutableStateOf(false) }
+    var showVisualizer by remember { mutableStateOf(false) }
+    var lyricsExpanded by remember { mutableStateOf(false) }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // Which tab of the queue sheet is open, or null when it is closed.
+    var queueSheetPage by remember { mutableStateOf<Int?>(null) }
     val collapseDrag =
         if (transition != null) {
-            Modifier.playerDrag(transition, expandsUpward = false, canStart = { pageScroll.value == 0 })
+            Modifier.playerDrag(
+                state = transition,
+                expandsUpward = false,
+                collapseBothDirections = isLandscape,
+                canStart = {
+                    (isLandscape || pageScroll.value == 0) &&
+                        !lyricsExpanded &&
+                        queueSheetPage == null &&
+                        !showVisualizer &&
+                        !showAudioDetails
+                },
+            )
         } else {
             Modifier
         }
@@ -223,13 +241,9 @@ fun NowPlayingScreen(
             // A swipe always changes the song (never a restart), matching the page it showed.
             skip = { direction -> if (direction > 0) playbackRepository.skipNext() else playbackRepository.skipToPreviousItem() },
         )
-    val gestureRegion = collapseDrag.then(trackSwipe)
     val reduceMotion = rememberReduceMotion()
-    // Which tab of the queue sheet is open, or null when it is closed.
-    var queueSheetPage by remember { mutableStateOf<Int?>(null) }
     // The tabs it shows: all from the menu, only the queue and history from the Queue button.
     var queueSheetPages by remember { mutableStateOf(QUEUE_SHEET_ALL_PAGES) }
-    var showVisualizer by remember { mutableStateOf(false) }
     // The neighbour cards: side by side (the default on every entry) or stacked behind the current
     // one. The animated value is read only while drawing, so the page does not recompose per frame;
     // a tap mid-way simply retargets the running spring.
@@ -238,8 +252,6 @@ fun NowPlayingScreen(
     // One cover video for the current card: a track change within the album keeps it running.
     val coverVideo = rememberCoverVideoHost()
     LaunchedEffect(stacked) { stack.animateTo(if (stacked) 1f else 0f, Motion.gestureSettle()) }
-    var showAudioDetails by remember { mutableStateOf(false) }
-    var lyricsExpanded by remember { mutableStateOf(false) }
     val landscapeLyrics = rememberLandscapeLyricsTransitionState()
     if (transition != null) {
         LaunchedEffect(transition, landscapeLyrics) {
@@ -349,7 +361,7 @@ fun NowPlayingScreen(
     // Applied once a skip's card motion has settled, so the colour fade never shares its frames.
     val lyricsColors = rememberLyricsColors(song, changeDelayMs = TRACK_CHANGE_SETTLE_MS)
     val opaquePlayerBackground = MaterialTheme.colorScheme.background.copy(alpha = 1f)
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().then(collapseDrag)) {
         // Draw outside both the animated graphics layer and the recorded glass source.
         // If a device drops either decorative layer, the library still cannot show through.
         Box(
@@ -435,7 +447,6 @@ fun NowPlayingScreen(
                 )
             },
         ) { innerPadding ->
-            val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             Box(
                 modifier =
                     Modifier
@@ -540,7 +551,7 @@ fun NowPlayingScreen(
                                             .fillMaxWidth()
                                             .weight(1f)
                                             .zIndex(1f)
-                                            .then(gestureRegion),
+                                            .then(trackSwipe),
                                 ) { track, isCurrent, distance, slot ->
                                     CarouselCard(
                                         track = track,
@@ -655,7 +666,7 @@ fun NowPlayingScreen(
         }
         // The full lyrics rise over the player (same session, same position source); back collapses them.
         AnimatedVisibility(
-            visible = lyricsExpanded && LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE && song != null,
+            visible = lyricsExpanded && !isLandscape && song != null,
             enter = slideInVertically(tween(Motion.NAVIGATION, easing = Motion.Decelerate)) { it / 3 } + fadeIn(tween(Motion.CONTENT)),
             exit = slideOutVertically(tween(Motion.CONTENT, easing = Motion.Accelerate)) { it / 3 } + fadeOut(tween(Motion.MICRO)),
         ) {
@@ -885,11 +896,19 @@ private fun NowPlayingLandscapeContent(
                     CardMetadata(
                         track = song,
                         showAlbum = true,
-                        favorite = { FavoriteButton(isFavorite, song.id, onToggleFavorite) },
+                        favorite = {
+                            FavoriteButton(
+                                isFavorite = isFavorite,
+                                songId = song.id,
+                                onClick = onToggleFavorite,
+                                modifier = Modifier.offset(x = 11.dp),
+                            )
+                        },
                         artists = artists,
                         albumId = albumId,
                         onOpenArtist = onOpenArtist,
                         onOpenAlbum = onOpenAlbum,
+                        startPadding = 0.dp,
                         modifier = Modifier.revealWithPlayer(transition, start = 0.35f, end = 0.80f),
                     )
                 }

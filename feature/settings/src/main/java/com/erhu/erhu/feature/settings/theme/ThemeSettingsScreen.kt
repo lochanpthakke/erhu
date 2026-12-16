@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
+import com.erhu.erhu.core.designsystem.component.RoundedStarOutline
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.theme.BuiltInThemes
@@ -86,6 +87,7 @@ fun ThemeSettingsScreen(
     val locale = AppLocaleManager.activeLocale(context)
     val currentAppThemeId by viewModel.appThemeId.collectAsState()
     val glassEffectEnabled by viewModel.glassEffectEnabled.collectAsState()
+    val useStarFavoriteIcon by viewModel.useStarFavoriteIcon.collectAsState()
     val popupGlassOpacity by viewModel.popupGlassOpacity.collectAsState()
     val currentAppSkin by viewModel.appSkin.collectAsState()
     val currentWidgetTheme by viewModel.widgetTheme.collectAsState()
@@ -169,6 +171,15 @@ fun ThemeSettingsScreen(
                         icon = Icons.Default.AutoAwesome,
                         checked = glassEffectEnabled,
                         onCheckedChange = viewModel::setGlassEffectEnabled,
+                    )
+                }
+                row {
+                    SettingsSwitchRow(
+                        title = "Star icon for favorites",
+                        summary = "Replace heart icons with rounded stars across the app",
+                        icon = RoundedStarOutline,
+                        checked = useStarFavoriteIcon,
+                        onCheckedChange = viewModel::setUseStarFavoriteIcon,
                     )
                 }
             }

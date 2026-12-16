@@ -24,8 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -69,13 +67,16 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.erhu.erhu.core.common.R
 import com.erhu.erhu.core.database.repository.AnimatedArtworkRepository
 import com.erhu.erhu.core.database.repository.LibraryRepository
 import com.erhu.erhu.core.designsystem.artwork.SongArtwork
+import com.erhu.erhu.core.designsystem.component.LocalUseStarFavoriteIcon
 import com.erhu.erhu.core.designsystem.component.PressIconButton
+import com.erhu.erhu.core.designsystem.component.favoriteIcon
 import com.erhu.erhu.core.designsystem.component.pressScale
 import com.erhu.erhu.core.designsystem.component.selectionJiggle
 import com.erhu.erhu.core.designsystem.foundation.ComponentSize
@@ -314,9 +315,10 @@ internal fun CardMetadata(
     albumId: Long? = null,
     onOpenArtist: ((Long) -> Unit)? = null,
     onOpenAlbum: ((Long) -> Unit)? = null,
+    startPadding: Dp = Spacing.xs,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = Spacing.xs, top = Spacing.sm),
+        modifier = modifier.fillMaxWidth().padding(start = startPadding, top = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -406,8 +408,10 @@ internal fun FavoriteButton(
     isFavorite: Boolean,
     songId: Long,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    PressIconButton(onClick = onClick) {
+    val useStar = LocalUseStarFavoriteIcon.current
+    PressIconButton(onClick = onClick, modifier = modifier) {
         val heartColor =
             animatedStateColor(
                 if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -415,13 +419,16 @@ internal fun FavoriteButton(
             )
         Box(Modifier.selectionJiggle(isFavorite, identity = songId, expressive = true)) {
             Icon(
-                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                imageVector = favoriteIcon(isFavorite),
                 contentDescription = stringResource(if (isFavorite) R.string.song_cd_favorite_remove else R.string.song_cd_favorite_add),
                 tint = heartColor,
+                modifier = if (useStar) Modifier.size(STAR_FAVORITE_ICON_SIZE) else Modifier,
             )
         }
     }
 }
+
+private val STAR_FAVORITE_ICON_SIZE = 27.6.dp
 
 /**
  * Shuffle, previous, play / pause (the centrepiece), next, repeat: the player's real state and

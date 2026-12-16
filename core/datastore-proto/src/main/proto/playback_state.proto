@@ -91,6 +91,8 @@ message PlaybackStateProto {
   bool now_playing_background_follows_theme = 49;
   // False (default): status bar stays visible in portrait; landscape is always immersive.
   bool portrait_immersive_mode = 50;
+  // False (default): heart icon for favorites; true: rounded star icon.
+  bool use_star_favorite_icon = 51;
 }
 
 message LyricsTimingAdjustmentProto {

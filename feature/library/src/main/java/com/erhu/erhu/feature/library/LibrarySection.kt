@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Person
@@ -16,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.erhu.erhu.core.designsystem.R
+import com.erhu.erhu.core.designsystem.component.favoriteIcon
 import com.erhu.erhu.core.common.R as CommonR
 
 /**
@@ -90,7 +90,7 @@ enum class LibraryShelf(
         @Composable get() =
             when (this) {
                 PLAYLISTS -> Icons.AutoMirrored.Filled.QueueMusic
-                FAVORITES -> Icons.Filled.Favorite
+                FAVORITES -> favoriteIcon(filled = true)
                 ARTISTS -> Icons.Filled.Person
             }
 }

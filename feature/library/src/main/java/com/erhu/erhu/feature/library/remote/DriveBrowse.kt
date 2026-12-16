@@ -21,8 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.Groups
@@ -60,6 +58,7 @@ import com.erhu.erhu.core.designsystem.component.ReportTitleScroll
 import com.erhu.erhu.core.designsystem.component.SearchField
 import com.erhu.erhu.core.designsystem.component.SegmentedSelector
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
+import com.erhu.erhu.core.designsystem.component.favoriteIcon
 import com.erhu.erhu.core.designsystem.component.forScrollingContent
 import com.erhu.erhu.core.designsystem.component.groupSurface
 import com.erhu.erhu.core.designsystem.component.rememberCollapsingTitleState
@@ -604,7 +603,7 @@ fun DriveBrowseScreen(
                     trailing = {
                         IconButton(onClick = { viewModel.toggleFavorite(song) }) {
                             Icon(
-                                imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                imageVector = favoriteIcon(song.isFavorite),
                                 contentDescription = if (song.isFavorite) "Remove from favourites" else "Add to favourites",
                                 tint =
                                     if (song.isFavorite) {

@@ -46,9 +46,14 @@ class ThemeViewModel
         val textDisplayPreferences = themeRepository.textDisplayPreferences
         val autoDownloadLyrics = themeRepository.autoDownloadLyrics
         val portraitImmersiveMode = themeRepository.portraitImmersiveMode
+        val useStarFavoriteIcon = themeRepository.useStarFavoriteIcon
         suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean) = themeRepository.setMarquee(field, enabled)
         suspend fun setAutoDownloadLyrics(enabled: Boolean) = themeRepository.setAutoDownloadLyrics(enabled)
         suspend fun setPortraitImmersiveMode(enabled: Boolean) = themeRepository.setPortraitImmersiveMode(enabled)
+
+        fun setUseStarFavoriteIcon(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setUseStarFavoriteIcon(enabled) }
+        }
 
         suspend fun saveNavigationQuickAccess(
             sections: List<String>,

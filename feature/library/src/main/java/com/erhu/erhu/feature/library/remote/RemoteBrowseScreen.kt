@@ -24,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.LibraryAddCheck
 import androidx.compose.material.icons.filled.Person
@@ -68,6 +66,7 @@ import com.erhu.erhu.core.designsystem.component.ProgressBar
 import com.erhu.erhu.core.designsystem.component.ReportTitleScroll
 import com.erhu.erhu.core.designsystem.component.SearchField
 import com.erhu.erhu.core.designsystem.component.SectionHeading
+import com.erhu.erhu.core.designsystem.component.favoriteIcon
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
 import com.erhu.erhu.core.designsystem.component.forScrollingContent
 import com.erhu.erhu.core.designsystem.component.groupSurface
@@ -234,7 +233,7 @@ fun RemoteBrowseScreen(
                         trailing = {
                             IconButton(onClick = { viewModel.toggleFavorite(song) }) {
                                 Icon(
-                                    imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    imageVector = favoriteIcon(song.isFavorite),
                                     contentDescription = if (song.isFavorite) "Remove from favourites" else "Add to favourites",
                                     tint =
                                         if (song.isFavorite) {
@@ -282,7 +281,7 @@ private fun HomeMenu(onOpen: (RemotePageKind, String, String) -> Unit) {
             trailing = chevron,
         )
         GroupDivider()
-        GroupRow("Favourites", { onOpen(RemotePageKind.FAVORITES, "", "Favourites") }, icon = Icons.Default.Favorite, trailing = chevron)
+        GroupRow("Favourites", { onOpen(RemotePageKind.FAVORITES, "", "Favourites") }, icon = favoriteIcon(filled = true), trailing = chevron)
     }
 }
 

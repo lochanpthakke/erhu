@@ -316,8 +316,13 @@ fun LandscapeNowPlayingCard(
                 }.graphicsLayer {
                     val p = transition?.fraction ?: 0f
                     alpha = (1f - p / MINI_FADE_SPAN).coerceIn(0f, 1f)
-                }.then(if (transition != null) Modifier.playerDrag(transition, expandsUpward = true) else Modifier)
-                .glassPressEffect(interactionSource, shape)
+                }.then(
+                    if (transition != null) {
+                        Modifier.playerDrag(transition, expandsUpward = true, allowLeftAndDownExpand = true)
+                    } else {
+                        Modifier
+                    },
+                ).glassPressEffect(interactionSource, shape)
                 .liquidGlass(shape)
                 .clickable(interactionSource = interactionSource, indication = glassIndication(), onClick = onCardClick),
         shape = shape,

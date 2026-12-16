@@ -46,6 +46,9 @@ class ThemeRepositoryImpl
         override val portraitImmersiveMode = dataStore.data.map { it.portraitImmersiveMode }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
+        override val useStarFavoriteIcon = dataStore.data.map { it.useStarFavoriteIcon }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
         val nowPlayingBackgroundFollowsTheme: StateFlow<Boolean> =
             dataStore.data
                 .map { it.nowPlayingBackgroundFollowsTheme }
@@ -71,6 +74,11 @@ class ThemeRepositoryImpl
 
         override suspend fun setPortraitImmersiveMode(enabled: Boolean): AppResult<Unit> = appResultOf {
             dataStore.updateData { it.toBuilder().setPortraitImmersiveMode(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setUseStarFavoriteIcon(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setUseStarFavoriteIcon(enabled).build() }
             Unit
         }
 
