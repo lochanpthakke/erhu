@@ -61,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -76,6 +75,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -860,37 +860,18 @@ private fun NowPlayingLandscapeContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     val artSide = minOf(maxWidth * 0.78f, maxHeight).coerceAtLeast(88.dp)
-                    Box(modifier = Modifier.size(artSide)) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .matchParentSize()
-                                    .graphicsLayer {
-                                        alpha =
-                                            if (transition != null) {
-                                                ((transition.fraction - 0.35f) / 0.45f).coerceIn(0f, 1f)
-                                            } else {
-                                                1f
-                                            }
-                                    }.nowPlayingSurface(lyricsColors, Radius.largeShape),
-                        )
-                        HeroAnimatedArtwork(
-                            song = song,
-                            isCurrent = true,
-                            isPlaying = isPlaying && (transition == null || transition.isSettledOpen),
-                            libraryRepository = libraryRepository,
-                            animatedArtworkRepository = animatedArtworkRepository,
-                            coverVideo = coverVideo,
-                            customArtworkPath = customArtworkPath,
-                            isCustomAnimated = isCustomAnimated,
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(Spacing.xs)
-                                    .clip(Radius.largeShape)
-                                    .playerArtworkTravel(transition),
-                        )
-                    }
+                    LandscapeArtworkCard(
+                        song = song,
+                        artSide = artSide,
+                        isPlaying = isPlaying,
+                        lyricsColors = lyricsColors,
+                        transition = transition,
+                        libraryRepository = libraryRepository,
+                        animatedArtworkRepository = animatedArtworkRepository,
+                        coverVideo = coverVideo,
+                        customArtworkPath = customArtworkPath,
+                        isCustomAnimated = isCustomAnimated,
+                    )
                 }
                 LyricsSurfaceTheme(lyricsColors) {
                     CardMetadata(
@@ -967,51 +948,18 @@ private fun NowPlayingLandscapeContent(
             contentAlignment = Alignment.Center,
         ) {
             val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(120.dp)
-            Box(modifier = Modifier.size(artSide)) {
-                Box(
-                    modifier =
-                        Modifier
-                            .matchParentSize()
-                            .graphicsLayer {
-                                alpha =
-                                    if (transition != null) {
-                                        ((transition.fraction - 0.35f) / 0.45f).coerceIn(0f, 1f)
-                                    } else {
-                                        1f
-                                    }
-                            }.nowPlayingSurface(lyricsColors, Radius.largeShape),
-                )
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(Spacing.xs)
-                            .onGloballyPositioned { coordinates ->
-                                if (transition != null) {
-                                    val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
-                                    if (bounds.width > 0f && transition.measuredCardArtworkBounds != bounds) {
-                                        transition.measuredCardArtworkBounds = bounds
-                                    }
-                                }
-                            },
-                ) {
-                    HeroAnimatedArtwork(
-                        song = song,
-                        isCurrent = true,
-                        isPlaying = isPlaying && (transition == null || transition.isSettledOpen),
-                        libraryRepository = libraryRepository,
-                        animatedArtworkRepository = animatedArtworkRepository,
-                        coverVideo = coverVideo,
-                        customArtworkPath = customArtworkPath,
-                        isCustomAnimated = isCustomAnimated,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .clip(Radius.largeShape)
-                                .playerArtworkTravel(transition),
-                    )
-                }
-            }
+            LandscapeArtworkCard(
+                song = song,
+                artSide = artSide,
+                isPlaying = isPlaying,
+                lyricsColors = lyricsColors,
+                transition = transition,
+                libraryRepository = libraryRepository,
+                animatedArtworkRepository = animatedArtworkRepository,
+                coverVideo = coverVideo,
+                customArtworkPath = customArtworkPath,
+                isCustomAnimated = isCustomAnimated,
+            )
         }
 
         Column(
@@ -1105,6 +1053,69 @@ private fun NowPlayingLandscapeContent(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Landscape Now Playing artwork card: fades its surface backing with [transition], measures the
+ * unclipped artwork start bounds, and lets [playerArtworkTravel] own clipping during travel.
+ */
+@Composable
+private fun LandscapeArtworkCard(
+    song: Song,
+    artSide: Dp,
+    isPlaying: Boolean,
+    lyricsColors: LyricsColors,
+    transition: PlayerTransitionState?,
+    libraryRepository: LibraryRepository?,
+    animatedArtworkRepository: AnimatedArtworkRepository?,
+    coverVideo: CoverVideoHost?,
+    customArtworkPath: String?,
+    isCustomAnimated: Boolean,
+) {
+    Box(modifier = Modifier.size(artSide)) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha =
+                            if (transition != null) {
+                                ((transition.fraction - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                    }.nowPlayingSurface(lyricsColors, Radius.largeShape),
+        )
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(Spacing.xs)
+                    .onGloballyPositioned { coordinates ->
+                        if (transition != null) {
+                            val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
+                            if (bounds.width > 0f && transition.measuredCardArtworkBounds != bounds) {
+                                transition.measuredCardArtworkBounds = bounds
+                            }
+                        }
+                    },
+        ) {
+            HeroAnimatedArtwork(
+                song = song,
+                isCurrent = true,
+                isPlaying = isPlaying && (transition == null || transition.isSettledOpen),
+                libraryRepository = libraryRepository,
+                animatedArtworkRepository = animatedArtworkRepository,
+                coverVideo = coverVideo,
+                customArtworkPath = customArtworkPath,
+                isCustomAnimated = isCustomAnimated,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .playerArtworkTravel(transition),
+            )
         }
     }
 }
