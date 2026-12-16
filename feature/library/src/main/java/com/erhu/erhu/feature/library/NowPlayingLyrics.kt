@@ -76,6 +76,7 @@ internal fun LyricsPanel(
     expanded: Boolean = false,
     song: Song? = null,
     onPlayPause: (() -> Unit)? = null,
+    headerModifier: Modifier = Modifier,
 ) {
     // The panel is where lyrics show now: asking for them works as the lyrics page always did
     // (once per song, file lyrics first, then the cached / LRCLIB lookup).
@@ -91,7 +92,7 @@ internal fun LyricsPanel(
                     .clip(shape),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.xs),
+                modifier = headerModifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
