@@ -1,6 +1,7 @@
 package com.erhu.erhu.core.designsystem.component
 
 import android.content.res.Configuration
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,6 +108,8 @@ fun OverlayHeader(
     collapsingHeader: CollapsingHeaderState? = null,
     collapsingTitle: CollapsingTitleState? = null,
     subtitle: String? = null,
+    showScrim: Boolean = true,
+    onTitleClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val scrim = ErhuGlass.backdropColor(MaterialTheme.colorScheme.background)
@@ -124,7 +127,7 @@ fun OverlayHeader(
                         Modifier
                     },
                 ).then(
-                    if (!isLandscape) {
+                    if (showScrim && !isLandscape) {
                         Modifier.drawBehind {
                             drawRect(
                                 Brush.verticalGradient(
@@ -213,6 +216,16 @@ fun OverlayHeader(
                                         isRtl = isRtl,
                                     )
                                 else -> Modifier
+                            },
+                        ).then(
+                            if (onTitleClick != null) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onTitleClick,
+                                )
+                            } else {
+                                Modifier
                             },
                         )
                 if (subtitle.isNullOrBlank()) {

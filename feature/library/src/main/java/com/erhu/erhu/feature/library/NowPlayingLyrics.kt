@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.common.R
 import com.erhu.erhu.core.designsystem.component.PressIconButton
 import com.erhu.erhu.core.designsystem.foundation.IconSize
@@ -77,6 +80,7 @@ internal fun LyricsPanel(
     song: Song? = null,
     onPlayPause: (() -> Unit)? = null,
     headerModifier: Modifier = Modifier,
+    expansionProgress: (() -> Float)? = null,
 ) {
     // The panel is where lyrics show now: asking for them works as the lyrics page always did
     // (once per song, file lyrics first, then the cached / LRCLIB lookup).
@@ -91,8 +95,9 @@ internal fun LyricsPanel(
                     .nowPlayingSurface(colors, shape)
                     .clip(shape),
         ) {
+            val headerTopPad = if (expansionProgress != null) 2.dp else Spacing.xs
             Row(
-                modifier = headerModifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.xs),
+                modifier = headerModifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = headerTopPad),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -102,18 +107,55 @@ internal fun LyricsPanel(
                     color = colors.content,
                     modifier = Modifier.weight(1f),
                 )
-                PressIconButton(onClick = onExpand) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
-                        contentDescription = stringResource(R.string.lyrics_cd_expand),
-                        modifier = Modifier.size(IconSize.small),
-                    )
+                if (expansionProgress != null) {
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
+                        PressIconButton(onClick = onExpand, modifier = Modifier.size(36.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                val expandLabel = stringResource(R.string.lyrics_cd_expand)
+                                Icon(
+                                    imageVector = Icons.Default.OpenInFull,
+                                    contentDescription = expandLabel,
+                                    modifier =
+                                        Modifier.size(IconSize.small).graphicsLayer {
+                                            alpha = (1f - expansionProgress() * 2f).coerceIn(0f, 1f)
+                                        },
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.CloseFullscreen,
+                                    contentDescription = null,
+                                    modifier =
+                                        Modifier.size(IconSize.small).graphicsLayer {
+                                            alpha = ((expansionProgress() - 0.5f) * 2f).coerceIn(0f, 1f)
+                                        },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    PressIconButton(onClick = onExpand) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Default.CloseFullscreen else Icons.Default.OpenInFull,
+                            contentDescription = stringResource(R.string.lyrics_cd_expand),
+                            modifier = Modifier.size(IconSize.small),
+                        )
+                    }
                 }
             }
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 key(songId) {
-                    if (expanded && song != null) {
-                        CompositionLocalProvider(LocalLyricsLook provides LyricsLook(alignStart = true)) {
+                    val continuousExpanded = expansionProgress != null && (current?.text != null || expanded)
+                    if (song != null && (expanded || continuousExpanded)) {
+                        val reveal: (() -> Float)? =
+                            expansionProgress?.let { progress ->
+                                { ((progress() - 0.35f) / 0.45f).coerceIn(0f, 1f) }
+                            }
+                        val look =
+                            if (expansionProgress != null) {
+                                LyricsLook(alignStart = true, anchorProgress = { smoothstep(expansionProgress()) })
+                            } else {
+                                LyricsLook(alignStart = true)
+                            }
+                        CompositionLocalProvider(LocalLyricsLook provides look) {
                             SongLyricsView(
                                 songId = songId,
                                 lyrics = lyrics,
@@ -125,6 +167,8 @@ internal fun LyricsPanel(
                                 searchQuery = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "),
                                 song = song,
                                 onPlayPause = onPlayPause,
+                                lookupEnabled = lookupEnabled,
+                                controlsReveal = reveal,
                             )
                         }
                     } else if (current?.text != null) {

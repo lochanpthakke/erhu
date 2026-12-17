@@ -46,11 +46,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -61,7 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.erhu.erhu.core.common.R
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
@@ -75,6 +79,7 @@ import com.erhu.erhu.core.network.lyrics.LyricsTiming
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The lyrics of the playing song. Timed (LRC) lyrics follow playback: the current
@@ -136,9 +141,11 @@ internal fun SongLyricsView(
     searchQuery: String = "",
     song: com.erhu.erhu.core.model.Song? = null,
     onPlayPause: (() -> Unit)? = null,
+    lookupEnabled: Boolean = true,
+    controlsReveal: (() -> Float)? = null,
 ) {
     // Showing the page is what asks for lyrics: once per song, never per position update.
-    if (actions != null) LaunchedEffect(songId) { actions.onShown(songId) }
+    if (actions != null && lookupEnabled) LaunchedEffect(songId) { actions.onShown(songId) }
     Column(modifier = modifier.fillMaxSize()) {
         key(songId) {
             val current = lyrics?.takeIf { it.songId == songId }
@@ -151,21 +158,38 @@ internal fun SongLyricsView(
                 } else {
                     null
                 }
-            if (current != null && actions != null) LyricsSourceBar(current, actions, onAdjust) { searching = true }
-            if (canAdjust) {
-                val locale = AppLocaleManager.activeLocale(LocalContext.current)
-                TextButton(onClick = { adjusting = true }, modifier = Modifier.padding(start = Spacing.lg)) {
-                    Text(
-                        if (current.offsetMs == 0L) {
-                            stringResource(R.string.lyrics_adjust_timing_prompt)
-                        } else {
-                            val sign = if (current.offsetMs > 0) "+" else ""
-                            stringResource(
-                                R.string.lyrics_adjust_timing_offset,
-                                sign + LocaleFormatters.formatInteger(current.offsetMs, locale),
-                            )
-                        },
-                    )
+            val headerModifier =
+                if (controlsReveal != null) {
+                    Modifier
+                        .clipToBounds()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val reveal = controlsReveal().coerceIn(0f, 1f)
+                            val visibleH = (placeable.height * reveal).roundToInt()
+                            layout(placeable.width, visibleH) {
+                                if (visibleH > 0) placeable.placeRelative(0, visibleH - placeable.height)
+                            }
+                        }.graphicsLayer { alpha = controlsReveal().coerceIn(0f, 1f) }
+                } else {
+                    Modifier
+                }
+            Column(modifier = headerModifier) {
+                if (current != null && actions != null) LyricsSourceBar(current, actions, onAdjust) { searching = true }
+                if (canAdjust) {
+                    val locale = AppLocaleManager.activeLocale(LocalContext.current)
+                    TextButton(onClick = { adjusting = true }, modifier = Modifier.padding(start = Spacing.lg)) {
+                        Text(
+                            if (current.offsetMs == 0L) {
+                                stringResource(R.string.lyrics_adjust_timing_prompt)
+                            } else {
+                                val sign = if (current.offsetMs > 0) "+" else ""
+                                stringResource(
+                                    R.string.lyrics_adjust_timing_offset,
+                                    sign + LocaleFormatters.formatInteger(current.offsetMs, locale),
+                                )
+                            },
+                        )
+                    }
                 }
             }
             Box(Modifier.weight(1f)) {
@@ -213,6 +237,7 @@ internal fun SongLyricsView(
 internal data class LyricsLook(
     val compact: Boolean = false,
     val alignStart: Boolean = false,
+    val anchorProgress: (() -> Float)? = null,
 )
 
 internal val LocalLyricsLook = staticCompositionLocalOf { LyricsLook() }
@@ -273,16 +298,24 @@ private fun NoLyrics() {
 
 @Composable
 private fun PlainLyrics(lyrics: Lyrics.Plain) {
+    val look = LocalLyricsLook.current
+    val horizontalPad = if (look.compact) Spacing.lg else Spacing.xl
+    val topPad =
+        when {
+            look.compact -> Spacing.lg
+            look.anchorProgress != null -> lerp(Spacing.xs, Spacing.lg, look.anchorProgress.invoke())
+            else -> Spacing.lg
+        }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = if (LocalLyricsLook.current.compact) Spacing.lg else Spacing.xl, vertical = Spacing.lg),
+        contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = topPad, bottom = Spacing.lg),
     ) {
         itemsIndexed(lyrics.lines) { _, line ->
-            val look = LocalLyricsLook.current
+            val itemLook = LocalLyricsLook.current
             Text(
                 text = line,
-                style = if (look.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                textAlign = if (look.alignStart) TextAlign.Start else TextAlign.Center,
+                style = if (itemLook.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                textAlign = if (itemLook.alignStart) TextAlign.Start else TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
             )
         }
@@ -312,7 +345,12 @@ private fun SyncedLyrics(
 
     val look = LocalLyricsLook.current
     val gutter = if (look.compact) Spacing.lg else Spacing.xl
-    val anchor = if (look.compact) COMPACT_ANCHOR_FRACTION else ANCHOR_FRACTION
+    val anchor =
+        when {
+            look.anchorProgress != null -> lerp(0f, ANCHOR_FRACTION, look.anchorProgress.invoke())
+            look.compact -> COMPACT_ANCHOR_FRACTION
+            else -> ANCHOR_FRACTION
+        }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // The current line rests a little above the middle (the list's top padding), leaving room for what comes next.
         FollowCurrentLine(listState, currentLine, following)
@@ -434,10 +472,16 @@ private fun LyricLineItem(
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     val words = line.words
     val align = if (look.alignStart) TextAlign.Start else TextAlign.Center
+    val verticalPad =
+        when {
+            look.compact -> Spacing.xs
+            look.anchorProgress != null -> lerp(2.dp, Spacing.sm, look.anchorProgress.invoke())
+            else -> Spacing.sm
+        }
     val modifier =
         Modifier
             .fillMaxWidth()
-            .padding(vertical = if (look.compact) Spacing.xs else Spacing.sm)
+            .padding(vertical = verticalPad)
             .graphicsLayer {
                 val scale = inactiveScale + (1f - inactiveScale) * emphasis
                 scaleX = scale

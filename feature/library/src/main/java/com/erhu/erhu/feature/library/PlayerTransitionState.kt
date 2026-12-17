@@ -38,10 +38,10 @@ import kotlin.math.abs
 private const val PROGRESS_VISIBILITY_THRESHOLD = 0.0001f
 
 /** Released below this expansion (and not flung up), the player collapses. */
-private const val SETTLE_THRESHOLD = 0.65f
+private const val SETTLE_THRESHOLD = 0.50f
 
 /** A release faster than this (per second, in screen heights) decides the direction on its own. */
-private const val FLING_FRACTION_PER_SECOND = 1.2f
+private const val FLING_FRACTION_PER_SECOND = 0.95f
 
 /**
  * The player as ONE object with one continuous state: [fraction] 0 = collapsed

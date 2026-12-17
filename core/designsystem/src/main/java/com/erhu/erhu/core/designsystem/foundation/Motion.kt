@@ -110,17 +110,17 @@ object Motion {
         val speed = kotlin.math.abs(velocity).coerceAtMost(4f)
         return spring(
             dampingRatio = 1f,
-            stiffness = 380f + remaining * remaining * 320f + speed * 40f,
+            stiffness = 560f + remaining * remaining * 440f + speed * 65f,
             visibilityThreshold = visibilityThreshold,
         )
     }
 
     /**
      * Level 4: the player moving between collapsed and expanded on its own (tap,
-     * Back). Heavy enough to feel physical, critically damped (no bounce).
+     * Back). Snappy and critically damped (no bounce).
      */
     fun <T> hero(visibilityThreshold: T? = null): SpringSpec<T> =
-        spring(dampingRatio = 1f, stiffness = 220f, visibilityThreshold = visibilityThreshold)
+        spring(dampingRatio = 1f, stiffness = 520f, visibilityThreshold = visibilityThreshold)
 
     /**
      * Now Playing's track strip settling on a page (after a swipe, a skip button or

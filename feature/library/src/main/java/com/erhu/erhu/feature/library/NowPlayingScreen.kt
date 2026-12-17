@@ -11,8 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -77,7 +75,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -94,13 +91,17 @@ import com.erhu.erhu.core.database.repository.AnimatedArtworkRepository
 import com.erhu.erhu.core.database.repository.LibraryRepository
 import com.erhu.erhu.core.designsystem.artwork.GlassArtworkBackdrop
 import com.erhu.erhu.core.designsystem.component.AppScaffold
-import com.erhu.erhu.core.designsystem.component.AppTopBar
 import com.erhu.erhu.core.designsystem.component.EmptyState
+import com.erhu.erhu.core.designsystem.component.LocalCollapsingTitle
+import com.erhu.erhu.core.designsystem.component.OverlayHeader
+import com.erhu.erhu.core.designsystem.component.ReportTitleScroll
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
+import com.erhu.erhu.core.designsystem.component.rememberCollapsingTitleState
 import com.erhu.erhu.core.designsystem.foundation.Motion
 import com.erhu.erhu.core.designsystem.foundation.Radius
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.foundation.TextStyles
+import com.erhu.erhu.core.designsystem.theme.LocalGlassBackdrop
 import com.erhu.erhu.core.designsystem.theme.glassBackdropSource
 import com.erhu.erhu.core.designsystem.theme.rememberGlassBackdrop
 import com.erhu.erhu.core.model.AbLoopState
@@ -361,6 +362,7 @@ fun NowPlayingScreen(
     // Applied once a skip's card motion has settled, so the colour fade never shares its frames.
     val lyricsColors = rememberLyricsColors(song, changeDelayMs = TRACK_CHANGE_SETTLE_MS)
     val opaquePlayerBackground = MaterialTheme.colorScheme.background.copy(alpha = 1f)
+    val collapsingTitle = rememberCollapsingTitleState()
     Box(modifier = modifier.fillMaxSize().then(collapseDrag)) {
         // Draw outside both the animated graphics layer and the recorded glass source.
         // If a device drops either decorative layer, the library still cannot show through.
@@ -388,70 +390,46 @@ fun NowPlayingScreen(
             contentIsBackdrop = false,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                AppTopBar(
-                    navigation = TopBarNavigation.Detail(onBackClick),
-                    title = {
-                        val playlistId =
-                            playbackState.currentCollection
-                                ?.takeIf {
-                                    it.kind == com.erhu.erhu.core.model.CollectionKind.PLAYLIST
-                                }?.id
-                        if (playlistId != null && !originatingPlaylistName.isNullOrBlank() && onOpenPlaylist != null) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier =
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = { onOpenPlaylist(playlistId) },
-                                    ),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.playing_from_playlist).uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    text = originatingPlaylistName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = stringResource(R.string.player_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                val playlistId =
+                    playbackState.currentCollection
+                        ?.takeIf {
+                            it.kind == com.erhu.erhu.core.model.CollectionKind.PLAYLIST
+                        }?.id
+                val showPlaylistTitle = playlistId != null && !originatingPlaylistName.isNullOrBlank() && onOpenPlaylist != null
+                CompositionLocalProvider(LocalGlassBackdrop provides artworkBackdrop) {
+                    OverlayHeader(
+                        navigation = TopBarNavigation.Detail(onBackClick),
+                        title = if (showPlaylistTitle) originatingPlaylistName else stringResource(R.string.player_title),
+                        subtitle = if (showPlaylistTitle) stringResource(R.string.playing_from_playlist).uppercase() else null,
+                        collapsingTitle = collapsingTitle,
+                        showScrim = false,
+                        onTitleClick = if (showPlaylistTitle) ({ onOpenPlaylist(playlistId) }) else null,
+                        actions = {
+                            NowPlayingMenu(
+                                actions = menuActions,
+                                isHidden = isHiddenFromMixes,
+                                loopOn = playbackState.abLoop?.enabled == true,
+                                enabled = song != null,
+                                downloadSong = song,
                             )
-                        }
-                    },
-                    actions = {
-                        NowPlayingMenu(
-                            actions = menuActions,
-                            isHidden = isHiddenFromMixes,
-                            loopOn = playbackState.abLoop?.enabled == true,
-                            enabled = song != null,
-                            downloadSong = song,
-                        )
-                    },
-                    glass = false,
-                    // No band of its own: the page's background runs up behind the title and status bar.
-                    containerColor = Color.Transparent,
-                    modifier =
-                        Modifier
-                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                            .revealWithPlayer(transition, start = 0.45f, end = 0.9f, rise = -REVEAL_RISE),
-                )
+                        },
+                        modifier =
+                            Modifier
+                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                                .revealWithPlayer(transition, start = 0.45f, end = 0.9f, rise = -REVEAL_RISE),
+                    )
+                }
             },
         ) { innerPadding ->
+            val topPadding = innerPadding.calculateTopPadding()
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(
+                            top = if (isLandscape || song == null) topPadding else 0.dp,
+                            bottom = innerPadding.calculateBottomPadding(),
+                        ),
             ) {
                 if (song == null) {
                     EmptyState(message = stringResource(R.string.player_empty_message))
@@ -527,18 +505,20 @@ fun NowPlayingScreen(
 
                     // One scrolling page: the first screen is the card carousel, progress and controls,
                     // with the lyrics heading just showing at the bottom; the lyrics follow below.
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                        val viewport = maxHeight
-                        Column(modifier = Modifier.fillMaxSize().verticalScroll(pageScroll)) {
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(viewport - LYRICS_PEEK)
-                                        .padding(top = Spacing.sm, bottom = Spacing.md),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                            ) {
+                    CompositionLocalProvider(LocalCollapsingTitle provides collapsingTitle) {
+                        ReportTitleScroll(pageScroll)
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val viewport = maxHeight
+                            Column(modifier = Modifier.fillMaxSize().verticalScroll(pageScroll)) {
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(viewport - LYRICS_PEEK)
+                                            .padding(top = topPadding + Spacing.sm, bottom = Spacing.md),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                                ) {
                                 TrackCarousel(
                                     state = carousel,
                                     previous = playbackState.previousSong,
@@ -616,7 +596,7 @@ fun NowPlayingScreen(
                                             isPlaying = isPlaying,
                                             accent = seekAccent(lyricsColors),
                                             reduceMotion = reduceMotion,
-                                            modifier = Modifier.revealWithPlayer(transition, start = 0.40f, end = 0.84f),
+                                            modifier = Modifier.revealWithPlayer(transition, start = 0.30f, end = 0.72f),
                                         )
 
                                         TransportControls(
@@ -636,7 +616,7 @@ fun NowPlayingScreen(
                                             stacked = stacked,
                                             onToggleStack = { stacked = !stacked },
                                             stackProgress = { stack.value },
-                                            modifier = Modifier.revealWithPlayer(transition, start = 0.48f, end = 0.92f),
+                                            modifier = Modifier.revealWithPlayer(transition, start = 0.35f, end = 0.76f),
                                         )
                                     }
                                 }
@@ -660,6 +640,7 @@ fun NowPlayingScreen(
                             // Clear of the gesture bar at the end of the page.
                             Spacer(modifier = Modifier.navigationBarsPadding().height(Spacing.xl))
                         }
+                    }
                     }
                 }
             }
@@ -745,6 +726,7 @@ private fun PlaybackProgress(
     accent: Color,
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
+    queueLabelAlpha: () -> Float = { 1f },
 ) {
     // Bookmarks load independently on track changes. Only the progress area needs to
     // recompose when they arrive; the artwork/gesture region stays undisturbed.
@@ -764,6 +746,7 @@ private fun PlaybackProgress(
                     text = queueLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { alpha = queueLabelAlpha() },
                 )
             }
             Text(text = LocaleFormatters.formatDurationClock(totalDurationMs, locale), style = TextStyles.metadata)
@@ -817,7 +800,7 @@ private fun RepeatMode.next(): RepeatMode =
     }
 
 /** How long a scrolled page takes to return to the top when the player closes. */
-private const val CLOSE_SCROLL_MS = 260
+private const val CLOSE_SCROLL_MS = 180
 
 @Composable
 @Suppress("LongParameterList", "LongMethod")
@@ -857,9 +840,6 @@ private fun NowPlayingLandscapeContent(
 ) {
     val scope = rememberCoroutineScope()
     val lyricsTopShape = RoundedCornerShape(topStart = Radius.large, topEnd = Radius.large)
-    val showExpandedLyrics by remember(lyricsTransition) {
-        derivedStateOf { lyricsTransition.fraction >= 0.55f }
-    }
     val sideButtonsEnabled by remember(lyricsTransition) {
         derivedStateOf { lyricsTransition.fraction < 0.2f }
     }
@@ -909,7 +889,7 @@ private fun NowPlayingLandscapeContent(
                         onOpenArtist = onOpenArtist,
                         onOpenAlbum = onOpenAlbum,
                         startPadding = 0.dp,
-                        modifier = Modifier.revealWithPlayer(transition, start = 0.35f, end = 0.80f),
+                        modifier = Modifier.revealWithPlayer(transition, start = 0.25f, end = 0.68f),
                     )
                 }
 
@@ -923,12 +903,13 @@ private fun NowPlayingLandscapeContent(
                         totalDurationMs = totalDurationMs,
                         extras = extras,
                         loop = playbackState.abLoop,
-                        queueLabel = queueLabel.takeIf { !showExpandedLyrics },
+                        queueLabel = queueLabel,
+                        queueLabelAlpha = { (1f - lyricsTransition.fraction / 0.35f).coerceIn(0f, 1f) },
                         onSeek = onSeek,
                         isPlaying = isPlaying,
                         accent = seekAccent(lyricsColors),
                         reduceMotion = reduceMotion,
-                        modifier = Modifier.revealWithPlayer(transition, start = 0.40f, end = 0.84f),
+                        modifier = Modifier.revealWithPlayer(transition, start = 0.30f, end = 0.72f),
                     )
                 }
 
@@ -950,7 +931,7 @@ private fun NowPlayingLandscapeContent(
                         stacked = false,
                         onToggleStack = {},
                         showUtilityRow = false,
-                        modifier = Modifier.revealWithPlayer(transition, start = 0.48f, end = 0.92f),
+                        modifier = Modifier.revealWithPlayer(transition, start = 0.35f, end = 0.76f),
                     )
                 }
 
@@ -985,17 +966,18 @@ private fun NowPlayingLandscapeContent(
                     colors = lyricsColors,
                     onSeek = onSeek,
                     onExpand = { scope.launch { lyricsTransition.toggle() } },
-                    expanded = showExpandedLyrics,
+                    expanded = false,
                     song = song,
                     onPlayPause = onPlayPause,
                     shape = lyricsTopShape,
                     headerModifier = Modifier.landscapeLyricsDrag(lyricsTransition, headerOnly = true),
+                    expansionProgress = { lyricsTransition.fraction },
                     modifier =
                         Modifier
                             .fillMaxSize()
                             .landscapeLyricsDrag(lyricsTransition, headerOnly = false)
                             .nestedScroll(lyricsNestedScroll)
-                            .revealWithPlayer(transition, start = 0.54f, end = 0.98f),
+                            .revealWithPlayer(transition, start = 0.40f, end = 0.82f),
                 )
             },
         ) { measurables, constraints ->
@@ -1006,7 +988,7 @@ private fun NowPlayingLandscapeContent(
             val spacingMdPx = Spacing.md.roundToPx()
             val spacingLgPx = Spacing.lg.roundToPx()
             val minExpandedArtPx = 88.dp.roundToPx()
-            val minLyricsPeekPx = 64.dp.roundToPx()
+            val minLyricsPeekPx = 84.dp.roundToPx()
 
             val t = lyricsTransition.fraction
             // Bottom-up staggered cascade driven directly by swipe progress t (0..1):
@@ -1156,7 +1138,7 @@ private fun LandscapeArtworkCard(
                     .graphicsLayer {
                         alpha =
                             if (transition != null) {
-                                ((transition.fraction - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                                ((transition.fraction - 0.25f) / 0.40f).coerceIn(0f, 1f)
                             } else {
                                 1f
                             }

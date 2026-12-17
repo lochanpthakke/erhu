@@ -29,7 +29,7 @@ import kotlin.math.abs
 
 private const val LYRICS_VISIBILITY_THRESHOLD = 0.0001f
 private const val LYRICS_SETTLE_THRESHOLD = 0.45f
-private const val LYRICS_FLING_FRACTION_PER_SECOND = 1.1f
+private const val LYRICS_FLING_FRACTION_PER_SECOND = 0.90f
 
 /**
  * Continuous, interruptible transition state for landscape lyrics expansion:
