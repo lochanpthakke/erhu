@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -102,6 +103,7 @@ import com.erhu.erhu.core.designsystem.foundation.Motion
 import com.erhu.erhu.core.designsystem.foundation.Radius
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.foundation.TextStyles
+import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
 import com.erhu.erhu.core.designsystem.theme.LocalGlassBackdrop
 import com.erhu.erhu.core.designsystem.theme.glassBackdropSource
 import com.erhu.erhu.core.designsystem.theme.rememberGlassBackdrop
@@ -370,7 +372,13 @@ fun NowPlayingScreen(
     // The lyrics surfaces take their colours from the playing song's artwork (cached per artwork).
     // Applied once a skip's card motion has settled, so the colour fade never shares its frames.
     val lyricsColors = rememberLyricsColors(song, changeDelayMs = TRACK_CHANGE_SETTLE_MS)
-    val opaquePlayerBackground = MaterialTheme.colorScheme.background.copy(alpha = 1f)
+    val customColors = LocalCustomColors.current
+    val opaquePlayerBackground =
+        if (customColors.disableNowPlayingBlur && customColors.enabled && customColors.nowPlayingBgColor != null) {
+            customColors.nowPlayingBgColor!!.copy(alpha = 1f)
+        } else {
+            MaterialTheme.colorScheme.background.copy(alpha = 1f)
+        }
     val collapsingTitle = rememberCollapsingTitleState()
     Box(modifier = modifier.fillMaxSize().then(collapseDrag)) {
         // Draw outside both the animated graphics layer and the recorded glass source.
@@ -382,15 +390,17 @@ fun NowPlayingScreen(
                     drawRect(opaquePlayerBackground.copy(alpha = reveal))
                 },
         )
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .revealWithPlayer(transition, start = 0f, end = BACKDROP_REVEAL_END, rise = 0.dp)
-                    .glassBackdropSource(artworkBackdrop),
-        ) {
-            // The neighbours' backdrops are rendered ahead, so a skip never blurs live mid-animation.
-            GlassArtworkBackdrop(song = song, upcoming = listOf(playbackState.nextSong, playbackState.previousSong))
+        if (!customColors.disableNowPlayingBlur) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .revealWithPlayer(transition, start = 0f, end = BACKDROP_REVEAL_END, rise = 0.dp)
+                        .glassBackdropSource(artworkBackdrop),
+            ) {
+                // The neighbours' backdrops are rendered ahead, so a skip never blurs live mid-animation.
+                GlassArtworkBackdrop(song = song, upcoming = listOf(playbackState.nextSong, playbackState.previousSong))
+            }
         }
         AppScaffold(
             containerColor = Color.Transparent,
@@ -580,10 +590,11 @@ fun NowPlayingScreen(
                                 ) {
                                     // Playback timeline and transport controls maintain natural LTR direction
                                     // in all locales, matching iOS and Android media player guidelines.
+                                    val playerIconInk =
+                                        LocalCustomColors.current.takeIf { it.enabled }?.iconColor ?: MaterialTheme.colorScheme.onSurface
                                     CompositionLocalProvider(
                                         LocalLayoutDirection provides LayoutDirection.Ltr,
-                                        // The transparent player scaffold can inherit dark ink when glass is off.
-                                        LocalContentColor provides Color.White,
+                                        LocalContentColor provides playerIconInk,
                                     ) {
                                         PlaybackProgress(
                                             position = position,
@@ -736,6 +747,7 @@ private fun PlaybackProgress(
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
     queueLabelAlpha: () -> Float = { 1f },
+    disableGlow: Boolean = false,
 ) {
     // Bookmarks load independently on track changes. Only the progress area needs to
     // recompose when they arrive; the artwork/gesture region stays undisturbed.
@@ -773,6 +785,7 @@ private fun PlaybackProgress(
             reduceMotion = reduceMotion,
             onPreview = { previewMs = it },
             onSeek = onSeek,
+            disableGlow = disableGlow,
         )
     }
 }
@@ -782,8 +795,17 @@ private fun PlaybackProgress(
  * a dark surface) on the player's dark backdrop; the theme's primary when the palette is a light one.
  */
 @Composable
-private fun seekAccent(colors: LyricsColors): Color =
-    if (colors.surface.luminance() < LIGHT_PALETTE_LUMINANCE) colors.accent else MaterialTheme.colorScheme.primary
+private fun seekAccent(colors: LyricsColors): Color {
+    val isLightScreen = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    if (isLightScreen) {
+        return if (colors.accent.luminance() > LIGHT_PALETTE_LUMINANCE) {
+            androidx.compose.ui.graphics.lerp(colors.accent, MaterialTheme.colorScheme.onSurface, 0.5f)
+        } else {
+            colors.accent
+        }
+    }
+    return if (colors.surface.luminance() < LIGHT_PALETTE_LUMINANCE) colors.accent else MaterialTheme.colorScheme.primary
+}
 
 private const val LIGHT_PALETTE_LUMINANCE = 0.4f
 private const val SEEK_TRACK_ALPHA = 0.22f
@@ -902,10 +924,12 @@ private fun NowPlayingLandscapeContent(
                     )
                 }
 
+                val landscapeIconInk =
+                    LocalCustomColors.current.takeIf { it.enabled }?.iconColor ?: MaterialTheme.colorScheme.onSurface
                 // 2: Progress bar (moves over 2nd as space opens above transport)
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Ltr,
-                    LocalContentColor provides Color.White,
+                    LocalContentColor provides landscapeIconInk,
                 ) {
                     PlaybackProgress(
                         position = position,
@@ -918,6 +942,7 @@ private fun NowPlayingLandscapeContent(
                         isPlaying = isPlaying,
                         accent = seekAccent(lyricsColors),
                         reduceMotion = reduceMotion,
+                        disableGlow = LocalCustomColors.current.disableLandscapeGlow,
                         modifier = Modifier.revealWithPlayer(transition, start = 0.30f, end = 0.72f),
                     )
                 }
@@ -925,7 +950,7 @@ private fun NowPlayingLandscapeContent(
                 // 3: Transport controls (moves over 1st as soon as space opens under artwork)
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Ltr,
-                    LocalContentColor provides Color.White,
+                    LocalContentColor provides landscapeIconInk,
                 ) {
                     TransportControls(
                         playbackState = playbackState,
@@ -945,7 +970,7 @@ private fun NowPlayingLandscapeContent(
                 }
 
                 // 4: Add-to-playlist side button (fades out as lyrics card widens)
-                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                CompositionLocalProvider(LocalContentColor provides landscapeIconInk) {
                     PressIconButton(onClick = onAddToPlaylist, enabled = sideButtonsEnabled) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -955,7 +980,7 @@ private fun NowPlayingLandscapeContent(
                 }
 
                 // 5: Queue side button (fades out as lyrics card widens)
-                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                CompositionLocalProvider(LocalContentColor provides landscapeIconInk) {
                     PressIconButton(onClick = onQueue, enabled = sideButtonsEnabled) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.QueueMusic,

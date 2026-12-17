@@ -155,11 +155,20 @@ private fun Modifier.sharedLiquidGlass(
     }
     val strength = LocalPopupGlassOpacity.current
     val tokens = popupGlassTokens(dark, strength)
+    val custom = LocalCustomColors.current
+    val customPill = custom.takeIf { it.enabled && it.glassTintEnabled }?.pillColor
     if (backdrop == null) {
-        val neutral = if (dark) Color(0xFF202020) else Color(0xFFF5F5F5)
+        val neutral = customPill ?: if (dark) Color(0xFF202020) else Color(0xFFF5F5F5)
         return popupShapeLayer(shape, 4.dp).drawBehind {
             drawOutline(shape.createOutline(size, layoutDirection, this), neutral)
         }
     }
-    return popupShapeLayer(shape, 5.dp).cachedPopupOptics(shape, tokens, popupGlassStyle(strength, dark), dark, backdrop)
+    val glassModifier = popupShapeLayer(shape, 5.dp).cachedPopupOptics(shape, tokens, popupGlassStyle(strength, dark), dark, backdrop)
+    return if (customPill != null) {
+        glassModifier.drawBehind {
+            drawOutline(shape.createOutline(size, layoutDirection, this), customPill.copy(alpha = 0.28f))
+        }
+    } else {
+        glassModifier
+    }
 }

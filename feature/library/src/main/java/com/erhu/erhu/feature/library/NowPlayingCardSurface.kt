@@ -84,6 +84,19 @@ internal fun Modifier.carouselCardSurface(
     shape: Shape,
     infoTop: Dp,
 ): Modifier {
+    val custom = com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current
+    val solidColor =
+        when {
+            custom.enabled && custom.nowPlayingCardColor != null -> custom.nowPlayingCardColor
+            custom.plainCards ->
+                custom.takeIf { it.enabled }?.pillColor ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
+            else -> null
+        }
+    if (solidColor != null) {
+        return clip(shape).drawWithCache {
+            onDrawBehind { drawRect(solidColor) }
+        }
+    }
     val glass = LocalGlassTokens.current
     val lightText = colors.content.luminance() > HALF_LUMINANCE
     if (glass == null) {

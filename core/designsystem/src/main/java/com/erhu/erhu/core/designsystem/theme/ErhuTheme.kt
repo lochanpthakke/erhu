@@ -11,15 +11,34 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.designsystem.skin.SkinManifest
 import com.erhu.erhu.core.designsystem.widget.WidgetSkinConfig
 
+@Immutable
+data class CustomColors(
+    val enabled: Boolean = false,
+    val pillColor: Color? = null,
+    val iconColor: Color? = null,
+    val primaryFontColor: Color? = null,
+    val secondaryFontColor: Color? = null,
+    val plainCards: Boolean = false,
+    val disableNowPlayingBlur: Boolean = false,
+    val disableLandscapeGlow: Boolean = false,
+    val nowPlayingCardColor: Color? = null,
+    val lyricsCardColor: Color? = null,
+    val nowPlayingBgColor: Color? = null,
+    val glassTintEnabled: Boolean = false,
+)
+
+val LocalCustomColors = staticCompositionLocalOf { CustomColors() }
 val LocalErhuColors = staticCompositionLocalOf { BuiltInThemes.DEFAULT_DARK.colors }
 val LocalErhuShapes = staticCompositionLocalOf { BuiltInThemes.DEFAULT_DARK.shapes }
 val LocalErhuSkin = staticCompositionLocalOf<SkinManifest?> { null }
@@ -54,6 +73,7 @@ fun ErhuTheme(
     skinManifest: SkinManifest? = null,
     glassEffectEnabled: Boolean = true,
     popupGlassOpacity: Float = 0.5f,
+    customColors: CustomColors = CustomColors(),
     content: @Composable () -> Unit,
 ) {
     val colors = themeManifest.colors
@@ -100,18 +120,39 @@ fun ErhuTheme(
     // Skins draw their own chrome and are left alone.
     val glass =
         remember(themeManifest, skinManifest, glassEffectEnabled) {
-            if (glassEffectEnabled && skinManifest == null) {
+            if (glassEffectEnabled && ErhuGlass.isSupported && skinManifest == null) {
                 themeManifest.glass ?: GlassTokens.derivedFrom(
                     colors,
                     themeManifest.isDark,
                     // Artwork-coloured themes get tinted glass; every other theme keeps clear glass.
-                    tinted = themeManifest.id == BuiltInThemes.DOMINANT_COLOR_ID || themeManifest.id == BuiltInThemes.GRADIENT_UI_ID,
+                    tinted = themeManifest.id == BuiltInThemes.DOMINANT_COLOR_ID,
                 )
             } else {
                 null
             }
         }
-    val colorScheme = if (glass != null) baseColorScheme.withGlassContainers(glass) else baseColorScheme
+    val customBaseColorScheme =
+        remember(baseColorScheme, customColors, glass) {
+            if (!customColors.enabled) {
+                baseColorScheme
+            } else {
+                val pill = if (glass == null) customColors.pillColor else null
+                val icon = customColors.iconColor
+                val primaryFont = customColors.primaryFontColor
+                val secondaryFont = customColors.secondaryFontColor
+                baseColorScheme.copy(
+                    primary = icon ?: baseColorScheme.primary,
+                    onPrimary = icon?.let { if (it.luminance() > 0.5f) Color(0xFF121212) else Color.White } ?: baseColorScheme.onPrimary,
+                    primaryContainer = pill ?: baseColorScheme.primaryContainer,
+                    onPrimaryContainer = pill?.let { if (it.luminance() > 0.5f) Color(0xFF121212) else Color.White } ?: baseColorScheme.onPrimaryContainer,
+                    surfaceVariant = pill ?: baseColorScheme.surfaceVariant,
+                    onBackground = primaryFont ?: baseColorScheme.onBackground,
+                    onSurface = primaryFont ?: baseColorScheme.onSurface,
+                    onSurfaceVariant = secondaryFont ?: baseColorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    val colorScheme = if (glass != null) customBaseColorScheme.withGlassContainers(glass) else customBaseColorScheme
 
     val materialShapes =
         Shapes(
@@ -130,7 +171,8 @@ fun ErhuTheme(
         LocalErhuWidgetConfig provides (skinManifest?.widgetConfig ?: themeManifest.widgetConfig),
         LocalGlassTokens provides glass,
         LocalMenuGlassTokens provides glass,
-        LocalPlainColorScheme provides baseColorScheme,
+        LocalPlainColorScheme provides customBaseColorScheme,
+        LocalCustomColors provides customColors,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

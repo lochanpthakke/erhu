@@ -23,11 +23,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -281,13 +283,30 @@ fun SettingsSwitchRow(
     modifier: Modifier = Modifier,
     summary: String? = null,
     icon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     SettingsRowLayout(
         title = title,
         summary = summary,
-        modifier = modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        modifier =
+            modifier
+                .alpha(if (enabled) 1f else 0.38f)
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
         leading = icon?.let { { SettingsIcon(it) } },
-        trailing = { Switch(checked = checked, onCheckedChange = null) },
+        trailing = {
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+                colors =
+                    SwitchDefaults.colors(
+                        uncheckedThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                        disabledUncheckedThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
+                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                    ),
+            )
+        },
     )
 }
 

@@ -20,10 +20,37 @@ interface ThemeRepository {
     val autoDownloadLyrics: StateFlow<Boolean>
     val portraitImmersiveMode: StateFlow<Boolean>
     val useStarFavoriteIcon: StateFlow<Boolean>
+    val customColorsEnabled: StateFlow<Boolean>
+    val customPillColor: StateFlow<Int?>
+    val customIconColor: StateFlow<Int?>
+    val savedCustomColors: StateFlow<List<Int>>
+    val customPrimaryFontColor: StateFlow<Int?>
+    val customSecondaryFontColor: StateFlow<Int?>
+    val nowPlayingPlainCards: StateFlow<Boolean>
+    val disableNowPlayingBlur: StateFlow<Boolean>
+    val disableLandscapeGlow: StateFlow<Boolean>
+    val customNowPlayingCardColor: StateFlow<Int?>
+    val customLyricsCardColor: StateFlow<Int?>
+    val customNowPlayingBgColor: StateFlow<Int?>
+    val glassTintEnabled: StateFlow<Boolean>
     suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit>
     suspend fun setAutoDownloadLyrics(enabled: Boolean): AppResult<Unit>
     suspend fun setPortraitImmersiveMode(enabled: Boolean): AppResult<Unit>
     suspend fun setUseStarFavoriteIcon(enabled: Boolean): AppResult<Unit>
+    suspend fun setCustomColorsEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setCustomPillColor(argb: Int?): AppResult<Unit>
+    suspend fun setCustomIconColor(argb: Int?): AppResult<Unit>
+    suspend fun saveCustomColor(argb: Int): AppResult<Unit>
+    suspend fun removeSavedCustomColor(argb: Int): AppResult<Unit>
+    suspend fun setCustomPrimaryFontColor(argb: Int?): AppResult<Unit>
+    suspend fun setCustomSecondaryFontColor(argb: Int?): AppResult<Unit>
+    suspend fun setNowPlayingPlainCards(enabled: Boolean): AppResult<Unit>
+    suspend fun setDisableNowPlayingBlur(enabled: Boolean): AppResult<Unit>
+    suspend fun setDisableLandscapeGlow(enabled: Boolean): AppResult<Unit>
+    suspend fun setCustomNowPlayingCardColor(argb: Int?): AppResult<Unit>
+    suspend fun setCustomLyricsCardColor(argb: Int?): AppResult<Unit>
+    suspend fun setCustomNowPlayingBgColor(argb: Int?): AppResult<Unit>
+    suspend fun setGlassTintEnabled(enabled: Boolean): AppResult<Unit>
     /**
      * The resolved app theme. For System Default this is Default Dark (no device
      * appearance is known here); the UI resolves it with [appThemeId].

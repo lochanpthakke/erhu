@@ -47,12 +47,81 @@ class ThemeViewModel
         val autoDownloadLyrics = themeRepository.autoDownloadLyrics
         val portraitImmersiveMode = themeRepository.portraitImmersiveMode
         val useStarFavoriteIcon = themeRepository.useStarFavoriteIcon
+        val customColorsEnabled = themeRepository.customColorsEnabled
+        val customPillColor = themeRepository.customPillColor
+        val customIconColor = themeRepository.customIconColor
+        val savedCustomColors = themeRepository.savedCustomColors
+        val customPrimaryFontColor = themeRepository.customPrimaryFontColor
+        val customSecondaryFontColor = themeRepository.customSecondaryFontColor
+        val nowPlayingPlainCards = themeRepository.nowPlayingPlainCards
+        val disableNowPlayingBlur = themeRepository.disableNowPlayingBlur
+        val disableLandscapeGlow = themeRepository.disableLandscapeGlow
+        val customNowPlayingCardColor = themeRepository.customNowPlayingCardColor
+        val customLyricsCardColor = themeRepository.customLyricsCardColor
+        val customNowPlayingBgColor = themeRepository.customNowPlayingBgColor
+        val glassTintEnabled = themeRepository.glassTintEnabled
         suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean) = themeRepository.setMarquee(field, enabled)
         suspend fun setAutoDownloadLyrics(enabled: Boolean) = themeRepository.setAutoDownloadLyrics(enabled)
         suspend fun setPortraitImmersiveMode(enabled: Boolean) = themeRepository.setPortraitImmersiveMode(enabled)
 
         fun setUseStarFavoriteIcon(enabled: Boolean) {
             viewModelScope.launch { themeRepository.setUseStarFavoriteIcon(enabled) }
+        }
+
+        fun setCustomColorsEnabled(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setCustomColorsEnabled(enabled) }
+        }
+
+        fun setCustomPillColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomPillColor(argb) }
+        }
+
+        fun setCustomIconColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomIconColor(argb) }
+        }
+
+        fun saveCustomColor(argb: Int) {
+            viewModelScope.launch { themeRepository.saveCustomColor(argb) }
+        }
+
+        fun removeSavedCustomColor(argb: Int) {
+            viewModelScope.launch { themeRepository.removeSavedCustomColor(argb) }
+        }
+
+        fun setCustomPrimaryFontColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomPrimaryFontColor(argb) }
+        }
+
+        fun setCustomSecondaryFontColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomSecondaryFontColor(argb) }
+        }
+
+        fun setNowPlayingPlainCards(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setNowPlayingPlainCards(enabled) }
+        }
+
+        fun setDisableNowPlayingBlur(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setDisableNowPlayingBlur(enabled) }
+        }
+
+        fun setDisableLandscapeGlow(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setDisableLandscapeGlow(enabled) }
+        }
+
+        fun setCustomNowPlayingCardColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomNowPlayingCardColor(argb) }
+        }
+
+        fun setCustomLyricsCardColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomLyricsCardColor(argb) }
+        }
+
+        fun setCustomNowPlayingBgColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomNowPlayingBgColor(argb) }
+        }
+
+        fun setGlassTintEnabled(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setGlassTintEnabled(enabled) }
         }
 
         suspend fun saveNavigationQuickAccess(

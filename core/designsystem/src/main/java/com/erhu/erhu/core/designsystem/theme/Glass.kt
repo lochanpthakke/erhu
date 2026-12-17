@@ -61,6 +61,9 @@ object ErhuGlass {
         @ReadOnlyComposable
         get() = LocalGlassTokens.current
 
+    val isSupported: Boolean
+        get() = isBackdropBlurSupported
+
     val isActive: Boolean
         @Composable
         @ReadOnlyComposable
@@ -72,7 +75,14 @@ object ErhuGlass {
      */
     @Composable
     @ReadOnlyComposable
-    fun containerColor(default: Color): Color = if (LocalGlassTokens.current != null) Color.Transparent else default
+    fun containerColor(default: Color): Color {
+        if (LocalGlassTokens.current != null) return Color.Transparent
+        val custom = LocalCustomColors.current
+        if (custom.enabled && custom.pillColor != null && default != Color.Transparent) {
+            return custom.pillColor
+        }
+        return default
+    }
 
     /**
      * Fill for chrome that sits over the background (top bar, tab row): a light
@@ -206,7 +216,15 @@ fun Modifier.glassPanel(
     val position = remember { GlassPosition() }
     // The material's own fill, washed with the theme tint (artwork themes only). Still one
     // colour, so the tint costs nothing extra to draw.
-    val surfaceFill = fill ?: glass.surfaceFill(level, frosted = frost != null || windowFrosted).tinted(glass)
+    val custom = LocalCustomColors.current
+    val baseFill = fill ?: glass.surfaceFill(level, frosted = frost != null || windowFrosted).tinted(glass)
+    val surfaceFill =
+        if (fill == null && custom.enabled && custom.glassTintEnabled && custom.pillColor != null) {
+            val filmAlpha = if (frost != null || windowFrosted) baseFill.alpha.coerceIn(0.24f, 0.34f) else 0.85f
+            custom.pillColor.copy(alpha = filmAlpha)
+        } else {
+            baseFill
+        }
     // frostFactor 1 = the standard frost; lower values soften less (drawer slider).
     val factor = frostFactor.coerceIn(0f, 1f)
     val stillPicture = if (stillBackdrop) rememberStillFrost(clippedFrost, glass, factor) else null

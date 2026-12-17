@@ -215,7 +215,13 @@ fun MiniPlayer(
                 // In the compact library chrome the skip buttons fold away; play/pause stays.
                 // Media control buttons keep their standard LTR sequence (Previous -> Play -> Next)
                 // in all languages, matching system media player conventions.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                val miniIconInk =
+                    com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current
+                        .takeIf { it.enabled }?.iconColor ?: MaterialTheme.colorScheme.onSurface
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides LayoutDirection.Ltr,
+                    androidx.compose.material3.LocalContentColor provides miniIconInk,
+                ) {
                     PressIconButton(
                         onClick = { playbackRepository.skipPrevious() },
                         modifier = Modifier.collapseHorizontally(compact),
@@ -311,6 +317,12 @@ fun LandscapeNowPlayingCard(
         playbackState.status == PlaybackStatus.PLAYING ||
             playbackState.status == PlaybackStatus.BUFFERING
     val glass = ErhuGlass.isActive
+    val custom = com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current
+    val usePlainCard = custom.plainCards || (custom.enabled && custom.nowPlayingCardColor != null)
+    val plainCardColor =
+        custom.takeIf { it.enabled }?.nowPlayingCardColor
+            ?: custom.takeIf { it.enabled }?.pillColor
+            ?: MaterialTheme.colorScheme.surfaceVariant
     val shape = Radius.largeShape
     val interactionSource = remember { MutableInteractionSource() }
     val transition = LocalPlayerTransition.current
@@ -342,7 +354,7 @@ fun LandscapeNowPlayingCard(
                         Modifier
                     },
                 ).glassPressEffect(interactionSource, shape)
-                .liquidGlass(shape)
+                .then(if (usePlainCard) Modifier else Modifier.liquidGlass(shape))
                 .clickable(
                     interactionSource = interactionSource,
                     indication = glassIndication(),
@@ -352,10 +364,10 @@ fun LandscapeNowPlayingCard(
         shape = shape,
         colors =
             CardDefaults.cardColors(
-                containerColor = ErhuGlass.containerColor(MaterialTheme.colorScheme.surfaceVariant),
+                containerColor = if (usePlainCard) plainCardColor else ErhuGlass.containerColor(MaterialTheme.colorScheme.surfaceVariant),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (glass) 0.dp else BottomChrome.elevation),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (glass && !usePlainCard) 0.dp else BottomChrome.elevation),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (contentReveal < 1f) {

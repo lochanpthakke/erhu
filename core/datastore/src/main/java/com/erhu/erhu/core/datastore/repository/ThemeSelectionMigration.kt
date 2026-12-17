@@ -11,18 +11,27 @@ import com.erhu.erhu.core.designsystem.theme.BuiltInThemes
  * the proto is kept as is.
  */
 internal fun PlaybackStateProto.migratedThemeSelection(): PlaybackStateProto? {
-    val legacy = BuiltInThemes.LEGACY_GLASSMORPHISM_ID
-    val appWasGlass = appThemeId == legacy
-    val widgetWasGlass = widgetThemeId == legacy
-    val stableWasGlass = lastVerifiedStableThemeId == legacy
-    if (!appWasGlass && !widgetWasGlass && !stableWasGlass) return null
+    val legacyGlass = BuiltInThemes.LEGACY_GLASSMORPHISM_ID
+    val legacyGradient = BuiltInThemes.LEGACY_GRADIENT_UI_ID
+    val appWasGlass = appThemeId == legacyGlass
+    val appWasGradient = appThemeId == legacyGradient
+    val widgetWasLegacy = widgetThemeId == legacyGlass || widgetThemeId == legacyGradient
+    val stableWasGlass = lastVerifiedStableThemeId == legacyGlass
+    val stableWasGradient = lastVerifiedStableThemeId == legacyGradient
+    if (!appWasGlass && !appWasGradient && !widgetWasLegacy && !stableWasGlass && !stableWasGradient) return null
     return toBuilder()
         .apply {
             if (appWasGlass) {
                 setAppThemeId(BuiltInThemes.SYSTEM_DEFAULT_ID)
                 if (!hasGlassEffectEnabled()) setGlassEffectEnabled(true)
+            } else if (appWasGradient) {
+                setAppThemeId(BuiltInThemes.DOMINANT_COLOR_ID)
             }
-            if (widgetWasGlass) setWidgetThemeId(BuiltInThemes.DEFAULT_DARK.id)
-            if (stableWasGlass) setLastVerifiedStableThemeId(BuiltInThemes.SYSTEM_DEFAULT_ID)
+            if (widgetWasLegacy) setWidgetThemeId(BuiltInThemes.DEFAULT_DARK.id)
+            if (stableWasGlass) {
+                setLastVerifiedStableThemeId(BuiltInThemes.SYSTEM_DEFAULT_ID)
+            } else if (stableWasGradient) {
+                setLastVerifiedStableThemeId(BuiltInThemes.DOMINANT_COLOR_ID)
+            }
         }.build()
 }

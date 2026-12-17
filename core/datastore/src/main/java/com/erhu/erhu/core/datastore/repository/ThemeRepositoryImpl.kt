@@ -49,6 +49,45 @@ class ThemeRepositoryImpl
         override val useStarFavoriteIcon = dataStore.data.map { it.useStarFavoriteIcon }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
+        override val customColorsEnabled = dataStore.data.map { it.customColorsEnabled }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+        override val customPillColor = dataStore.data.map { it.customPillColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val customIconColor = dataStore.data.map { it.customIconColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val savedCustomColors = dataStore.data.map { it.savedCustomColorsList }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+
+        override val customPrimaryFontColor = dataStore.data.map { it.customPrimaryFontColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val customSecondaryFontColor = dataStore.data.map { it.customSecondaryFontColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val nowPlayingPlainCards = dataStore.data.map { it.nowPlayingPlainCards }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+        override val disableNowPlayingBlur = dataStore.data.map { it.disableNowPlayingBlur }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+        override val disableLandscapeGlow = dataStore.data.map { it.disableLandscapeGlow }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+        override val customNowPlayingCardColor = dataStore.data.map { it.customNowPlayingCardColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val customLyricsCardColor = dataStore.data.map { it.customLyricsCardColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val customNowPlayingBgColor = dataStore.data.map { it.customNowPlayingBgColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val glassTintEnabled = dataStore.data.map { it.glassTintEnabled }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
         val nowPlayingBackgroundFollowsTheme: StateFlow<Boolean> =
             dataStore.data
                 .map { it.nowPlayingBackgroundFollowsTheme }
@@ -79,6 +118,82 @@ class ThemeRepositoryImpl
 
         override suspend fun setUseStarFavoriteIcon(enabled: Boolean): AppResult<Unit> = appResultOf {
             dataStore.updateData { it.toBuilder().setUseStarFavoriteIcon(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setCustomColorsEnabled(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomColorsEnabled(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setCustomPillColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomPillColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun setCustomIconColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomIconColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun saveCustomColor(argb: Int): AppResult<Unit> = appResultOf {
+            dataStore.updateData { proto ->
+                val updated = (listOf(argb) + proto.savedCustomColorsList.filter { it != argb }).take(5)
+                proto.toBuilder().clearSavedCustomColors().addAllSavedCustomColors(updated).build()
+            }
+            Unit
+        }
+
+        override suspend fun removeSavedCustomColor(argb: Int): AppResult<Unit> = appResultOf {
+            dataStore.updateData { proto ->
+                val updated = proto.savedCustomColorsList.filter { it != argb }
+                proto.toBuilder().clearSavedCustomColors().addAllSavedCustomColors(updated).build()
+            }
+            Unit
+        }
+
+        override suspend fun setCustomPrimaryFontColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomPrimaryFontColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun setCustomSecondaryFontColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomSecondaryFontColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun setNowPlayingPlainCards(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setNowPlayingPlainCards(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setDisableNowPlayingBlur(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setDisableNowPlayingBlur(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setDisableLandscapeGlow(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setDisableLandscapeGlow(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setCustomNowPlayingCardColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomNowPlayingCardColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun setCustomLyricsCardColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomLyricsCardColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun setCustomNowPlayingBgColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomNowPlayingBgColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun setGlassTintEnabled(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setGlassTintEnabled(enabled).build() }
             Unit
         }
 

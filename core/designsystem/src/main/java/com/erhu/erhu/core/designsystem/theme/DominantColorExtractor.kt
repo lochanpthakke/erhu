@@ -365,8 +365,8 @@ object DominantColorExtractor {
         val accentLuminance = (0.299f * (finalR / 255f) + 0.587f * (finalG / 255f) + 0.114f * (finalB / 255f))
         val onPrimaryLong = if (accentLuminance > 0.60f) 0xFF0A0C0EL else 0xFFFFFFFFL
 
-        val themeId = if (isGradient) BuiltInThemes.GRADIENT_UI_ID else BuiltInThemes.DOMINANT_COLOR_ID
-        val themeName = if (isGradient) "Gradient UI" else "Dominant Color"
+        val themeId = BuiltInThemes.DOMINANT_COLOR_ID
+        val themeName = "Dominant Color"
 
         return ThemeManifest(
             id = themeId,

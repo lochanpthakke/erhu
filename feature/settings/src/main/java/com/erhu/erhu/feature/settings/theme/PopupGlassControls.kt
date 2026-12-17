@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
@@ -42,12 +43,13 @@ import com.erhu.erhu.core.common.R as CommonR
 internal fun PopupGlassControls(
     opacity: Float,
     onOpacityChange: (Float) -> Unit,
+    enabled: Boolean = true,
 ) {
     SettingsSection(
         title = stringResource(CommonR.string.theme_liquid_glass_title),
         footer = stringResource(CommonR.string.theme_liquid_glass_footer),
     ) {
-        SettingsGroup { row { GlassIntensityControl(opacity, onOpacityChange) } }
+        SettingsGroup { row { GlassIntensityControl(opacity, onOpacityChange, enabled = enabled) } }
     }
 }
 
@@ -68,7 +70,10 @@ fun GlassIntensityControl(
     val activeColor = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f)
     val inactiveColor = MaterialTheme.colorScheme.outlineVariant
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
+    Column(
+        modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp),
+    ) {
         CompositionLocalProvider(LocalPopupGlassOpacity provides preview) {
             PopupGlassPreview(
                 modifier = if (compact) Modifier.weight(1f) else Modifier,

@@ -35,7 +35,10 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.luminance
+import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -412,9 +415,10 @@ internal fun FavoriteButton(
 ) {
     val useStar = LocalUseStarFavoriteIcon.current
     PressIconButton(onClick = onClick, modifier = modifier) {
+        val customIcon = LocalCustomColors.current.takeIf { it.enabled }?.iconColor
         val heartColor =
             animatedStateColor(
-                if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                if (isFavorite) MaterialTheme.colorScheme.primary else (customIcon ?: MaterialTheme.colorScheme.onSurface),
                 label = "favoriteTint",
             )
         Box(Modifier.selectionJiggle(isFavorite, identity = songId, expressive = true)) {
@@ -482,10 +486,30 @@ internal fun TransportControls(
             }
             Slot {
                 val playInteraction = rememberInteraction()
+                val isLightScreen = MaterialTheme.colorScheme.background.luminance() > 0.5f
+                val customColors = LocalCustomColors.current
+                val customAccent = customColors.takeIf { it.enabled }?.iconColor
+                val playCircleColor =
+                    when {
+                        isLightScreen -> Color.White
+                        customAccent != null -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                val playGlyphColor =
+                    when {
+                        customAccent != null -> customAccent
+                        isLightScreen -> Color(0xFF121212)
+                        else -> MaterialTheme.colorScheme.onPrimary
+                    }
                 FilledIconButton(
                     onClick = onPlayPause,
                     modifier = Modifier.size(ComponentSize.primaryButton).pressScale(playInteraction, pressedScale = 0.92f),
                     shape = CircleShape,
+                    colors =
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = playCircleColor,
+                            contentColor = playGlyphColor,
+                        ),
                     interactionSource = playInteraction,
                 ) {
                     Box {

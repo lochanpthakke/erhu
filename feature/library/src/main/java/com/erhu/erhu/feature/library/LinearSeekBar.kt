@@ -149,12 +149,18 @@ internal fun LinearSeekBar(
     onPreview: (Long?) -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    disableGlow: Boolean = false,
 ) {
     val smooth = rememberSmoothPosition(position, isPlaying)
     val scrubbing = previewPositionMs != null
     // Full glow while playing or scrubbing, a quieter static one while paused; changes ease, nothing pulses.
     val glow by animateFloatAsState(
-        targetValue = if (isPlaying || scrubbing) 1f else PAUSED_GLOW,
+        targetValue =
+            when {
+                disableGlow -> 0f
+                isPlaying || scrubbing -> 1f
+                else -> PAUSED_GLOW
+            },
         animationSpec = tween(if (reduceMotion) 0 else Motion.HERO, easing = Motion.Standard),
         label = "seekGlow",
     )

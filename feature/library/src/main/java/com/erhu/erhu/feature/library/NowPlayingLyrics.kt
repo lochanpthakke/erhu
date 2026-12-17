@@ -53,6 +53,7 @@ import com.erhu.erhu.core.designsystem.component.PressIconButton
 import com.erhu.erhu.core.designsystem.foundation.IconSize
 import com.erhu.erhu.core.designsystem.foundation.Radius
 import com.erhu.erhu.core.designsystem.foundation.Spacing
+import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
 import com.erhu.erhu.core.model.Song
 
 /**
@@ -92,7 +93,7 @@ internal fun LyricsPanel(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .nowPlayingSurface(colors, shape)
+                    .nowPlayingSurface(colors, shape, isLyricsCard = true)
                     .clip(shape),
         ) {
             val headerTopPad = if (expansionProgress != null) 2.dp else Spacing.xs
@@ -104,7 +105,7 @@ internal fun LyricsPanel(
                     text = stringResource(if (plain) R.string.lyrics_not_synced else R.string.queue_tab_lyrics),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.content,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 if (expansionProgress != null) {
@@ -194,15 +195,19 @@ internal fun LyricsSurfaceTheme(
     colors: LyricsColors,
     content: @Composable () -> Unit,
 ) {
+    val custom = LocalCustomColors.current
+    val primaryFont = custom.takeIf { it.enabled }?.primaryFontColor ?: colors.content
+    val secondaryFont = custom.takeIf { it.enabled }?.secondaryFontColor ?: colors.secondary
+    val accentColor = custom.takeIf { it.enabled }?.iconColor ?: colors.accent
     val scheme =
         MaterialTheme.colorScheme.copy(
             surface = colors.surface,
-            onSurface = colors.content,
-            onSurfaceVariant = colors.secondary,
-            primary = colors.accent,
+            onSurface = primaryFont,
+            onSurfaceVariant = secondaryFont,
+            primary = accentColor,
         )
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalContentColor provides colors.content, content = content)
+        CompositionLocalProvider(LocalContentColor provides primaryFont, content = content)
     }
 }
 
@@ -276,7 +281,7 @@ internal fun ExpandedLyrics(
                         text = song.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.content,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

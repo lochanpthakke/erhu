@@ -1,43 +1,84 @@
 package com.erhu.erhu.feature.settings.theme
 
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import android.graphics.Color as AndroidColor
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
 import com.erhu.erhu.core.designsystem.component.RoundedStarOutline
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.theme.BuiltInThemes
+import com.erhu.erhu.core.designsystem.theme.ErhuGlass
+import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
 import com.erhu.erhu.core.designsystem.theme.ThemeManifest
 import com.erhu.erhu.feature.settings.component.SettingsChoiceRow
 import com.erhu.erhu.feature.settings.component.SettingsGroup
@@ -76,6 +117,7 @@ private fun ImportMessageEffect(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 @Suppress("LongMethod")
 fun ThemeSettingsScreen(
     viewModel: ThemeViewModel,
@@ -161,16 +203,81 @@ fun ThemeSettingsScreen(
         }
 
         val sidebarGlassyness by viewModel.sidebarGlassyness.collectAsState()
+        val glassTintEnabled by viewModel.glassTintEnabled.collectAsState()
+        val nowPlayingPlainCards by viewModel.nowPlayingPlainCards.collectAsState()
+        val disableNowPlayingBlur by viewModel.disableNowPlayingBlur.collectAsState()
+        val disableLandscapeGlow by viewModel.disableLandscapeGlow.collectAsState()
+        val customColorsEnabled by viewModel.customColorsEnabled.collectAsState()
+        val customPillColor by viewModel.customPillColor.collectAsState()
+        val customIconColor by viewModel.customIconColor.collectAsState()
+        val customPrimaryFontColor by viewModel.customPrimaryFontColor.collectAsState()
+        val customSecondaryFontColor by viewModel.customSecondaryFontColor.collectAsState()
+        val customNowPlayingCardColor by viewModel.customNowPlayingCardColor.collectAsState()
+        val customLyricsCardColor by viewModel.customLyricsCardColor.collectAsState()
+        val customNowPlayingBgColor by viewModel.customNowPlayingBgColor.collectAsState()
+        val savedCustomColors by viewModel.savedCustomColors.collectAsState()
+        var activeColorTarget by remember { mutableStateOf<CustomColorTarget?>(null) }
+
+        val glassSupported = ErhuGlass.isSupported
+        val effectiveGlassEnabled = glassEffectEnabled && glassSupported
 
         SettingsSection(title = stringResource(CommonR.string.theme_section_material)) {
             SettingsGroup {
                 row {
                     SettingsSwitchRow(
                         title = stringResource(CommonR.string.theme_glass_effect_title),
-                        summary = stringResource(CommonR.string.theme_glass_effect_summary),
+                        summary =
+                            if (glassSupported) {
+                                stringResource(CommonR.string.theme_glass_effect_summary)
+                            } else {
+                                "Glass effect is only for Android 12+"
+                            },
                         icon = Icons.Default.AutoAwesome,
-                        checked = glassEffectEnabled,
+                        checked = effectiveGlassEnabled,
                         onCheckedChange = viewModel::setGlassEffectEnabled,
+                        enabled = glassSupported,
+                    )
+                }
+                row {
+                    SettingsSwitchRow(
+                        title = "Glass tint",
+                        summary =
+                            if (effectiveGlassEnabled) {
+                                "Tint glass surfaces with your custom pill color"
+                            } else {
+                                "Enable Glass Effect to tint glass surfaces"
+                            },
+                        icon = Icons.Default.ColorLens,
+                        checked = glassTintEnabled && effectiveGlassEnabled,
+                        onCheckedChange = viewModel::setGlassTintEnabled,
+                        enabled = effectiveGlassEnabled,
+                    )
+                }
+                row {
+                    SettingsSwitchRow(
+                        title = "Plain cards",
+                        summary = "Solid color cards in Now Playing",
+                        icon = Icons.Default.Palette,
+                        checked = nowPlayingPlainCards,
+                        onCheckedChange = viewModel::setNowPlayingPlainCards,
+                    )
+                }
+                row {
+                    SettingsSwitchRow(
+                        title = "Disable blur background",
+                        summary = "Replace blurred Now Playing background with a solid color",
+                        icon = Icons.Default.ColorLens,
+                        checked = disableNowPlayingBlur,
+                        onCheckedChange = viewModel::setDisableNowPlayingBlur,
+                    )
+                }
+                row {
+                    SettingsSwitchRow(
+                        title = "Disable glow",
+                        summary = "Remove glow effects in landscape mode",
+                        icon = Icons.Default.AutoAwesome,
+                        checked = disableLandscapeGlow,
+                        onCheckedChange = viewModel::setDisableLandscapeGlow,
                     )
                 }
                 row {
@@ -182,14 +289,155 @@ fun ThemeSettingsScreen(
                         onCheckedChange = viewModel::setUseStarFavoriteIcon,
                     )
                 }
+                row {
+                    SettingsSwitchRow(
+                        title = "Set custom colors",
+                        summary =
+                            if (effectiveGlassEnabled && glassTintEnabled) {
+                                "Tint glass pills as a colored film and customize cards, fonts & icons"
+                            } else {
+                                "Use custom colors for pills, cards, fonts, and icons"
+                            },
+                        icon = Icons.Default.Palette,
+                        checked = customColorsEnabled,
+                        onCheckedChange = viewModel::setCustomColorsEnabled,
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "Pill color",
+                        summary = "Pill color / tint color",
+                        colorArgb = customPillColor,
+                        enabled = customColorsEnabled,
+                        onClick = { activeColorTarget = CustomColorTarget.PILL },
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "Icon color",
+                        summary = "Accent and player control icons",
+                        colorArgb = customIconColor,
+                        enabled = customColorsEnabled,
+                        onClick = { activeColorTarget = CustomColorTarget.ICON },
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "Primary font color",
+                        summary = "Song titles and headings",
+                        colorArgb = customPrimaryFontColor,
+                        enabled = customColorsEnabled,
+                        onClick = { activeColorTarget = CustomColorTarget.PRIMARY_FONT },
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "Secondary font color",
+                        summary = "Artist names and subtitles",
+                        colorArgb = customSecondaryFontColor,
+                        enabled = customColorsEnabled,
+                        onClick = { activeColorTarget = CustomColorTarget.SECONDARY_FONT },
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "Now playing card color",
+                        summary = "Solid fill for the Now Playing album card",
+                        colorArgb = customNowPlayingCardColor,
+                        enabled = customColorsEnabled,
+                        onClick = { activeColorTarget = CustomColorTarget.NOW_PLAYING_CARD },
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "Lyrics card color",
+                        summary = "Solid fill for the Now Playing lyrics card",
+                        colorArgb = customLyricsCardColor,
+                        enabled = customColorsEnabled,
+                        onClick = { activeColorTarget = CustomColorTarget.LYRICS_CARD },
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "Now playing bg color",
+                        summary =
+                            if (disableNowPlayingBlur) {
+                                "Solid background color for Now Playing"
+                            } else {
+                                "Enable \"Disable blur background\" to customize"
+                            },
+                        colorArgb = customNowPlayingBgColor,
+                        enabled = customColorsEnabled && disableNowPlayingBlur,
+                        onClick = { activeColorTarget = CustomColorTarget.NOW_PLAYING_BG },
+                    )
+                }
             }
         }
 
-        if (glassEffectEnabled) {
-            PopupGlassControls(opacity = popupGlassOpacity, onOpacityChange = viewModel::setPopupGlassOpacity)
+        activeColorTarget?.let { target ->
+            val currentArgb =
+                when (target) {
+                    CustomColorTarget.PILL -> customPillColor
+                    CustomColorTarget.ICON -> customIconColor
+                    CustomColorTarget.PRIMARY_FONT -> customPrimaryFontColor
+                    CustomColorTarget.SECONDARY_FONT -> customSecondaryFontColor
+                    CustomColorTarget.NOW_PLAYING_CARD -> customNowPlayingCardColor
+                    CustomColorTarget.LYRICS_CARD -> customLyricsCardColor
+                    CustomColorTarget.NOW_PLAYING_BG -> customNowPlayingBgColor
+                }
+            val dialogTitle =
+                when (target) {
+                    CustomColorTarget.PILL -> "Pill color"
+                    CustomColorTarget.ICON -> "Icon color"
+                    CustomColorTarget.PRIMARY_FONT -> "Primary font color"
+                    CustomColorTarget.SECONDARY_FONT -> "Secondary font color"
+                    CustomColorTarget.NOW_PLAYING_CARD -> "Now playing card color"
+                    CustomColorTarget.LYRICS_CARD -> "Lyrics card color"
+                    CustomColorTarget.NOW_PLAYING_BG -> "Now playing bg color"
+                }
+            CustomColorPickerDialog(
+                title = dialogTitle,
+                initialArgb = currentArgb ?: MaterialTheme.colorScheme.primary.toArgb(),
+                savedColors = savedCustomColors,
+                onSaveColor = viewModel::saveCustomColor,
+                onRemoveSavedColor = viewModel::removeSavedCustomColor,
+                onReset = {
+                    when (target) {
+                        CustomColorTarget.PILL -> viewModel.setCustomPillColor(null)
+                        CustomColorTarget.ICON -> viewModel.setCustomIconColor(null)
+                        CustomColorTarget.PRIMARY_FONT -> viewModel.setCustomPrimaryFontColor(null)
+                        CustomColorTarget.SECONDARY_FONT -> viewModel.setCustomSecondaryFontColor(null)
+                        CustomColorTarget.NOW_PLAYING_CARD -> viewModel.setCustomNowPlayingCardColor(null)
+                        CustomColorTarget.LYRICS_CARD -> viewModel.setCustomLyricsCardColor(null)
+                        CustomColorTarget.NOW_PLAYING_BG -> viewModel.setCustomNowPlayingBgColor(null)
+                    }
+                    activeColorTarget = null
+                },
+                onDismiss = { activeColorTarget = null },
+                onConfirm = { chosenArgb ->
+                    when (target) {
+                        CustomColorTarget.PILL -> viewModel.setCustomPillColor(chosenArgb)
+                        CustomColorTarget.ICON -> viewModel.setCustomIconColor(chosenArgb)
+                        CustomColorTarget.PRIMARY_FONT -> viewModel.setCustomPrimaryFontColor(chosenArgb)
+                        CustomColorTarget.SECONDARY_FONT -> viewModel.setCustomSecondaryFontColor(chosenArgb)
+                        CustomColorTarget.NOW_PLAYING_CARD -> viewModel.setCustomNowPlayingCardColor(chosenArgb)
+                        CustomColorTarget.LYRICS_CARD -> viewModel.setCustomLyricsCardColor(chosenArgb)
+                        CustomColorTarget.NOW_PLAYING_BG -> viewModel.setCustomNowPlayingBgColor(chosenArgb)
+                    }
+                    activeColorTarget = null
+                },
+            )
         }
 
-        if (glassEffectEnabled) {
+        if (effectiveGlassEnabled || !glassSupported) {
+            PopupGlassControls(
+                opacity = popupGlassOpacity,
+                onOpacityChange = viewModel::setPopupGlassOpacity,
+                enabled = effectiveGlassEnabled,
+            )
+        }
+
+        if (effectiveGlassEnabled) {
             SettingsSection(
                 title = stringResource(CommonR.string.theme_glass_frostiness_title),
                 footer = stringResource(CommonR.string.theme_glass_frostiness_footer),
@@ -220,10 +468,23 @@ fun ThemeSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val activeColor = MaterialTheme.colorScheme.primary
+                            val inactiveColor = MaterialTheme.colorScheme.outlineVariant
+                            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                             Slider(
                                 value = sidebarGlassyness,
                                 onValueChange = viewModel::setSidebarGlassyness,
                                 valueRange = 0f..1f,
+                                thumb = { Box(Modifier.size(12.dp).background(activeColor, CircleShape)) },
+                                track = { state ->
+                                    Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                                        val y = size.height / 2
+                                        drawLine(inactiveColor, Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
+                                        val start = if (rtl) size.width else 0f
+                                        val end = if (rtl) size.width * (1f - state.value) else size.width * state.value
+                                        drawLine(activeColor, Offset(start, y), Offset(end, y), size.height, StrokeCap.Round)
+                                    }
+                                },
                             )
                         }
                     }
@@ -286,7 +547,6 @@ private fun localizedThemeName(theme: ThemeManifest): String =
         BuiltInThemes.DEFAULT_LIGHT.id -> stringResource(CommonR.string.theme_name_light)
         BuiltInThemes.DEFAULT_DARK.id -> stringResource(CommonR.string.theme_name_dark)
         BuiltInThemes.DOMINANT_COLOR_ID -> stringResource(CommonR.string.theme_name_dominant_color)
-        BuiltInThemes.GRADIENT_UI_ID -> stringResource(CommonR.string.theme_name_gradient_ui)
         else -> theme.name
     }
 
@@ -295,7 +555,6 @@ private fun themeSummary(theme: ThemeManifest): String =
     stringResource(
         when (theme.id) {
             BuiltInThemes.DOMINANT_COLOR_ID -> CommonR.string.theme_summary_dominant
-            BuiltInThemes.GRADIENT_UI_ID -> CommonR.string.theme_summary_gradient
             else -> if (theme.isDark) CommonR.string.theme_summary_builtin_dark else CommonR.string.theme_summary_builtin_light
         },
     )
@@ -303,9 +562,42 @@ private fun themeSummary(theme: ThemeManifest): String =
 /** The theme's own background with its accent; a thin ring keeps it visible on any surface. */
 @Composable
 private fun ThemeSwatch(theme: ThemeManifest) {
-    val background = theme.colors.getBackgroundColor()
-    val accent = theme.colors.getPrimaryColor()
-    val ring = MaterialTheme.colorScheme.outline
+    val custom = LocalCustomColors.current.takeIf { it.enabled }
+    val customAccent = custom?.iconColor
+    val customTint = custom?.pillColor
+    val ring = customAccent ?: MaterialTheme.colorScheme.outline
+    if (theme.id == BuiltInThemes.DOMINANT_COLOR_ID) {
+        val centerColor = customAccent ?: Color.White
+        Canvas(modifier = Modifier.size(SWATCH_SIZE)) {
+            val quadrantColors =
+                listOf(
+                    Color(0xFFE57373),
+                    Color(0xFFFFB74D),
+                    Color(0xFF4DB6AC),
+                    Color(0xFF7986CB),
+                )
+            quadrantColors.forEachIndexed { index, qColor ->
+                drawArc(
+                    color = qColor,
+                    startAngle = index * 90f,
+                    sweepAngle = 90f,
+                    useCenter = true,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, size.height),
+                )
+            }
+            drawCircle(centerColor, radius = size.minDimension * ACCENT_RADIUS)
+            drawCircle(ring, style = Stroke(width = 1.5.dp.toPx()))
+        }
+        return
+    }
+    val background =
+        if (customTint != null) {
+            androidx.compose.ui.graphics.lerp(theme.colors.getBackgroundColor(), customTint, 0.35f)
+        } else {
+            theme.colors.getBackgroundColor()
+        }
+    val accent = customAccent ?: theme.colors.getPrimaryColor()
     Canvas(modifier = Modifier.size(SWATCH_SIZE)) {
         drawCircle(background)
         drawCircle(accent, radius = size.minDimension * ACCENT_RADIUS)
@@ -319,10 +611,28 @@ private fun SystemThemeSwatch(
     light: ThemeManifest,
     dark: ThemeManifest,
 ) {
-    val ring = MaterialTheme.colorScheme.outline
+    val custom = LocalCustomColors.current.takeIf { it.enabled }
+    val customAccent = custom?.iconColor
+    val customTint = custom?.pillColor
+    val ring = customAccent ?: MaterialTheme.colorScheme.outline
+    val lightHalf =
+        if (customTint != null) {
+            androidx.compose.ui.graphics.lerp(light.colors.getBackgroundColor(), customTint, 0.35f)
+        } else {
+            light.colors.getBackgroundColor()
+        }
+    val darkHalf =
+        if (customTint != null) {
+            androidx.compose.ui.graphics.lerp(dark.colors.getBackgroundColor(), customTint, 0.35f)
+        } else {
+            dark.colors.getBackgroundColor()
+        }
     Canvas(modifier = Modifier.size(SWATCH_SIZE)) {
-        drawHalf(light.colors.getBackgroundColor(), startAngle = HALF_START_LEFT)
-        drawHalf(dark.colors.getBackgroundColor(), startAngle = HALF_START_RIGHT)
+        drawHalf(lightHalf, startAngle = HALF_START_LEFT)
+        drawHalf(darkHalf, startAngle = HALF_START_RIGHT)
+        if (customAccent != null) {
+            drawCircle(customAccent, radius = size.minDimension * ACCENT_RADIUS)
+        }
         drawCircle(ring, style = Stroke(width = 1.dp.toPx()))
     }
 }
@@ -338,6 +648,374 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHalf(
     topLeft = Offset.Zero,
     size = Size(size.width, size.height),
 )
+
+private enum class CustomColorTarget {
+    PILL,
+    ICON,
+    PRIMARY_FONT,
+    SECONDARY_FONT,
+    NOW_PLAYING_CARD,
+    LYRICS_CARD,
+    NOW_PLAYING_BG,
+}
+
+@Composable
+private fun CustomColorRow(
+    title: String,
+    summary: String,
+    colorArgb: Int?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .alpha(if (enabled) 1f else 0.38f)
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = Spacing.md, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsIcon(Icons.Default.ColorLens)
+        Spacer(Modifier.width(Spacing.md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(Spacing.sm))
+        Box(
+            modifier =
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(colorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+        )
+    }
+}
+
+@Composable
+@Suppress("LongMethod")
+private fun CustomColorPickerDialog(
+    title: String,
+    initialArgb: Int,
+    savedColors: List<Int>,
+    onSaveColor: (Int) -> Unit,
+    onRemoveSavedColor: (Int) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    val initialHsv = remember(initialArgb) { FloatArray(3).also { AndroidColor.colorToHSV(initialArgb, it) } }
+    var hue by remember(initialArgb) { mutableFloatStateOf(initialHsv[0]) }
+    var saturation by remember(initialArgb) { mutableFloatStateOf(initialHsv[1]) }
+    var value by remember(initialArgb) { mutableFloatStateOf(initialHsv[2]) }
+    val currentArgb =
+        remember(hue, saturation, value) {
+            AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value)) or 0xFF000000.toInt()
+        }
+    val hexText = remember(currentArgb) { String.format("#%06X", currentArgb and 0xFFFFFF) }
+    val hueColors =
+        remember {
+            listOf(
+                Color.Red,
+                Color.Yellow,
+                Color.Green,
+                Color.Cyan,
+                Color.Blue,
+                Color.Magenta,
+                Color.Red,
+            )
+        }
+
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.widthIn(max = if (isLandscape) 560.dp else 360.dp).padding(horizontal = Spacing.md),
+        title = { Text(title) },
+        text = {
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1.1f),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        ColorSvBox(
+                            hue = hue,
+                            saturation = saturation,
+                            value = value,
+                            height = 132.dp,
+                            onChange = { s, v ->
+                                saturation = s
+                                value = v
+                            },
+                        )
+                        ColorHueBar(
+                            hue = hue,
+                            hueColors = hueColors,
+                            height = 22.dp,
+                            onHueChange = { hue = it },
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(0.9f),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        ColorPreviewSaveRow(
+                            currentArgb = currentArgb,
+                            hexText = hexText,
+                            savedColors = savedColors,
+                            onSaveColor = onSaveColor,
+                            hexAbove = true,
+                        )
+                        SavedColorsSection(
+                            savedColors = savedColors,
+                            currentArgb = currentArgb,
+                            onSelectSavedColor = { saved ->
+                                val hsv = FloatArray(3)
+                                AndroidColor.colorToHSV(saved, hsv)
+                                hue = hsv[0]
+                                saturation = hsv[1]
+                                value = hsv[2]
+                            },
+                            onRemoveSavedColor = onRemoveSavedColor,
+                        )
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    ColorPreviewSaveRow(
+                        currentArgb = currentArgb,
+                        hexText = hexText,
+                        savedColors = savedColors,
+                        onSaveColor = onSaveColor,
+                    )
+                    ColorSvBox(
+                        hue = hue,
+                        saturation = saturation,
+                        value = value,
+                        height = 170.dp,
+                        onChange = { s, v ->
+                            saturation = s
+                            value = v
+                        },
+                    )
+                    ColorHueBar(
+                        hue = hue,
+                        hueColors = hueColors,
+                        height = 24.dp,
+                        onHueChange = { hue = it },
+                    )
+                    SavedColorsSection(
+                        savedColors = savedColors,
+                        currentArgb = currentArgb,
+                        onSelectSavedColor = { saved ->
+                            val hsv = FloatArray(3)
+                            AndroidColor.colorToHSV(saved, hsv)
+                            hue = hsv[0]
+                            saturation = hsv[1]
+                            value = hsv[2]
+                        },
+                        onRemoveSavedColor = onRemoveSavedColor,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(currentArgb) }) { Text("Apply") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReset) { Text("Default") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ColorPreviewSaveRow(
+    currentArgb: Int,
+    hexText: String,
+    savedColors: List<Int>,
+    onSaveColor: (Int) -> Unit,
+    hexAbove: Boolean = false,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        if (hexAbove) {
+            Text(text = hexText, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color(currentArgb))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            )
+            if (!hexAbove) {
+                Text(text = hexText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            OutlinedButton(
+                onClick = { onSaveColor(currentArgb) },
+                enabled = savedColors.size < 5 || currentArgb in savedColors,
+            ) {
+                androidx.compose.material3.Icon(
+                    Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Save (${savedColors.size}/5)")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorSvBox(
+    hue: Float,
+    saturation: Float,
+    value: Float,
+    height: Dp,
+    onChange: (Float, Float) -> Unit,
+) {
+    val pureHueColor = Color(AndroidColor.HSVToColor(floatArrayOf(hue, 1f, 1f)))
+    Canvas(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        onChange(
+                            (offset.x / size.width).coerceIn(0f, 1f),
+                            (1f - offset.y / size.height).coerceIn(0f, 1f),
+                        )
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        onChange(
+                            (change.position.x / size.width).coerceIn(0f, 1f),
+                            (1f - change.position.y / size.height).coerceIn(0f, 1f),
+                        )
+                    }
+                },
+    ) {
+        drawRect(Brush.horizontalGradient(listOf(Color.White, pureHueColor)))
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+        val dotCenter = Offset(saturation * size.width, (1f - value) * size.height)
+        drawCircle(Color.Black.copy(alpha = 0.45f), radius = 10.dp.toPx(), center = dotCenter, style = Stroke(3.dp.toPx()))
+        drawCircle(Color.White, radius = 9.dp.toPx(), center = dotCenter, style = Stroke(2.5.dp.toPx()))
+    }
+}
+
+@Composable
+private fun ColorHueBar(
+    hue: Float,
+    hueColors: List<Color>,
+    height: Dp,
+    onHueChange: (Float) -> Unit,
+) {
+    Canvas(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        onHueChange((offset.x / size.width).coerceIn(0f, 1f) * 360f)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        onHueChange((change.position.x / size.width).coerceIn(0f, 1f) * 360f)
+                    }
+                },
+    ) {
+        drawRect(Brush.horizontalGradient(hueColors))
+        val thumbX = (hue / 360f).coerceIn(0f, 1f) * size.width
+        val thumbCenter = Offset(thumbX, size.height / 2f)
+        drawCircle(Color.Black.copy(alpha = 0.45f), radius = 10.dp.toPx(), center = thumbCenter, style = Stroke(3.dp.toPx()))
+        drawCircle(Color.White, radius = 9.dp.toPx(), center = thumbCenter, style = Stroke(2.5.dp.toPx()))
+    }
+}
+
+@Composable
+private fun SavedColorsSection(
+    savedColors: List<Int>,
+    currentArgb: Int,
+    onSelectSavedColor: (Int) -> Unit,
+    onRemoveSavedColor: (Int) -> Unit,
+) {
+    if (savedColors.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text("Saved colors", style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            savedColors.take(5).forEach { saved ->
+                Box(contentAlignment = Alignment.TopEnd) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(saved))
+                                .border(
+                                    width = if (saved == currentArgb) 2.dp else 1.dp,
+                                    color =
+                                        if (saved == currentArgb) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outline
+                                        },
+                                    shape = CircleShape,
+                                )
+                                .clickable { onSelectSavedColor(saved) },
+                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .clickable { onRemoveSavedColor(saved) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Remove",
+                            modifier = Modifier.size(10.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 private const val ACCENT_RADIUS = 0.22f
 private const val HALF_START_LEFT = 90f

@@ -517,13 +517,27 @@ private fun paletteOf(bitmap: Bitmap): LyricsPalette {
 internal fun Modifier.nowPlayingSurface(
     colors: LyricsColors,
     shape: Shape,
-): Modifier =
-    if (LocalGlassTokens.current != null) {
+    isLyricsCard: Boolean = false,
+): Modifier {
+    val custom = com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current
+    val customCardColor = if (isLyricsCard) custom.lyricsCardColor else custom.nowPlayingCardColor
+    val solidColor =
+        when {
+            custom.enabled && customCardColor != null -> customCardColor
+            custom.plainCards ->
+                custom.takeIf { it.enabled }?.pillColor ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
+            else -> null
+        }
+    if (solidColor != null) {
+        return clip(shape).background(solidColor)
+    }
+    return if (LocalGlassTokens.current != null) {
         val tint = if (colors.surface.luminance() > LIGHT_SURFACE_LUMINANCE) LIGHT_GLASS_TINT else DARK_GLASS_TINT
         glassPanel(shape, level = GlassLevel.Strong, fill = colors.surface.copy(alpha = tint))
     } else {
         clip(shape).background(Brush.verticalGradient(colors.gradient))
     }
+}
 
 /** Glass tint over the frost: dense enough that the backdrop never overpowers the text. */
 private const val DARK_GLASS_TINT = 0.74f

@@ -249,6 +249,48 @@ fun MainScaffold(
     val selectedTheme by themeViewModel.appTheme.collectAsState()
     val textDisplayPreferences by themeViewModel.textDisplayPreferences.collectAsState()
     val useStarFavoriteIcon by themeViewModel.useStarFavoriteIcon.collectAsState()
+    val customColorsEnabled by themeViewModel.customColorsEnabled.collectAsState()
+    val customPillColorArgb by themeViewModel.customPillColor.collectAsState()
+    val customIconColorArgb by themeViewModel.customIconColor.collectAsState()
+    val customPrimaryFontArgb by themeViewModel.customPrimaryFontColor.collectAsState()
+    val customSecondaryFontArgb by themeViewModel.customSecondaryFontColor.collectAsState()
+    val nowPlayingPlainCards by themeViewModel.nowPlayingPlainCards.collectAsState()
+    val disableNowPlayingBlur by themeViewModel.disableNowPlayingBlur.collectAsState()
+    val disableLandscapeGlow by themeViewModel.disableLandscapeGlow.collectAsState()
+    val customNowPlayingCardArgb by themeViewModel.customNowPlayingCardColor.collectAsState()
+    val customLyricsCardArgb by themeViewModel.customLyricsCardColor.collectAsState()
+    val customNowPlayingBgArgb by themeViewModel.customNowPlayingBgColor.collectAsState()
+    val glassTintEnabled by themeViewModel.glassTintEnabled.collectAsState()
+    val customColors =
+        remember(
+            customColorsEnabled,
+            customPillColorArgb,
+            customIconColorArgb,
+            customPrimaryFontArgb,
+            customSecondaryFontArgb,
+            nowPlayingPlainCards,
+            disableNowPlayingBlur,
+            disableLandscapeGlow,
+            customNowPlayingCardArgb,
+            customLyricsCardArgb,
+            customNowPlayingBgArgb,
+            glassTintEnabled,
+        ) {
+            com.erhu.erhu.core.designsystem.theme.CustomColors(
+                enabled = customColorsEnabled,
+                pillColor = customPillColorArgb?.let { Color(it) },
+                iconColor = customIconColorArgb?.let { Color(it) },
+                primaryFontColor = customPrimaryFontArgb?.let { Color(it) },
+                secondaryFontColor = customSecondaryFontArgb?.let { Color(it) },
+                plainCards = nowPlayingPlainCards,
+                disableNowPlayingBlur = disableNowPlayingBlur,
+                disableLandscapeGlow = disableLandscapeGlow,
+                nowPlayingCardColor = customNowPlayingCardArgb?.let { Color(it) },
+                lyricsCardColor = customLyricsCardArgb?.let { Color(it) },
+                nowPlayingBgColor = customNowPlayingBgArgb?.let { Color(it) },
+                glassTintEnabled = glassTintEnabled,
+            )
+        }
     val selectedThemeId by themeViewModel.appThemeId.collectAsState()
     val glassEffectEnabled by themeViewModel.glassEffectEnabled.collectAsState()
     val sidebarGlassyness by themeViewModel.sidebarGlassyness.collectAsState()
@@ -272,20 +314,19 @@ fun MainScaffold(
         initialValue = BuiltInThemes.DOMINANT_COLOR,
         key1 = selectedThemeId,
     ) {
-        if (selectedThemeId == BuiltInThemes.DOMINANT_COLOR_ID || selectedThemeId == BuiltInThemes.GRADIENT_UI_ID) {
+        if (selectedThemeId == BuiltInThemes.DOMINANT_COLOR_ID) {
             snapshotFlow {
                 val song = playbackState.value.currentSong
                 focusedArtworkUri.value ?: song?.artworkUri ?: song?.uri
             }.distinctUntilChanged()
                 .collectLatest { uri ->
                     val bitmap = uri?.let { ArtworkLoader.load(context, it, it, 64) }
-                    val isGradient = selectedThemeId == BuiltInThemes.GRADIENT_UI_ID
                     val colors = DominantColorExtractor.extractColors(bitmap)
                     value =
                         DominantColorExtractor.createThemeFromColors(
                             mainColor = colors.primary,
                             accentColor = colors.accentColor,
-                            isGradient = isGradient,
+                            isGradient = false,
                         )
                 }
         }
@@ -294,7 +335,7 @@ fun MainScaffold(
     val currentTheme =
         when (selectedThemeId) {
             BuiltInThemes.SYSTEM_DEFAULT_ID -> BuiltInThemes.forSystemAppearance(isSystemDark)
-            BuiltInThemes.DOMINANT_COLOR_ID, BuiltInThemes.GRADIENT_UI_ID -> dynamicTheme
+            BuiltInThemes.DOMINANT_COLOR_ID -> dynamicTheme
             else -> selectedTheme
         }
     val currentSkin by themeViewModel.appSkin.collectAsState()
@@ -326,6 +367,7 @@ fun MainScaffold(
             skinManifest = currentSkin,
             glassEffectEnabled = glassEffectEnabled,
             popupGlassOpacity = popupGlassOpacity,
+            customColors = customColors,
         ) {
             val navController = rememberNavController()
             var repairResumed by remember { mutableStateOf(false) }
@@ -598,59 +640,52 @@ fun MainScaffold(
                             val isLandscape =
                                 androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                             val landscapeSplit = isLandscape && !isOnIntroduction
-                            val splitGlowActive = landscapeSplit && hasCurrentSong
-                            val splitGlowColors = rememberLyricsColors(if (splitGlowActive) playbackState.value.currentSong else null)
+                            val hasLandscapeSong = landscapeSplit && hasCurrentSong
+                            val splitGlowActive = hasLandscapeSong && !com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current.disableLandscapeGlow
+                            val splitGlowColors = rememberLyricsColors(if (hasLandscapeSong) playbackState.value.currentSong else null)
                             val splitGlowTop = splitGlowColors.cardGradient.firstOrNull() ?: splitGlowColors.surface
                             val splitGlowBottom = splitGlowColors.cardGradient.lastOrNull() ?: splitGlowColors.accent
+                            val splitBgColor = MaterialTheme.colorScheme.background
                             Box(
                                 modifier =
                                     Modifier
                                         .fillMaxSize()
-                                        .then(
+                                        .drawBehind {
+                                            drawRect(splitBgColor)
                                             if (splitGlowActive) {
-                                                val plainBase =
-                                                    if (!ErhuGlass.isActive) {
-                                                        Modifier.background(MaterialTheme.colorScheme.background)
-                                                    } else {
-                                                        Modifier
-                                                    }
-                                                plainBase.drawBehind {
-                                                    val spread = size.height * 0.68f
-                                                    drawCircle(
-                                                        brush =
-                                                            androidx.compose.ui.graphics.Brush.radialGradient(
-                                                                colors =
-                                                                    listOf(
-                                                                        splitGlowTop.copy(alpha = 0.92f),
-                                                                        splitGlowTop.copy(alpha = 0.42f),
-                                                                        Color.Transparent,
-                                                                    ),
-                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                                                                radius = spread,
-                                                            ),
-                                                        radius = spread,
-                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                                                    )
-                                                    drawCircle(
-                                                        brush =
-                                                            androidx.compose.ui.graphics.Brush.radialGradient(
-                                                                colors =
-                                                                    listOf(
-                                                                        splitGlowBottom.copy(alpha = 0.86f),
-                                                                        splitGlowBottom.copy(alpha = 0.38f),
-                                                                        Color.Transparent,
-                                                                    ),
-                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                                                                radius = spread,
-                                                            ),
-                                                        radius = spread,
-                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                                                    )
-                                                }
-                                            } else {
-                                                Modifier
-                                            },
-                                        ).reportScrolling(),
+                                                val spread = size.height * 0.68f
+                                                drawCircle(
+                                                    brush =
+                                                        androidx.compose.ui.graphics.Brush.radialGradient(
+                                                            colors =
+                                                                listOf(
+                                                                    splitGlowTop.copy(alpha = 0.92f),
+                                                                    splitGlowTop.copy(alpha = 0.42f),
+                                                                    Color.Transparent,
+                                                                ),
+                                                            center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                                                            radius = spread,
+                                                        ),
+                                                    radius = spread,
+                                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                                                )
+                                                drawCircle(
+                                                    brush =
+                                                        androidx.compose.ui.graphics.Brush.radialGradient(
+                                                            colors =
+                                                                listOf(
+                                                                    splitGlowBottom.copy(alpha = 0.86f),
+                                                                    splitGlowBottom.copy(alpha = 0.38f),
+                                                                    Color.Transparent,
+                                                                ),
+                                                            center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                                                            radius = spread,
+                                                        ),
+                                                    radius = spread,
+                                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                                                )
+                                            }
+                                        }.reportScrolling(),
                             ) {
                                 Row(modifier = Modifier.fillMaxSize()) {
                                     if (landscapeSplit) {

@@ -93,6 +93,19 @@ message PlaybackStateProto {
   bool portrait_immersive_mode = 50;
   // False (default): heart icon for favorites; true: rounded star icon.
   bool use_star_favorite_icon = 51;
+  bool custom_colors_enabled = 52;
+  int32 custom_pill_color = 53;
+  int32 custom_icon_color = 54;
+  repeated int32 saved_custom_colors = 55;
+  int32 custom_primary_font_color = 56;
+  int32 custom_secondary_font_color = 57;
+  bool now_playing_plain_cards = 58;
+  bool disable_now_playing_blur = 59;
+  bool disable_landscape_glow = 60;
+  int32 custom_now_playing_card_color = 61;
+  int32 custom_lyrics_card_color = 62;
+  int32 custom_now_playing_bg_color = 63;
+  bool glass_tint_enabled = 64;
 }
 
 message LyricsTimingAdjustmentProto {

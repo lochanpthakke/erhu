@@ -329,18 +329,26 @@ fun OnboardingScreen(
                                         compact = !quickAccessOnly,
                                     )
                                     if (!quickAccessOnly) {
+                                        val glassSupported = com.erhu.erhu.core.designsystem.theme.ErhuGlass.isSupported
+                                        val effectiveGlass = glassEffectEnabled && glassSupported
                                         SettingsSwitchRow(
                                             title = stringResource(CommonR.string.onboarding_glass_title),
-                                            summary = stringResource(CommonR.string.onboarding_glass_summary),
-                                            checked = glassEffectEnabled,
+                                            summary =
+                                                if (glassSupported) {
+                                                    stringResource(CommonR.string.onboarding_glass_summary)
+                                                } else {
+                                                    "Glass effect is only for Android 12+"
+                                                },
+                                            checked = effectiveGlass,
                                             onCheckedChange = onGlassEffectEnabledChange,
+                                            enabled = glassSupported,
                                         )
                                         GlassIntensityControl(
                                             opacity = glassIntensity,
                                             onOpacityChange = onGlassIntensityChange,
                                             modifier = Modifier.weight(1f),
                                             compact = true,
-                                            enabled = glassEffectEnabled,
+                                            enabled = effectiveGlass,
                                         )
                                     }
                                 }
