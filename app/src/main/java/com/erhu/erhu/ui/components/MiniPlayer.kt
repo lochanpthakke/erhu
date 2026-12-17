@@ -3,6 +3,16 @@ package com.erhu.erhu.ui.components
 import com.erhu.erhu.core.designsystem.component.metadataMarquee
 import com.erhu.erhu.core.model.MetadataTextField
 
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import android.os.Build
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +52,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -56,6 +68,7 @@ import com.erhu.erhu.core.designsystem.component.PressIconButton
 import com.erhu.erhu.core.designsystem.component.collapseHorizontally
 import com.erhu.erhu.core.designsystem.foundation.ArtworkSize
 import com.erhu.erhu.core.designsystem.foundation.ComponentSize
+import com.erhu.erhu.core.designsystem.foundation.Motion
 import com.erhu.erhu.core.designsystem.foundation.Radius
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.theme.ErhuGlass
@@ -291,7 +304,8 @@ fun LandscapeNowPlayingCard(
 ) {
     val playbackState by playbackRepository.collectStablePlaybackState()
     val position = playbackRepository.collectPlaybackPosition()
-    val song = playbackState.currentSong ?: return
+    val song = playbackState.currentSong
+    val hasSong = song != null
     val durationMs = playbackState.durationMs
     val isPlaying =
         playbackState.status == PlaybackStatus.PLAYING ||
@@ -301,6 +315,11 @@ fun LandscapeNowPlayingCard(
     val interactionSource = remember { MutableInteractionSource() }
     val transition = LocalPlayerTransition.current
     val fullyExpanded by remember(transition) { derivedStateOf { transition?.isSettledOpen == true } }
+    val contentReveal by animateFloatAsState(
+        targetValue = if (hasSong) 1f else 0f,
+        animationSpec = tween(durationMillis = Motion.NAVIGATION, easing = Motion.Decelerate),
+        label = "landscapeCardDefrost",
+    )
 
     Card(
         modifier =
@@ -317,14 +336,19 @@ fun LandscapeNowPlayingCard(
                     val p = transition?.fraction ?: 0f
                     alpha = (1f - p / MINI_FADE_SPAN).coerceIn(0f, 1f)
                 }.then(
-                    if (transition != null) {
+                    if (transition != null && hasSong) {
                         Modifier.playerDrag(transition, expandsUpward = true, allowLeftAndDownExpand = true)
                     } else {
                         Modifier
                     },
                 ).glassPressEffect(interactionSource, shape)
                 .liquidGlass(shape)
-                .clickable(interactionSource = interactionSource, indication = glassIndication(), onClick = onCardClick),
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = glassIndication(),
+                    enabled = hasSong,
+                    onClick = onCardClick,
+                ),
         shape = shape,
         colors =
             CardDefaults.cardColors(
@@ -333,11 +357,38 @@ fun LandscapeNowPlayingCard(
             ),
         elevation = CardDefaults.cardElevation(defaultElevation = if (glass) 0.dp else BottomChrome.elevation),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(Spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (contentReveal < 1f) {
+                LandscapeCardSkeleton(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = 1f - contentReveal },
+                )
+            }
+            if (song != null) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = contentReveal
+                                val scale = lerp(DEFROST_START_SCALE, 1f, contentReveal)
+                                scaleX = scale
+                                scaleY = scale
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && contentReveal < 0.995f) {
+                                    val blurPx = ((1f - contentReveal) * DEFROST_BLUR_DP.dp.toPx()).coerceAtLeast(0.5f)
+                                    renderEffect =
+                                        AndroidRenderEffect
+                                            .createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+                                            .asComposeRenderEffect()
+                                } else {
+                                    renderEffect = null
+                                }
+                            }.padding(Spacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentAlignment = Alignment.Center,
@@ -475,6 +526,88 @@ fun LandscapeNowPlayingCard(
                     }
                 }
             }
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
+    val pulse = rememberInfiniteTransition(label = "landscapeSkeletonPulse")
+    val shimmerAlpha by pulse.animateFloat(
+        initialValue = 0.07f,
+        targetValue = 0.14f,
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = 900),
+                repeatMode = RepeatMode.Reverse,
+            ),
+        label = "landscapeSkeletonAlpha",
+    )
+    val placeholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
+    Column(
+        modifier = modifier.padding(Spacing.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
+            Box(
+                modifier =
+                    Modifier
+                        .size(artSide)
+                        .clip(Radius.mediumShape)
+                        .background(placeholderColor),
+            )
+        }
+        Spacer(modifier = Modifier.height(Spacing.sm))
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(16.dp)
+                        .clip(CircleShape)
+                        .background(placeholderColor),
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(12.dp)
+                        .clip(CircleShape)
+                        .background(placeholderColor),
+            )
+        }
+        Spacer(modifier = Modifier.height(Spacing.xs))
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(ComponentSize.miniProgress)
+                    .clip(CircleShape)
+                    .background(placeholderColor),
+        )
+        Spacer(modifier = Modifier.height(Spacing.xs))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(40.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(2) {
+                Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(placeholderColor))
+            }
+            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(placeholderColor))
+            repeat(2) {
+                Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(placeholderColor))
+            }
+        }
+    }
+}
+
+private const val DEFROST_START_SCALE = 0.96f
+private const val DEFROST_BLUR_DP = 10f

@@ -40,8 +40,10 @@ private const val LYRICS_FLING_FRACTION_PER_SECOND = 0.90f
  * a velocity-preserving spring.
  */
 @Stable
-internal class LandscapeLyricsTransitionState {
-    val progress = Animatable(0f, visibilityThreshold = LYRICS_VISIBILITY_THRESHOLD)
+internal class LandscapeLyricsTransitionState(
+    initialFraction: Float = 0f,
+) {
+    val progress = Animatable(initialFraction.coerceIn(0f, 1f), visibilityThreshold = LYRICS_VISIBILITY_THRESHOLD)
 
     private var dragProgress by mutableStateOf<Float?>(null)
 
@@ -105,7 +107,9 @@ internal class LandscapeLyricsTransitionState {
 }
 
 @Composable
-internal fun rememberLandscapeLyricsTransitionState(): LandscapeLyricsTransitionState = remember { LandscapeLyricsTransitionState() }
+internal fun rememberLandscapeLyricsTransitionState(
+    initialExpanded: Boolean = false,
+): LandscapeLyricsTransitionState = remember { LandscapeLyricsTransitionState(if (initialExpanded) 1f else 0f) }
 
 /** Smooth C1 Hermite interpolation over [0, 1]. */
 internal fun smoothstep(x: Float): Float {

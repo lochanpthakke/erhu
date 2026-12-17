@@ -595,7 +595,8 @@ fun MainScaffold(
                         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                             val isLandscape =
                                 androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-                            val splitGlowActive = isLandscape && !isOnIntroduction && hasCurrentSong
+                            val landscapeSplit = isLandscape && !isOnIntroduction
+                            val splitGlowActive = landscapeSplit && hasCurrentSong
                             val splitGlowColors = rememberLyricsColors(if (splitGlowActive) playbackState.value.currentSong else null)
                             val splitGlowTop = splitGlowColors.cardGradient.firstOrNull() ?: splitGlowColors.surface
                             val splitGlowBottom = splitGlowColors.cardGradient.lastOrNull() ?: splitGlowColors.accent
@@ -650,7 +651,7 @@ fun MainScaffold(
                                         ).reportScrolling(),
                             ) {
                                 Row(modifier = Modifier.fillMaxSize()) {
-                                    if (isLandscape && !isOnIntroduction && hasCurrentSong) {
+                                    if (landscapeSplit) {
                                         val currentSongId = playbackState.value.currentSong?.id
                                         val currentCustomArtwork = currentSongId?.let { customArtworkMap[it] }
                                         CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
@@ -680,7 +681,7 @@ fun MainScaffold(
                                     Box(
                                         modifier =
                                             Modifier
-                                                .weight(if (isLandscape && !isOnIntroduction && hasCurrentSong) 0.68f else 1f)
+                                                .weight(if (landscapeSplit) 0.68f else 1f)
                                                 .fillMaxHeight(),
                                     ) {
                                         Scaffold(

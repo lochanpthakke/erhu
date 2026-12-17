@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -55,8 +57,10 @@ private const val FLING_FRACTION_PER_SECOND = 0.95f
  * themselves (root coordinates, updated on layout, never per frame).
  */
 @Stable
-class PlayerTransitionState {
-    val progress = Animatable(0f, visibilityThreshold = PROGRESS_VISIBILITY_THRESHOLD)
+class PlayerTransitionState(
+    initialFraction: Float = 0f,
+) {
+    val progress = Animatable(initialFraction.coerceIn(0f, 1f), visibilityThreshold = PROGRESS_VISIBILITY_THRESHOLD)
 
     private var dragProgress by mutableStateOf<Float?>(null)
 
@@ -133,7 +137,14 @@ class PlayerTransitionState {
 }
 
 @Composable
-fun rememberPlayerTransitionState(): PlayerTransitionState = remember { PlayerTransitionState() }
+fun rememberPlayerTransitionState(): PlayerTransitionState =
+    rememberSaveable(saver = PlayerTransitionStateSaver) { PlayerTransitionState() }
+
+private val PlayerTransitionStateSaver =
+    Saver<PlayerTransitionState, Boolean>(
+        save = { it.isOpen },
+        restore = { open -> PlayerTransitionState(if (open) 1f else 0f) },
+    )
 
 /**
  * A part of Now Playing arriving with the player: over [start]..[end] of the

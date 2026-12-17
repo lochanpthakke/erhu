@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -211,12 +212,12 @@ fun NowPlayingScreen(
                 }
         }
     }
-    var showAudioDetails by remember { mutableStateOf(false) }
-    var showVisualizer by remember { mutableStateOf(false) }
-    var lyricsExpanded by remember { mutableStateOf(false) }
+    var showAudioDetails by rememberSaveable { mutableStateOf(false) }
+    var showVisualizer by rememberSaveable { mutableStateOf(false) }
+    var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     // Which tab of the queue sheet is open, or null when it is closed.
-    var queueSheetPage by remember { mutableStateOf<Int?>(null) }
+    var queueSheetPage by rememberSaveable { mutableStateOf<Int?>(null) }
     val collapseDrag =
         if (transition != null) {
             Modifier.playerDrag(
@@ -244,16 +245,24 @@ fun NowPlayingScreen(
         )
     val reduceMotion = rememberReduceMotion()
     // The tabs it shows: all from the menu, only the queue and history from the Queue button.
-    var queueSheetPages by remember { mutableStateOf(QUEUE_SHEET_ALL_PAGES) }
+    var queueSheetPages by rememberSaveable { mutableStateOf(QUEUE_SHEET_ALL_PAGES) }
     // The neighbour cards: side by side (the default on every entry) or stacked behind the current
     // one. The animated value is read only while drawing, so the page does not recompose per frame;
     // a tap mid-way simply retargets the running spring.
-    var stacked by remember { mutableStateOf(false) }
-    val stack = remember { Animatable(0f, visibilityThreshold = 0.001f) }
+    var stacked by rememberSaveable { mutableStateOf(false) }
+    val stack = remember { Animatable(if (stacked) 1f else 0f, visibilityThreshold = 0.001f) }
     // One cover video for the current card: a track change within the album keeps it running.
     val coverVideo = rememberCoverVideoHost()
     LaunchedEffect(stacked) { stack.animateTo(if (stacked) 1f else 0f, Motion.gestureSettle()) }
-    val landscapeLyrics = rememberLandscapeLyricsTransitionState()
+    val landscapeLyrics = rememberLandscapeLyricsTransitionState(initialExpanded = lyricsExpanded)
+    LaunchedEffect(isLandscape) {
+        if (isLandscape && lyricsExpanded && !landscapeLyrics.isExpanded) {
+            landscapeLyrics.progress.snapTo(1f)
+        }
+    }
+    LaunchedEffect(isLandscape, landscapeLyrics.isExpanded) {
+        if (isLandscape) lyricsExpanded = landscapeLyrics.isExpanded
+    }
     if (transition != null) {
         LaunchedEffect(transition, landscapeLyrics) {
             snapshotFlow { transition.fraction == 0f }
