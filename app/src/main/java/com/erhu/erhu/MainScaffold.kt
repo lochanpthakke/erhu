@@ -646,52 +646,57 @@ fun MainScaffold(
                             val splitGlowTop = splitGlowColors.cardGradient.firstOrNull() ?: splitGlowColors.surface
                             val splitGlowBottom = splitGlowColors.cardGradient.lastOrNull() ?: splitGlowColors.accent
                             val splitBgColor = MaterialTheme.colorScheme.background
+                            val splitBackdrop = rememberGlassBackdrop("split")
                             Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .drawBehind {
-                                            drawRect(splitBgColor)
-                                            if (splitGlowActive) {
-                                                val spread = size.height * 0.68f
-                                                drawCircle(
-                                                    brush =
-                                                        androidx.compose.ui.graphics.Brush.radialGradient(
-                                                            colors =
-                                                                listOf(
-                                                                    splitGlowTop.copy(alpha = 0.92f),
-                                                                    splitGlowTop.copy(alpha = 0.42f),
-                                                                    Color.Transparent,
-                                                                ),
-                                                            center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                                                            radius = spread,
-                                                        ),
-                                                    radius = spread,
-                                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                                                )
-                                                drawCircle(
-                                                    brush =
-                                                        androidx.compose.ui.graphics.Brush.radialGradient(
-                                                            colors =
-                                                                listOf(
-                                                                    splitGlowBottom.copy(alpha = 0.86f),
-                                                                    splitGlowBottom.copy(alpha = 0.38f),
-                                                                    Color.Transparent,
-                                                                ),
-                                                            center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                                                            radius = spread,
-                                                        ),
-                                                    radius = spread,
-                                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                                                )
-                                            }
-                                        }.reportScrolling(),
+                                modifier = Modifier.fillMaxSize().reportScrolling(),
                             ) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .then(if (landscapeSplit) Modifier.glassBackdropSource(splitBackdrop) else Modifier)
+                                            .drawBehind {
+                                                drawRect(splitBgColor)
+                                                if (splitGlowActive) {
+                                                    val spread = size.height * 0.68f
+                                                    drawCircle(
+                                                        brush =
+                                                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                                                colors =
+                                                                    listOf(
+                                                                        splitGlowTop.copy(alpha = 0.92f),
+                                                                        splitGlowTop.copy(alpha = 0.42f),
+                                                                        Color.Transparent,
+                                                                    ),
+                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                                                                radius = spread,
+                                                            ),
+                                                        radius = spread,
+                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                                                    )
+                                                    drawCircle(
+                                                        brush =
+                                                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                                                colors =
+                                                                    listOf(
+                                                                        splitGlowBottom.copy(alpha = 0.86f),
+                                                                        splitGlowBottom.copy(alpha = 0.38f),
+                                                                        Color.Transparent,
+                                                                    ),
+                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                                                                radius = spread,
+                                                            ),
+                                                        radius = spread,
+                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                                                    )
+                                                }
+                                            },
+                                )
                                 Row(modifier = Modifier.fillMaxSize()) {
                                     if (landscapeSplit) {
                                         val currentSongId = playbackState.value.currentSong?.id
                                         val currentCustomArtwork = currentSongId?.let { customArtworkMap[it] }
-                                        CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
+                                        CompositionLocalProvider(LocalGlassBackdrop provides splitBackdrop) {
                                             Box(
                                                 modifier =
                                                     Modifier

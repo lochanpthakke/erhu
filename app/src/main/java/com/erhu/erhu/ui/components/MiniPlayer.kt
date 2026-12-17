@@ -354,7 +354,6 @@ fun LandscapeNowPlayingCard(
                         Modifier
                     },
                 ).glassPressEffect(interactionSource, shape)
-                .then(if (usePlainCard) Modifier else Modifier.liquidGlass(shape))
                 .clickable(
                     interactionSource = interactionSource,
                     indication = glassIndication(),
@@ -370,6 +369,9 @@ fun LandscapeNowPlayingCard(
         elevation = CardDefaults.cardElevation(defaultElevation = if (glass && !usePlainCard) 0.dp else BottomChrome.elevation),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            if (!usePlainCard && glass) {
+                Box(modifier = Modifier.matchParentSize().liquidGlass(shape))
+            }
             if (contentReveal < 1f) {
                 LandscapeCardSkeleton(
                     modifier =
