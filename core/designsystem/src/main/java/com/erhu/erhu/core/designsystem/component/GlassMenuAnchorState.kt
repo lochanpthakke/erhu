@@ -13,13 +13,20 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 
 @Stable
 internal class GlassMenuAnchorState {
-    var bounds by mutableStateOf(Rect.Zero)
+    private var coordinates: LayoutCoordinates? = null
     var active by mutableStateOf(false)
+
+    fun update(coords: LayoutCoordinates) {
+        coordinates = coords
+    }
+
+    fun bounds(): Rect = coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
 }
 
 internal val LocalGlassMenuAnchor = staticCompositionLocalOf<GlassMenuAnchorState?> { null }
@@ -31,7 +38,7 @@ fun GlassMenuAnchor(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val anchor = remember { GlassMenuAnchorState() }
-    Box(modifier.onGloballyPositioned { anchor.bounds = it.boundsInWindow() }) {
+    Box(modifier.onGloballyPositioned { anchor.update(it) }) {
         CompositionLocalProvider(LocalGlassMenuAnchor provides anchor) { content() }
     }
 }

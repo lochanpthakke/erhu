@@ -4,22 +4,23 @@ import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
@@ -40,10 +41,12 @@ fun SongArtwork(
     customArtworkPath: String? = null,
     isAnimated: Boolean = false,
 ) {
-    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+    var sizePx by remember { mutableIntStateOf(0) }
+    Box(
+        modifier = modifier.onSizeChanged { size -> if (size.width > 0) sizePx = size.width },
+        contentAlignment = Alignment.Center,
+    ) {
         val context = LocalContext.current
-        val iconSize = maxWidth / 2
-        val sizePx = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceAtLeast(1)
 
         if (isAnimated && !customArtworkPath.isNullOrBlank()) {
             AsyncImage(
@@ -70,12 +73,15 @@ fun SongArtwork(
                 key1 = cacheKey,
                 key2 = sizePx,
             ) {
-                value = song?.let { ArtworkLoader.loadForDisplay(context, it.uri, it.artworkUri, sizePx, customArtworkPath) }
+                if (sizePx > 0) {
+                    value = song?.let { ArtworkLoader.loadForDisplay(context, it.uri, it.artworkUri, sizePx, customArtworkPath) }
+                }
             }
             val loaded = bitmap
             if (loaded != null) {
+                val imageBitmap = remember(loaded) { loaded.asImageBitmap() }
                 Image(
-                    bitmap = loaded.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -92,7 +98,7 @@ fun SongArtwork(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(iconSize),
+                        modifier = Modifier.fillMaxSize(0.5f),
                     )
                 }
             }

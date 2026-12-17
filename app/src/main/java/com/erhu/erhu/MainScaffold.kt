@@ -134,6 +134,7 @@ import com.erhu.erhu.feature.library.CustomArtworkDialog
 import com.erhu.erhu.feature.library.FeaturedAlbumsViewModel
 import com.erhu.erhu.feature.library.LibraryBottomChrome
 import com.erhu.erhu.feature.library.LibraryLandscapeChrome
+import com.erhu.erhu.feature.library.transition.TransitionStudioViewModel
 import com.erhu.erhu.feature.library.LibraryScreen
 import com.erhu.erhu.feature.library.LibrarySection
 import com.erhu.erhu.feature.library.LibraryViewModel
@@ -239,6 +240,7 @@ fun MainScaffold(
         libraryViewModel.radioMessages.collect { Toast.makeText(radioContext, it, Toast.LENGTH_LONG).show() }
     }
     val playlistsViewModel: PlaylistsViewModel = hiltViewModel()
+    val transitionsViewModel: TransitionStudioViewModel = hiltViewModel()
     val playerExtrasViewModel: PlayerExtrasViewModel = hiltViewModel()
     val visualizerViewModel: VisualizerViewModel = hiltViewModel()
     val audioDetailsViewModel: AudioDetailsViewModel = hiltViewModel()
@@ -819,7 +821,7 @@ fun MainScaffold(
                                                         albumId = route.albumId,
                                                         viewModel = libraryViewModel,
                                                         playlistsViewModel = playlistsViewModel,
-                                                        transitionsViewModel = hiltViewModel(),
+                                                        transitionsViewModel = transitionsViewModel,
                                                         onBack = { navController.popBackStack() },
                                                         onNavigateToArtworkFetcher = {
                                                             navController.navigate(com.erhu.erhu.navigation.ArtworkManager)
@@ -892,7 +894,7 @@ fun MainScaffold(
                                                         playlistId = route.playlistId,
                                                         viewModel = playlistsViewModel,
                                                         libraryViewModel = libraryViewModel,
-                                                        transitionsViewModel = hiltViewModel(),
+                                                        transitionsViewModel = transitionsViewModel,
                                                         onBack = { navController.popBackStack() },
                                                     )
                                                 }

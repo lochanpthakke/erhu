@@ -58,7 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -181,25 +181,28 @@ fun AlbumDetailScreen(
     UserMessageEffect(playlistsViewModel.userMessage, snackbarHostState, playlistsViewModel::consumeUserMessage)
 
     val actions =
-        SongActions(
-            onToggleFavorite = { viewModel.toggleFavorite(it) },
-            onPlayNext = { viewModel.playNext(it) },
-            onAddToQueue = { viewModel.addToQueue(it) },
-            onStartRadio = { viewModel.startRadio(RadioSeed.Song(it.id)) },
-            onAddToPlaylist = { songsForPlaylist = listOf(it) },
-            onFixTags = { song ->
-                songForFixTags = song
-                viewModel.searchMetadataForSong(song)
-            },
-            onViewMetadata = { song ->
-                songForViewMetadata = song
-            },
-            onDeleteMusic = { song ->
-                songToDelete = song
-            },
-        )
+        remember(viewModel) {
+            SongActions(
+                onToggleFavorite = { viewModel.toggleFavorite(it) },
+                onPlayNext = { viewModel.playNext(it) },
+                onAddToQueue = { viewModel.addToQueue(it) },
+                onStartRadio = { viewModel.startRadio(RadioSeed.Song(it.id)) },
+                onAddToPlaylist = { songsForPlaylist = listOf(it) },
+                onFixTags = { song ->
+                    songForFixTags = song
+                    viewModel.searchMetadataForSong(song)
+                },
+                onViewMetadata = { song ->
+                    songForViewMetadata = song
+                },
+                onDeleteMusic = { song ->
+                    songToDelete = song
+                },
+            )
+        }
 
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOpened by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
@@ -237,7 +240,10 @@ fun AlbumDetailScreen(
                             GlassMenuAnchor {
                                 IconButton(
                                     modifier = Modifier.glassMenuTrigger(),
-                                    onClick = { menuExpanded = true },
+                                    onClick = {
+                                        menuOpened = true
+                                        menuExpanded = true
+                                    },
                                     colors =
                                         IconButtonDefaults.iconButtonColors(
                                             containerColor = ErhuGlass.containerColor(MaterialTheme.colorScheme.surfaceVariant),
@@ -249,94 +255,96 @@ fun AlbumDetailScreen(
                                         contentDescription = stringResource(CommonR.string.album_cd_options),
                                     )
                                 }
-                                GlassMenu(
-                                    albumMotionPilot = true,
-                                    label = stringResource(CommonR.string.album_cd_options),
-                                    expanded = menuExpanded,
-                                    onDismissRequest = { menuExpanded = false },
-                                ) {
-                                    GlassMenuSection(stringResource(CommonR.string.menu_section_playback))
-                                    GlassMenuItem(
-                                        icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                                        text = { Text(stringResource(CommonR.string.menu_play_next)) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            songs.asReversed().forEach { song -> viewModel.playNext(song) }
-                                        },
-                                    )
-                                    GlassMenuItem(
-                                        icon = Icons.AutoMirrored.Filled.QueueMusic,
-                                        text = { Text(stringResource(CommonR.string.menu_add_to_queue)) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            songs.forEach { song -> viewModel.addToQueue(song) }
-                                        },
-                                    )
-                                    if (LocalVybeEnabled.current) {
+                                if (menuOpened) {
+                                    GlassMenu(
+                                        albumMotionPilot = true,
+                                        label = stringResource(CommonR.string.album_cd_options),
+                                        expanded = menuExpanded,
+                                        onDismissRequest = { menuExpanded = false },
+                                    ) {
+                                        GlassMenuSection(stringResource(CommonR.string.menu_section_playback))
                                         GlassMenuItem(
-                                            icon = Icons.Default.Radio,
-                                            text = { Text(stringResource(CommonR.string.menu_start_radio)) },
+                                            icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+                                            text = { Text(stringResource(CommonR.string.menu_play_next)) },
                                             onClick = {
                                                 menuExpanded = false
-                                                viewModel.startRadio(RadioSeed.Album(album.id))
+                                                songs.asReversed().forEach { song -> viewModel.playNext(song) }
                                             },
                                         )
-                                    }
-                                    GlassMenuDivider()
-                                    GlassMenuSection(stringResource(CommonR.string.menu_section_album))
-                                    com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(songs, "Download album") { menuExpanded = false }
-                                    GlassMenuItem(
-                                        icon = Icons.Default.AutoFixHigh,
-                                        text = { Text(stringResource(CommonR.string.menu_auto_fix_tags)) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            viewModel.enqueueAlbumForRepair(album)
-                                        },
-                                    )
-                                    GlassMenuItem(
-                                        icon = Icons.Default.ImageSearch,
-                                        text = { Text(stringResource(CommonR.string.menu_fetch_cover_online)) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            viewModel.searchArtworkForAlbum(album)
-                                            onNavigateToArtworkFetcher()
-                                        },
-                                    )
-                                    albumArtworkSearchUrl(album.title, album.artist)?.let { searchUrl ->
+                                        GlassMenuItem(
+                                            icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                            text = { Text(stringResource(CommonR.string.menu_add_to_queue)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                songs.forEach { song -> viewModel.addToQueue(song) }
+                                            },
+                                        )
+                                        if (LocalVybeEnabled.current) {
+                                            GlassMenuItem(
+                                                icon = Icons.Default.Radio,
+                                                text = { Text(stringResource(CommonR.string.menu_start_radio)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    viewModel.startRadio(RadioSeed.Album(album.id))
+                                                },
+                                            )
+                                        }
+                                        GlassMenuDivider()
+                                        GlassMenuSection(stringResource(CommonR.string.menu_section_album))
+                                        com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(songs, "Download album") { menuExpanded = false }
+                                        GlassMenuItem(
+                                            icon = Icons.Default.AutoFixHigh,
+                                            text = { Text(stringResource(CommonR.string.menu_auto_fix_tags)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                viewModel.enqueueAlbumForRepair(album)
+                                            },
+                                        )
                                         GlassMenuItem(
                                             icon = Icons.Default.ImageSearch,
-                                            text = { Text(stringResource(CommonR.string.menu_search_images_browser)) },
+                                            text = { Text(stringResource(CommonR.string.menu_fetch_cover_online)) },
                                             onClick = {
                                                 menuExpanded = false
-                                                openArtworkSearch(searchUrl)
+                                                viewModel.searchArtworkForAlbum(album)
+                                                onNavigateToArtworkFetcher()
+                                            },
+                                        )
+                                        albumArtworkSearchUrl(album.title, album.artist)?.let { searchUrl ->
+                                            GlassMenuItem(
+                                                icon = Icons.Default.ImageSearch,
+                                                text = { Text(stringResource(CommonR.string.menu_search_images_browser)) },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    openArtworkSearch(searchUrl)
+                                                },
+                                            )
+                                        }
+                                        GlassMenuItem(
+                                            icon = Icons.Default.PhotoLibrary,
+                                            text = { Text(stringResource(CommonR.string.menu_set_custom_cover_local)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                imagePickerLauncher.launch("image/*")
+                                            },
+                                        )
+                                        GlassMenuItem(
+                                            icon = Icons.Default.Tune,
+                                            text = { Text(stringResource(CommonR.string.menu_transition_studio)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                showStudio = true
+                                            },
+                                        )
+                                        GlassMenuItem(
+                                            icon = Icons.Default.DeleteOutline,
+                                            destructive = true,
+                                            text = { Text(stringResource(CommonR.string.menu_delete_album)) },
+                                            onClick = {
+                                                menuExpanded = false
+                                                confirmDeleteAlbum = true
                                             },
                                         )
                                     }
-                                    GlassMenuItem(
-                                        icon = Icons.Default.PhotoLibrary,
-                                        text = { Text(stringResource(CommonR.string.menu_set_custom_cover_local)) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            imagePickerLauncher.launch("image/*")
-                                        },
-                                    )
-                                    GlassMenuItem(
-                                        icon = Icons.Default.Tune,
-                                        text = { Text(stringResource(CommonR.string.menu_transition_studio)) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            showStudio = true
-                                        },
-                                    )
-                                    GlassMenuItem(
-                                        icon = Icons.Default.DeleteOutline,
-                                        destructive = true,
-                                        text = { Text(stringResource(CommonR.string.menu_delete_album)) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            confirmDeleteAlbum = true
-                                        },
-                                    )
                                 }
                             }
                         }
@@ -578,19 +586,24 @@ internal fun AlbumHero(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .collapsingHeroBlock(header)
-                    .drawBehind {
-                        drawRect(
+                    .drawWithCache {
+                        val lead = HERO_FADE_LEAD.toPx()
+                        val brush =
                             Brush.verticalGradient(
                                 0f to page.copy(alpha = 0f),
                                 HERO_FADE_MIDPOINT to page.copy(alpha = HERO_FADE_MID_ALPHA),
                                 HERO_FADE_LOWER_POINT to page.copy(alpha = HERO_FADE_LOWER_ALPHA),
                                 1f to page,
-                                startY = -HERO_FADE_LEAD.toPx(),
+                                startY = -lead,
                                 endY = size.height,
-                            ),
-                            topLeft = Offset(0f, -HERO_FADE_LEAD.toPx()),
-                            size = Size(size.width, size.height + HERO_FADE_LEAD.toPx()),
-                        )
+                            )
+                        onDrawBehind {
+                            drawRect(
+                                brush,
+                                topLeft = Offset(0f, -lead),
+                                size = Size(size.width, size.height + lead),
+                            )
+                        }
                     },
         )
     }

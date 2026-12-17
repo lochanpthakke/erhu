@@ -60,13 +60,14 @@ fun GlassMenu(
     albumMotionPilot: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val fallbackBounds = rememberMenuAnchorBounds()
     val visible = remember { MutableTransitionState(false) }
     visible.targetState = expanded
     val dismiss by rememberUpdatedState(onDismissRequest)
     var actionTaken by remember(expanded) { mutableStateOf(false) }
     var pendingSelection by remember { mutableStateOf<(() -> Unit)?>(null) }
-    MenuActionAfterExit(visible, pendingSelection) { pendingSelection = null }
+    if (pendingSelection != null) {
+        MenuActionAfterExit(visible, pendingSelection) { pendingSelection = null }
+    }
     var confirmation by remember { mutableStateOf<PendingMenuConfirmation?>(null) }
     val interaction =
         GlassMenuInteraction(expanded && !actionTaken) { prompt, action ->
@@ -81,6 +82,8 @@ fun GlassMenu(
             }
         }
     if (visible.currentState || visible.targetState || !visible.isIdle) {
+        val anchor = LocalGlassMenuAnchor.current
+        val fallbackBounds = if (anchor == null) rememberMenuAnchorBounds() else androidx.compose.ui.geometry.Rect.Zero
         GlassMenuPopup(visible, { if (expanded) dismiss() }, modifier, label, interaction, fallbackBounds, albumMotionPilot, content)
     }
     confirmation?.let { pending ->
@@ -181,7 +184,7 @@ private fun GlassMenuPopup(
         PopupGlassTheme {
             CompositionLocalProvider(LocalGlassMenuInteraction provides interaction, LocalPopupGlassInMotion provides { !visible.isIdle }) {
                 AnchoredMenuLayout(
-                    anchor = anchor?.bounds ?: fallbackBounds,
+                    anchor = remember(anchor) { anchor?.bounds() } ?: fallbackBounds,
                     progress = progress,
                     albumMotionPilot = albumMotionPilot,
                     onWindowPosition = { windowOffset = it },

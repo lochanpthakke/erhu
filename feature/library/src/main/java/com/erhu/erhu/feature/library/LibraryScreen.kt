@@ -85,6 +85,7 @@ import com.erhu.erhu.feature.library.mix.RadioSeed
 import com.erhu.erhu.core.common.R as CommonR
 
 /** Actions offered for a single song wherever it is listed. */
+@androidx.compose.runtime.Immutable
 internal class SongActions(
     val onToggleFavorite: (Song) -> Unit,
     val onPlayNext: (Song) -> Unit,
@@ -155,23 +156,25 @@ fun LibraryScreen(
     UserMessageEffect(playlistsViewModel.userMessage, snackbarHostState, playlistsViewModel::consumeUserMessage)
 
     val actions =
-        SongActions(
-            onToggleFavorite = { viewModel.toggleFavorite(it) },
-            onPlayNext = { viewModel.playNext(it) },
-            onAddToQueue = { viewModel.addToQueue(it) },
-            onStartRadio = { viewModel.startRadio(RadioSeed.Song(it.id)) },
-            onAddToPlaylist = { songForPlaylist = it },
-            onFixTags = { song ->
-                songForFixTags = song
-                viewModel.searchMetadataForSong(song)
-            },
-            onViewMetadata = { song ->
-                songForViewMetadata = song
-            },
-            onDeleteMusic = { song ->
-                songToDelete = song
-            },
-        )
+        remember(viewModel) {
+            SongActions(
+                onToggleFavorite = { viewModel.toggleFavorite(it) },
+                onPlayNext = { viewModel.playNext(it) },
+                onAddToQueue = { viewModel.addToQueue(it) },
+                onStartRadio = { viewModel.startRadio(RadioSeed.Song(it.id)) },
+                onAddToPlaylist = { songForPlaylist = it },
+                onFixTags = { song ->
+                    songForFixTags = song
+                    viewModel.searchMetadataForSong(song)
+                },
+                onViewMetadata = { song ->
+                    songForViewMetadata = song
+                },
+                onDeleteMusic = { song ->
+                    songToDelete = song
+                },
+            )
+        }
 
     val closeSearch = {
         onSearchActiveChange(false)
@@ -491,6 +494,7 @@ internal fun LibrarySongRow(
     leadingContent: (@Composable () -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuOpened by remember { mutableStateOf(false) }
     TrackRow(
         song = song,
         isCurrent = isCurrent,
@@ -513,7 +517,13 @@ internal fun LibrarySongRow(
             )
         }
         GlassMenuAnchor {
-            PressIconButton(modifier = Modifier.glassMenuTrigger(), onClick = { menuExpanded = true }) {
+            PressIconButton(
+                modifier = Modifier.glassMenuTrigger(),
+                onClick = {
+                    menuOpened = true
+                    menuExpanded = true
+                },
+            ) {
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = stringResource(CommonR.string.song_cd_options),
@@ -521,84 +531,86 @@ internal fun LibrarySongRow(
                     modifier = Modifier.size(IconSize.small),
                 )
             }
-            GlassMenu(
-                label = stringResource(CommonR.string.song_cd_options),
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                GlassMenuSection(stringResource(CommonR.string.menu_section_playback))
-                GlassMenuItem(
-                    icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                    text = { Text(stringResource(CommonR.string.song_menu_play_next)) },
-                    onClick = {
-                        menuExpanded = false
-                        actions.onPlayNext(song)
-                    },
-                )
-                GlassMenuItem(
-                    icon = Icons.AutoMirrored.Filled.QueueMusic,
-                    text = { Text(stringResource(CommonR.string.song_menu_add_to_queue)) },
-                    onClick = {
-                        menuExpanded = false
-                        actions.onAddToQueue(song)
-                    },
-                )
-                if (LocalVybeEnabled.current) {
+            if (menuOpened) {
+                GlassMenu(
+                    label = stringResource(CommonR.string.song_cd_options),
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    GlassMenuSection(stringResource(CommonR.string.menu_section_playback))
                     GlassMenuItem(
-                        icon = Icons.Default.Radio,
-                        text = { Text(stringResource(CommonR.string.song_menu_start_radio)) },
+                        icon = Icons.AutoMirrored.Filled.PlaylistPlay,
+                        text = { Text(stringResource(CommonR.string.song_menu_play_next)) },
                         onClick = {
                             menuExpanded = false
-                            actions.onStartRadio(song)
+                            actions.onPlayNext(song)
                         },
                     )
-                }
-                GlassMenuDivider()
-                GlassMenuSection(stringResource(CommonR.string.menu_section_library))
-                com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(listOf(song), "Download song") { menuExpanded = false }
-                GlassMenuItem(
-                    icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                    text = { Text(stringResource(CommonR.string.song_menu_add_to_playlist)) },
-                    onClick = {
-                        menuExpanded = false
-                        actions.onAddToPlaylist(song)
-                    },
-                )
-                GlassMenuItem(
-                    icon = Icons.Default.AutoFixHigh,
-                    text = { Text(stringResource(CommonR.string.song_menu_fix_tags)) },
-                    onClick = {
-                        menuExpanded = false
-                        actions.onFixTags(song)
-                    },
-                )
-                GlassMenuItem(
-                    icon = Icons.Default.Info,
-                    text = { Text(stringResource(CommonR.string.song_menu_view_metadata)) },
-                    onClick = {
-                        menuExpanded = false
-                        actions.onViewMetadata(song)
-                    },
-                )
-                GlassMenuItem(
-                    icon = Icons.Default.DeleteOutline,
-                    destructive = true,
-                    text = { Text(stringResource(CommonR.string.menu_delete_music)) },
-                    onClick = {
-                        menuExpanded = false
-                        actions.onDeleteMusic(song)
-                    },
-                )
-                if (onRemoveFromPlaylist != null) {
                     GlassMenuItem(
-                        icon = Icons.Default.RemoveCircleOutline,
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        text = { Text(stringResource(CommonR.string.song_menu_add_to_queue)) },
+                        onClick = {
+                            menuExpanded = false
+                            actions.onAddToQueue(song)
+                        },
+                    )
+                    if (LocalVybeEnabled.current) {
+                        GlassMenuItem(
+                            icon = Icons.Default.Radio,
+                            text = { Text(stringResource(CommonR.string.song_menu_start_radio)) },
+                            onClick = {
+                                menuExpanded = false
+                                actions.onStartRadio(song)
+                            },
+                        )
+                    }
+                    GlassMenuDivider()
+                    GlassMenuSection(stringResource(CommonR.string.menu_section_library))
+                    com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(listOf(song), "Download song") { menuExpanded = false }
+                    GlassMenuItem(
+                        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                        text = { Text(stringResource(CommonR.string.song_menu_add_to_playlist)) },
+                        onClick = {
+                            menuExpanded = false
+                            actions.onAddToPlaylist(song)
+                        },
+                    )
+                    GlassMenuItem(
+                        icon = Icons.Default.AutoFixHigh,
+                        text = { Text(stringResource(CommonR.string.song_menu_fix_tags)) },
+                        onClick = {
+                            menuExpanded = false
+                            actions.onFixTags(song)
+                        },
+                    )
+                    GlassMenuItem(
+                        icon = Icons.Default.Info,
+                        text = { Text(stringResource(CommonR.string.song_menu_view_metadata)) },
+                        onClick = {
+                            menuExpanded = false
+                            actions.onViewMetadata(song)
+                        },
+                    )
+                    GlassMenuItem(
+                        icon = Icons.Default.DeleteOutline,
                         destructive = true,
-                        text = { Text(stringResource(CommonR.string.song_menu_remove_from_playlist)) },
+                        text = { Text(stringResource(CommonR.string.menu_delete_music)) },
                         onClick = {
                             menuExpanded = false
-                            onRemoveFromPlaylist()
+                            actions.onDeleteMusic(song)
                         },
                     )
+                    if (onRemoveFromPlaylist != null) {
+                        GlassMenuItem(
+                            icon = Icons.Default.RemoveCircleOutline,
+                            destructive = true,
+                            text = { Text(stringResource(CommonR.string.song_menu_remove_from_playlist)) },
+                            onClick = {
+                                menuExpanded = false
+                                onRemoveFromPlaylist()
+                            },
+                        )
+                    }
                 }
             }
         }

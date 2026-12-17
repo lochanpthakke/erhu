@@ -37,16 +37,32 @@ android {
         // owner's own builds have. Public builds (no -Perhu.googleDrive=true) show it as unavailable.
         buildConfigField("boolean", "GOOGLE_DRIVE_ENABLED", (providers.gradleProperty("erhu.googleDrive").orNull == "true").toString())
 
-        // Optional device-specific sideload; omitted = the existing universal APK.
-        // Keep every library for the selected ABI, including VYBE's two MediaPipe runtimes.
-        providers.gradleProperty("targetAbi").orNull?.let { abi ->
-            require(abi in setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
-                "Unsupported targetAbi '$abi'; use arm64-v8a, armeabi-v7a, x86 or x86_64, or omit it for universal."
+        // Optional device-specific sideload; omitted = ABI-split release APKs (arm64-v8a, armeabi-v7a),
+        // while debug builds keep all ABIs for Android Studio emulators.
+        val targetAbi = providers.gradleProperty("targetAbi").orNull
+        if (targetAbi != null) {
+            require(targetAbi in setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")) {
+                "Unsupported targetAbi '$targetAbi'; use arm64-v8a, armeabi-v7a, x86 or x86_64, or omit it for ABI splits."
             }
-            ndk.abiFilters.add(abi)
+            ndk.abiFilters.add(targetAbi)
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val targetAbi = providers.gradleProperty("targetAbi").orNull
+    val isReleaseOrBenchmarkBuild = gradle.startParameter.taskNames.any {
+        it.contains("release", ignoreCase = true) || it.contains("benchmark", ignoreCase = true)
+    }
+    if (targetAbi == null && isReleaseOrBenchmarkBuild) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a")
+                isUniversalApk = false
+            }
+        }
     }
 
     // Only the languages erhu is translated into (res/xml/locales_config.xml). Libraries ship strings for
