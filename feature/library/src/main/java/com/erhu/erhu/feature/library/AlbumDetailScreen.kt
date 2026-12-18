@@ -3,6 +3,7 @@ package com.erhu.erhu.feature.library
 import com.erhu.erhu.core.designsystem.component.metadataMarquee
 import com.erhu.erhu.core.model.MetadataTextField
 
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -63,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -547,11 +549,17 @@ internal fun AlbumHero(
 ) {
     // The opaque colour the track list sits on (the theme background is translucent under glass).
     val page = ErhuGlass.backdropColor(MaterialTheme.colorScheme.background).copy(alpha = 1f)
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val heroSizeModifier =
+        if (isLandscape) {
+            Modifier.fillMaxWidth().height((configuration.screenHeightDp.dp * 0.36f).coerceAtLeast(160.dp))
+        } else {
+            Modifier.fillMaxWidth().aspectRatio(1f)
+        }
     Box(
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
+            heroSizeModifier
                 .clipToBounds(),
     ) {
         val coverModifier =

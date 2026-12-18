@@ -87,6 +87,10 @@ class CollapsingHeaderState internal constructor(
             if (listState.firstVisibleItemIndex > 0) return 1f
             val top = titleTop
             if (top.isNaN()) return 0f
+            if (top < barHeight + travelPx) {
+                val span = top.coerceAtLeast(barHeight).coerceAtLeast(1f)
+                return (listState.firstVisibleItemScrollOffset / span).coerceIn(0f, 1f)
+            }
             val titleOnScreen = top - listState.firstVisibleItemScrollOffset
             return ((barHeight + travelPx - titleOnScreen) / travelPx).coerceIn(0f, 1f)
         }

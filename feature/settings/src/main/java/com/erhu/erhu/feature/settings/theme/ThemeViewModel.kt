@@ -51,6 +51,7 @@ class ThemeViewModel
         val customPillColor = themeRepository.customPillColor
         val customIconColor = themeRepository.customIconColor
         val savedCustomColors = themeRepository.savedCustomColors
+        val savedTargetCustomColors = themeRepository.savedTargetCustomColors
         val customPrimaryFontColor = themeRepository.customPrimaryFontColor
         val customSecondaryFontColor = themeRepository.customSecondaryFontColor
         val nowPlayingPlainCards = themeRepository.nowPlayingPlainCards
@@ -60,6 +61,8 @@ class ThemeViewModel
         val customLyricsCardColor = themeRepository.customLyricsCardColor
         val customNowPlayingBgColor = themeRepository.customNowPlayingBgColor
         val glassTintEnabled = themeRepository.glassTintEnabled
+        val customAppBgColor = themeRepository.customAppBgColor
+        val overrideAppBgEnabled = themeRepository.overrideAppBgEnabled
         suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean) = themeRepository.setMarquee(field, enabled)
         suspend fun setAutoDownloadLyrics(enabled: Boolean) = themeRepository.setAutoDownloadLyrics(enabled)
         suspend fun setPortraitImmersiveMode(enabled: Boolean) = themeRepository.setPortraitImmersiveMode(enabled)
@@ -80,12 +83,12 @@ class ThemeViewModel
             viewModelScope.launch { themeRepository.setCustomIconColor(argb) }
         }
 
-        fun saveCustomColor(argb: Int) {
-            viewModelScope.launch { themeRepository.saveCustomColor(argb) }
+        fun saveCustomColor(targetKey: String, argb: Int) {
+            viewModelScope.launch { themeRepository.saveCustomColor(targetKey, argb) }
         }
 
-        fun removeSavedCustomColor(argb: Int) {
-            viewModelScope.launch { themeRepository.removeSavedCustomColor(argb) }
+        fun removeSavedCustomColor(targetKey: String, argb: Int) {
+            viewModelScope.launch { themeRepository.removeSavedCustomColor(targetKey, argb) }
         }
 
         fun setCustomPrimaryFontColor(argb: Int?) {
@@ -122,6 +125,14 @@ class ThemeViewModel
 
         fun setGlassTintEnabled(enabled: Boolean) {
             viewModelScope.launch { themeRepository.setGlassTintEnabled(enabled) }
+        }
+
+        fun setCustomAppBgColor(argb: Int?) {
+            viewModelScope.launch { themeRepository.setCustomAppBgColor(argb) }
+        }
+
+        fun setOverrideAppBgEnabled(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setOverrideAppBgEnabled(enabled) }
         }
 
         suspend fun saveNavigationQuickAccess(

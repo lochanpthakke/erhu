@@ -13,11 +13,25 @@ data class ArtworkColors(
     val topColor: Color,
     val bottomColor: Color,
     val accentColor: Color = primary,
+    val secondaryAccentColor: Color? = null,
+    val tertiaryAccentColor: Color? = null,
+    val isAchromatic: Boolean = false,
 )
 
 object DominantColorExtractor {
     private const val SAMPLE_SIZE = 64
+    private const val MIN_SECONDARY_HUE_SEPARATION = 38f
+    private const val MIN_TERTIARY_HUE_SEPARATION = 45f
     private val DEFAULT_SLATE = Color(0xFF1E2228)
+
+    private data class AccentCandidate(
+        val color: Color,
+        val hue: Float,
+        val saturation: Float,
+        val lightnessScore: Float,
+        val populationWeight: Float,
+        val score: Float,
+    )
 
     @Suppress("MagicNumber", "CyclomaticComplexMethod")
     fun extractColors(bitmap: Bitmap?): ArtworkColors {
@@ -29,16 +43,53 @@ object DominantColorExtractor {
             val scaled = Bitmap.createScaledBitmap(bitmap, SAMPLE_SIZE, SAMPLE_SIZE, true)
             val pixels = IntArray(SAMPLE_SIZE * SAMPLE_SIZE)
             scaled.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
-
-            val primary = findDominantInPixels(pixels, 0, pixels.size) ?: averageColor(pixels) ?: DEFAULT_SLATE
-            val topColor = findDominantInPixels(pixels, 0, pixels.size / 3) ?: primary
-            val bottomColor = findDominantInPixels(pixels, (pixels.size * 2) / 3, pixels.size) ?: primary
-            val accentColor = findVibrantAccentInPixels(pixels, primary) ?: primary
-
-            ArtworkColors(primary = primary, topColor = topColor, bottomColor = bottomColor, accentColor = accentColor)
+            extractColorsFromPixels(pixels)
         } catch (_: Exception) {
             ArtworkColors(DEFAULT_SLATE, DEFAULT_SLATE, DEFAULT_SLATE, Color(0xFFE53935))
         }
+    }
+
+    @Suppress("MagicNumber")
+    internal fun extractColorsFromPixels(pixels: IntArray): ArtworkColors {
+        if (pixels.isEmpty()) {
+            return ArtworkColors(DEFAULT_SLATE, DEFAULT_SLATE, DEFAULT_SLATE, Color(0xFFE53935))
+        }
+
+        val primary = findDominantInPixels(pixels, 0, pixels.size) ?: averageColor(pixels) ?: DEFAULT_SLATE
+        val topColor = findDominantInPixels(pixels, 0, pixels.size / 3) ?: primary
+        val bottomColor = findDominantInPixels(pixels, (pixels.size * 2) / 3, pixels.size) ?: primary
+        val mainHsl = colorToHsl(primary)
+        val strictAccents = rankAccentBuckets(pixels, mainHsl[0], mainHsl[2], minS = 0.36f, minL = 0.22f, maxL = 0.84f, isRelaxed = false)
+        val relaxedAccents = rankAccentBuckets(pixels, mainHsl[0], mainHsl[2], minS = 0.09f, minL = 0.14f, maxL = 0.88f, isRelaxed = true)
+        val primaryPool = strictAccents.ifEmpty { relaxedAccents }
+        val isAchromatic = primaryPool.isEmpty() && mainHsl[1] < 0.12f
+
+        val accentCandidate = primaryPool.firstOrNull()
+        val accentColor = accentCandidate?.color ?: primary
+
+        // Prefer strict vibrant contrasting hues first; fall back to relaxed pool so subtle
+        // contrast regions (e.g. muted green roads or small cyan sparkles) are still captured.
+        val secondaryCandidate =
+            accentCandidate?.let { first ->
+                pickBestContrastCandidate(strictAccents, first, MIN_SECONDARY_HUE_SEPARATION)
+                    ?: pickBestContrastCandidate(relaxedAccents, first, MIN_SECONDARY_HUE_SEPARATION)
+            }
+        val tertiaryCandidate =
+            accentCandidate?.let { first ->
+                val excluded = listOfNotNull(first, secondaryCandidate)
+                pickBestTertiaryCandidate(strictAccents, excluded, MIN_TERTIARY_HUE_SEPARATION)
+                    ?: pickBestTertiaryCandidate(relaxedAccents, excluded, MIN_TERTIARY_HUE_SEPARATION)
+            }
+
+        return ArtworkColors(
+            primary = primary,
+            topColor = topColor,
+            bottomColor = bottomColor,
+            accentColor = accentColor,
+            secondaryAccentColor = secondaryCandidate?.color,
+            tertiaryAccentColor = tertiaryCandidate?.color,
+            isAchromatic = isAchromatic,
+        )
     }
 
     private fun averageColor(pixels: IntArray): Color? {
@@ -182,29 +233,43 @@ object DominantColorExtractor {
     }
 
     @Suppress("MagicNumber")
-    private fun findVibrantAccentInPixels(
-        pixels: IntArray,
-        mainColor: Color,
-    ): Color? {
-        val mainArgb = mainColor.toArgb()
-        val mainR = (mainArgb shr 16) and 0xFF
-        val mainG = (mainArgb shr 8) and 0xFF
-        val mainB = mainArgb and 0xFF
+    private fun pickBestContrastCandidate(
+        pool: List<AccentCandidate>,
+        anchor: AccentCandidate,
+        minHueSeparation: Float,
+    ): AccentCandidate? =
+        pool
+            .asSequence()
+            .filter { hueDistance(it.hue, anchor.hue) >= minHueSeparation }
+            .maxByOrNull { candidate ->
+                val contrastDiff = hueDistance(candidate.hue, anchor.hue) / 180f
+                // Reward complementary/triadic hue contrast + high vibrancy + solid pixel coverage
+                (candidate.saturation * 2.4f) +
+                    (contrastDiff * 2.6f) +
+                    (candidate.populationWeight * 1.8f) +
+                    (candidate.lightnessScore * 0.8f)
+            }
 
-        val mainHsl = rgbToHsl(mainR, mainG, mainB)
-        val mainH = mainHsl[0]
-        val mainL = mainHsl[2]
-
-        // Pass 1: Strict Vibrancy Filter
-        val strictPass = scoreAccentBuckets(pixels, mainH, mainL, minS = 0.40f, minL = 0.25f, maxL = 0.80f, isRelaxed = false)
-        if (strictPass != null) return strictPass
-
-        // Pass 2: Relaxed Fallback Pass
-        return scoreAccentBuckets(pixels, mainH, mainL, minS = 0.20f, minL = 0.15f, maxL = 0.88f, isRelaxed = true)
-    }
+    @Suppress("MagicNumber")
+    private fun pickBestTertiaryCandidate(
+        pool: List<AccentCandidate>,
+        excluded: List<AccentCandidate>,
+        minHueSeparation: Float,
+    ): AccentCandidate? =
+        pool
+            .asSequence()
+            .filter { candidate -> excluded.all { hueDistance(candidate.hue, it.hue) >= minHueSeparation } }
+            .maxByOrNull { candidate ->
+                val minDiff = excluded.minOfOrNull { hueDistance(candidate.hue, it.hue) } ?: 180f
+                val contrastDiff = minDiff / 180f
+                (candidate.saturation * 2.5f) +
+                    (contrastDiff * 2.2f) +
+                    (candidate.populationWeight * 1.4f) +
+                    (candidate.lightnessScore * 0.8f)
+            }
 
     @Suppress("MagicNumber", "CyclomaticComplexMethod", "LongMethod")
-    private fun scoreAccentBuckets(
+    private fun rankAccentBuckets(
         pixels: IntArray,
         mainH: Float,
         mainL: Float,
@@ -212,8 +277,11 @@ object DominantColorExtractor {
         minL: Float,
         maxL: Float,
         isRelaxed: Boolean,
-    ): Color? {
-        val hueBuckets = mutableMapOf<Int, MutableList<Int>>()
+    ): List<AccentCandidate> {
+        // 24 circular 15-degree hue bins prevent natural regions (e.g. green roads or neon accents)
+        // from being fragmented across overly narrow bins.
+        val binCount = 24
+        val hueBuckets = Array<MutableList<Int>?>(binCount) { null }
         val hsl = FloatArray(3)
         var totalValidPixels = 0
 
@@ -232,55 +300,74 @@ object DominantColorExtractor {
             if (s < minS || l < minL || l > maxL) continue
 
             totalValidPixels++
-            val hueBin = (hsl[0] / 10f).toInt().coerceIn(0, 35)
-            hueBuckets.getOrPut(hueBin) { mutableListOf() }.add(pixel)
+            val hueBin = (hsl[0] / 15f).toInt().coerceIn(0, binCount - 1)
+            val list = hueBuckets[hueBin] ?: mutableListOf<Int>().also { hueBuckets[hueBin] = it }
+            list.add(pixel)
         }
 
-        if (totalValidPixels == 0 || hueBuckets.isEmpty()) return null
+        if (totalValidPixels == 0) return emptyList()
 
         val isDarkImage = mainL < 0.22f
 
-        // Population thresholds:
-        // Dark moody image ($ome $exy$ongs 4 U): allow small high-chroma clusters (>= 0.15% or 0.35%)
-        // Bright/Medium image (GloRilla portrait): require >= 2.0% population to reject 1-5 px noise flecks
+        // Population thresholds: allow smaller high-chroma contrast accents while rejecting 1-3px noise
         val minPopulationFraction =
             when {
-                isDarkImage && !isRelaxed -> 0.0015f
-                isDarkImage -> 0.0035f
-                !isRelaxed -> 0.0200f
-                else -> 0.0100f
+                isDarkImage && !isRelaxed -> 0.0012f
+                isDarkImage -> 0.0020f
+                !isRelaxed -> 0.0120f
+                else -> 0.0060f
             }
-        val minClusterSize = (totalValidPixels * minPopulationFraction).roundToInt().coerceAtLeast(3)
+        val minClusterSize = (totalValidPixels * minPopulationFraction).roundToInt().coerceAtLeast(4)
 
-        var maxScore = -1f
-        var bestColor: Color? = null
+        val candidates = mutableListOf<AccentCandidate>()
 
-        for ((_, cluster) in hueBuckets) {
-            if (cluster.size < minClusterSize) continue
+        for (bin in 0 until binCount) {
+            val center = hueBuckets[bin] ?: continue
+            // Merge adjacent 15-degree neighbor if it is smaller than this peak, consolidating broad hues
+            val prevIdx = (bin - 1 + binCount) % binCount
+            val nextIdx = (bin + 1) % binCount
+            val prev = hueBuckets[prevIdx]
+            val next = hueBuckets[nextIdx]
+            val isLocalPeak = (prev == null || center.size >= prev.size) && (next == null || center.size > next.size)
+            if (!isLocalPeak && center.size < minClusterSize) continue
 
             var rSum = 0L
             var gSum = 0L
             var bSum = 0L
-            for (p in cluster) {
-                rSum += (p shr 16) and 0xFF
-                gSum += (p shr 8) and 0xFF
-                bSum += p and 0xFF
+            var count = 0
+
+            fun accumulate(list: List<Int>?) {
+                if (list == null) return
+                for (p in list) {
+                    rSum += (p shr 16) and 0xFF
+                    gSum += (p shr 8) and 0xFF
+                    bSum += p and 0xFF
+                    count++
+                }
             }
-            val avgR = (rSum / cluster.size).toInt()
-            val avgG = (gSum / cluster.size).toInt()
-            val avgB = (bSum / cluster.size).toInt()
+
+            accumulate(center)
+            if (isLocalPeak) {
+                if (prev != null && prev.size < center.size) accumulate(prev)
+                if (next != null && next.size < center.size) accumulate(next)
+            }
+
+            if (count < minClusterSize) continue
+
+            val avgR = (rSum / count).toInt()
+            val avgG = (gSum / count).toInt()
+            val avgB = (bSum / count).toInt()
 
             rgbToHsl(avgR, avgG, avgB, hsl)
             val h = hsl[0]
             val s = hsl[1]
             val l = hsl[2]
 
-            val rawHueDiff = abs(h - mainH)
-            val hueDiff = 180f - abs(rawHueDiff - 180f)
+            val hueDiff = hueDistance(h, mainH)
             val normalizedHueDiff = hueDiff / 180f
 
             val lightnessScore = 1f - (abs(l - 0.55f) / 0.45f).coerceIn(0f, 1f)
-            val populationWeight = (cluster.size.toFloat() / totalValidPixels).coerceIn(0f, 0.5f) * 2f
+            val populationWeight = (count.toFloat() / totalValidPixels).coerceIn(0f, 0.5f) * 2f
 
             val score =
                 if (isDarkImage) {
@@ -289,13 +376,19 @@ object DominantColorExtractor {
                     (s * 1.5f) + (populationWeight * 2.5f) + (lightnessScore * 1.2f) + (normalizedHueDiff * 0.8f)
                 }
 
-            if (score > maxScore) {
-                maxScore = score
-                bestColor = Color(avgR, avgG, avgB)
-            }
+            candidates.add(
+                AccentCandidate(
+                    color = Color(avgR, avgG, avgB),
+                    hue = h,
+                    saturation = s,
+                    lightnessScore = lightnessScore,
+                    populationWeight = populationWeight,
+                    score = score,
+                ),
+            )
         }
 
-        return bestColor
+        return candidates.sortedByDescending { it.score }
     }
 
     fun createThemeFromAccent(
@@ -308,13 +401,11 @@ object DominantColorExtractor {
         mainColor: Color,
         accentColor: Color,
         isGradient: Boolean = false,
+        secondaryAccentColor: Color? = null,
+        tertiaryAccentColor: Color? = null,
+        isAchromatic: Boolean = false,
     ): ThemeManifest {
-        val mainArgb = mainColor.toArgb()
-        val mR = (mainArgb shr 16) and 0xFF
-        val mG = (mainArgb shr 8) and 0xFF
-        val mB = mainArgb and 0xFF
-
-        val mainHsl = rgbToHsl(mR, mG, mB)
+        val mainHsl = colorToHsl(mainColor)
         val mainH = mainHsl[0]
         val mainS = mainHsl[1]
 
@@ -341,16 +432,46 @@ object DominantColorExtractor {
             containerColor = Color(0xFF282B32)
         }
 
-        // Post-process accent readability
-        val accentArgb = accentColor.toArgb()
-        val aR = (accentArgb shr 16) and 0xFF
-        val aG = (accentArgb shr 8) and 0xFF
-        val aB = accentArgb and 0xFF
-        val accentHsl = rgbToHsl(aR, aG, aB)
+        val accentHsl = colorToHsl(accentColor)
+        val treatAsAchromatic = isAchromatic || (accentHsl[1] < 0.12f && mainS < 0.12f && secondaryAccentColor == null)
 
-        val boostedAccentS = accentHsl[1].coerceAtLeast(0.65f)
-        val boostedAccentL = accentHsl[2].coerceIn(0.50f, 0.68f)
-        val finalAccent = hslToColor(accentHsl[0], boostedAccentS, boostedAccentL)
+        val finalAccent: Color
+        val primaryTextColor: Color
+        val secondaryTextColor: Color
+
+        if (treatAsAchromatic) {
+            finalAccent = Color(0xFFF3F4F6)
+            primaryTextColor = Color(0xFFF8F9FA)
+            secondaryTextColor = Color(0xFFA0AEC0)
+        } else {
+            // Primary text: luminous, high-contrast ink derived from the dominant vibrant accent
+            primaryTextColor =
+                hslToColor(
+                    h = accentHsl[0],
+                    s = accentHsl[1].coerceIn(0.60f, 0.90f),
+                    l = accentHsl[2].coerceIn(0.74f, 0.85f),
+                )
+
+            // Secondary text: distinct secondary hue (or harmonious +38deg shift for single-hue art)
+            val secHsl =
+                secondaryAccentColor?.let { colorToHsl(it) }
+                    ?: floatArrayOf((accentHsl[0] + 38f) % 360f, accentHsl[1].coerceIn(0.45f, 0.72f), 0.68f)
+            secondaryTextColor =
+                hslToColor(
+                    h = secHsl[0],
+                    s = secHsl[1].coerceIn(0.38f, 0.85f),
+                    l = secHsl[2].coerceIn(0.62f, 0.76f),
+                )
+
+            // Icons & accents: use a third distinct hue when available, else secondary or primary accent
+            val iconSourceHsl = colorToHsl(tertiaryAccentColor ?: secondaryAccentColor ?: accentColor)
+            finalAccent =
+                hslToColor(
+                    h = iconSourceHsl[0],
+                    s = iconSourceHsl[1].coerceAtLeast(0.68f),
+                    l = iconSourceHsl[2].coerceIn(0.54f, 0.70f),
+                )
+        }
 
         val finalAccentArgb = finalAccent.toArgb()
         val finalR = (finalAccentArgb shr 16) and 0xFF
@@ -358,12 +479,14 @@ object DominantColorExtractor {
         val finalB = finalAccentArgb and 0xFF
 
         val accentLong = (0xFF000000L or (finalAccentArgb.toLong() and 0xFFFFFFFFL))
+        val primaryTextLong = (0xFF000000L or (primaryTextColor.toArgb().toLong() and 0xFFFFFFFFL))
+        val secondaryTextLong = (0xFF000000L or (secondaryTextColor.toArgb().toLong() and 0xFFFFFFFFL))
         val bgLong = (0xFF000000L or (backgroundColor.toArgb().toLong() and 0xFFFFFFFFL))
         val surfaceLong = (0xFF000000L or (surfaceColor.toArgb().toLong() and 0xFFFFFFFFL))
         val containerLong = (0xFF000000L or (containerColor.toArgb().toLong() and 0xFFFFFFFFL))
 
         val accentLuminance = (0.299f * (finalR / 255f) + 0.587f * (finalG / 255f) + 0.114f * (finalB / 255f))
-        val onPrimaryLong = if (accentLuminance > 0.60f) 0xFF0A0C0EL else 0xFFFFFFFFL
+        val onPrimaryLong = if (accentLuminance > 0.55f) 0xFF0A0C0EL else 0xFFFFFFFFL
 
         val themeId = BuiltInThemes.DOMINANT_COLOR_ID
         val themeName = "Dominant Color"
@@ -378,20 +501,20 @@ object DominantColorExtractor {
                     primary = accentLong,
                     onPrimary = onPrimaryLong,
                     primaryContainer = containerLong,
-                    onPrimaryContainer = 0xFFF8F9FAL,
-                    secondary = accentLong,
-                    onSecondary = 0xFFFFFFFFL,
+                    onPrimaryContainer = primaryTextLong,
+                    secondary = secondaryTextLong,
+                    onSecondary = 0xFF0A0C0EL,
                     background = bgLong,
-                    onBackground = 0xFFF8F9FAL,
+                    onBackground = primaryTextLong,
                     surface = surfaceLong,
-                    onSurface = 0xFFF8F9FAL,
+                    onSurface = primaryTextLong,
                     surfaceVariant = containerLong,
-                    onSurfaceVariant = 0xFFA0AEC0L,
+                    onSurfaceVariant = secondaryTextLong,
                     outline = containerLong,
                     bevelLight = 0xFF4A5568L,
                     bevelDark = 0xFF0A0C0EL,
                     lcdBackground = surfaceLong,
-                    lcdText = 0xFFF8F9FAL,
+                    lcdText = primaryTextLong,
                     lcdGlow = accentLong,
                     cardBackground = surfaceLong,
                     glassScrim = 0x99101216L,
@@ -399,6 +522,19 @@ object DominantColorExtractor {
             shapes = BuiltInThemes.DEFAULT_DARK.shapes,
             widgetConfig = BuiltInThemes.DEFAULT_DARK.widgetConfig,
         )
+    }
+
+    private fun colorToHsl(color: Color): FloatArray {
+        val argb = color.toArgb()
+        return rgbToHsl((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF)
+    }
+
+    private fun hueDistance(
+        h1: Float,
+        h2: Float,
+    ): Float {
+        val raw = abs(h1 - h2)
+        return 180f - abs(raw - 180f)
     }
 
     private fun rgbToHsl(

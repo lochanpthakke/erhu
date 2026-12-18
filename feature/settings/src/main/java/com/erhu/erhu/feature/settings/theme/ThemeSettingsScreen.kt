@@ -10,6 +10,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +36,6 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -69,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.graphics.Color as AndroidColor
 import com.erhu.erhu.core.common.locale.AppLocaleManager
@@ -79,6 +82,7 @@ import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.theme.BuiltInThemes
 import com.erhu.erhu.core.designsystem.theme.ErhuGlass
 import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
+import com.erhu.erhu.core.designsystem.theme.PopupGlassSurface
 import com.erhu.erhu.core.designsystem.theme.ThemeManifest
 import com.erhu.erhu.feature.settings.component.SettingsChoiceRow
 import com.erhu.erhu.feature.settings.component.SettingsGroup
@@ -215,7 +219,9 @@ fun ThemeSettingsScreen(
         val customNowPlayingCardColor by viewModel.customNowPlayingCardColor.collectAsState()
         val customLyricsCardColor by viewModel.customLyricsCardColor.collectAsState()
         val customNowPlayingBgColor by viewModel.customNowPlayingBgColor.collectAsState()
-        val savedCustomColors by viewModel.savedCustomColors.collectAsState()
+        val customAppBgColor by viewModel.customAppBgColor.collectAsState()
+        val overrideAppBgEnabled by viewModel.overrideAppBgEnabled.collectAsState()
+        val savedTargetCustomColors by viewModel.savedTargetCustomColors.collectAsState()
         var activeColorTarget by remember { mutableStateOf<CustomColorTarget?>(null) }
 
         val glassSupported = ErhuGlass.isSupported
@@ -239,18 +245,20 @@ fun ThemeSettingsScreen(
                     )
                 }
                 row {
+                    val glassTintAvailable = effectiveGlassEnabled || !nowPlayingPlainCards
+                    val isDominantTheme = currentAppSkin == null && currentAppThemeId == BuiltInThemes.DOMINANT_COLOR_ID
                     SettingsSwitchRow(
                         title = "Glass tint",
                         summary =
-                            if (effectiveGlassEnabled) {
-                                "Tint glass surfaces with your custom pill color"
-                            } else {
-                                "Enable Glass Effect to tint glass surfaces"
+                            when {
+                                !glassTintAvailable -> "Option not available when Plain cards is on and Glass Effect is off"
+                                isDominantTheme && !customColorsEnabled -> "Tint glass surfaces with the Dominant Color artwork"
+                                else -> "Tint glass surfaces with your custom pill color"
                             },
                         icon = Icons.Default.ColorLens,
-                        checked = glassTintEnabled && effectiveGlassEnabled,
+                        checked = glassTintEnabled && glassTintAvailable,
                         onCheckedChange = viewModel::setGlassTintEnabled,
-                        enabled = effectiveGlassEnabled,
+                        enabled = glassTintAvailable,
                     )
                 }
                 row {
@@ -304,45 +312,101 @@ fun ThemeSettingsScreen(
                     )
                 }
                 row {
-                    CustomColorRow(
-                        title = "Pill color",
-                        summary = "Pill color / tint color",
-                        colorArgb = customPillColor,
+                    SettingsSwitchRow(
+                        title = "Override app background",
+                        summary =
+                            if (customColorsEnabled) {
+                                "Use a custom background instead of the active theme's background"
+                            } else {
+                                "Option not available when Set custom colors is off"
+                            },
+                        icon = Icons.Default.Palette,
+                        checked = overrideAppBgEnabled && customColorsEnabled,
+                        onCheckedChange = viewModel::setOverrideAppBgEnabled,
                         enabled = customColorsEnabled,
+                    )
+                }
+                row {
+                    CustomColorRow(
+                        title = "App Background",
+                        summary =
+                            when {
+                                overrideAppBgEnabled && customColorsEnabled -> "Base background color across the entire app"
+                                customColorsEnabled -> "Option not available when Override app background is off"
+                                else -> "Enable \"Override app background\" to customize"
+                            },
+                        colorArgb = customAppBgColor,
+                        enabled = customColorsEnabled && overrideAppBgEnabled,
+                        onClick = { activeColorTarget = CustomColorTarget.APP_BG },
+                    )
+                }
+                val isDominantTheme = currentAppSkin == null && currentAppThemeId == BuiltInThemes.DOMINANT_COLOR_ID
+                val automaticColorNotice = "Option not available when Dominant Color is selected"
+                row {
+                    CustomColorRow(
+                        title = "Pills & Glass Tint",
+                        summary =
+                            if (isDominantTheme) {
+                                automaticColorNotice
+                            } else {
+                                "Fill or glass tint for navigation and player pills"
+                            },
+                        colorArgb = customPillColor,
+                        enabled = customColorsEnabled && !isDominantTheme,
                         onClick = { activeColorTarget = CustomColorTarget.PILL },
                     )
                 }
                 row {
                     CustomColorRow(
-                        title = "Icon color",
-                        summary = "Accent and player control icons",
+                        title = "Icons & Accents",
+                        summary =
+                            if (isDominantTheme) {
+                                automaticColorNotice
+                            } else {
+                                "Playback controls, switches, and accent icons"
+                            },
                         colorArgb = customIconColor,
-                        enabled = customColorsEnabled,
+                        enabled = customColorsEnabled && !isDominantTheme,
                         onClick = { activeColorTarget = CustomColorTarget.ICON },
                     )
                 }
                 row {
                     CustomColorRow(
-                        title = "Primary font color",
-                        summary = "Song titles and headings",
+                        title = "Primary Text",
+                        summary =
+                            if (isDominantTheme) {
+                                automaticColorNotice
+                            } else {
+                                "Song titles, headings, and main labels"
+                            },
                         colorArgb = customPrimaryFontColor,
-                        enabled = customColorsEnabled,
+                        enabled = customColorsEnabled && !isDominantTheme,
                         onClick = { activeColorTarget = CustomColorTarget.PRIMARY_FONT },
                     )
                 }
                 row {
                     CustomColorRow(
-                        title = "Secondary font color",
-                        summary = "Artist names and subtitles",
+                        title = "Secondary Text",
+                        summary =
+                            if (isDominantTheme) {
+                                automaticColorNotice
+                            } else {
+                                "Artist names, subtitles, and descriptions"
+                            },
                         colorArgb = customSecondaryFontColor,
-                        enabled = customColorsEnabled,
+                        enabled = customColorsEnabled && !isDominantTheme,
                         onClick = { activeColorTarget = CustomColorTarget.SECONDARY_FONT },
                     )
                 }
                 row {
                     CustomColorRow(
-                        title = "Now playing card color",
-                        summary = "Solid fill for the Now Playing album card",
+                        title = "Now Playing Card",
+                        summary =
+                            if (nowPlayingPlainCards) {
+                                "Solid fill for the Now Playing album card"
+                            } else {
+                                "Colored glass tint for the Now Playing album card"
+                            },
                         colorArgb = customNowPlayingCardColor,
                         enabled = customColorsEnabled,
                         onClick = { activeColorTarget = CustomColorTarget.NOW_PLAYING_CARD },
@@ -350,21 +414,26 @@ fun ThemeSettingsScreen(
                 }
                 row {
                     CustomColorRow(
-                        title = "Lyrics card color",
-                        summary = "Solid fill for the Now Playing lyrics card",
+                        title = "Lyrics Card",
+                        summary =
+                            when {
+                                isDominantTheme -> automaticColorNotice
+                                nowPlayingPlainCards -> "Solid fill for the Now Playing lyrics card"
+                                else -> "Colored glass tint for the Now Playing lyrics card"
+                            },
                         colorArgb = customLyricsCardColor,
-                        enabled = customColorsEnabled,
+                        enabled = customColorsEnabled && !isDominantTheme,
                         onClick = { activeColorTarget = CustomColorTarget.LYRICS_CARD },
                     )
                 }
                 row {
                     CustomColorRow(
-                        title = "Now playing bg color",
+                        title = "Now Playing Background",
                         summary =
-                            if (disableNowPlayingBlur) {
-                                "Solid background color for Now Playing"
-                            } else {
-                                "Enable \"Disable blur background\" to customize"
+                            when {
+                                disableNowPlayingBlur -> "Solid background color for Now Playing"
+                                customColorsEnabled -> "Option not available when Disable blur background is off"
+                                else -> "Enable \"Disable blur background\" to customize"
                             },
                         colorArgb = customNowPlayingBgColor,
                         enabled = customColorsEnabled && disableNowPlayingBlur,
@@ -377,6 +446,7 @@ fun ThemeSettingsScreen(
         activeColorTarget?.let { target ->
             val currentArgb =
                 when (target) {
+                    CustomColorTarget.APP_BG -> customAppBgColor
                     CustomColorTarget.PILL -> customPillColor
                     CustomColorTarget.ICON -> customIconColor
                     CustomColorTarget.PRIMARY_FONT -> customPrimaryFontColor
@@ -387,22 +457,38 @@ fun ThemeSettingsScreen(
                 }
             val dialogTitle =
                 when (target) {
-                    CustomColorTarget.PILL -> "Pill color"
-                    CustomColorTarget.ICON -> "Icon color"
-                    CustomColorTarget.PRIMARY_FONT -> "Primary font color"
-                    CustomColorTarget.SECONDARY_FONT -> "Secondary font color"
-                    CustomColorTarget.NOW_PLAYING_CARD -> "Now playing card color"
-                    CustomColorTarget.LYRICS_CARD -> "Lyrics card color"
-                    CustomColorTarget.NOW_PLAYING_BG -> "Now playing bg color"
+                    CustomColorTarget.APP_BG -> "App Background"
+                    CustomColorTarget.PILL -> "Pills & Glass Tint"
+                    CustomColorTarget.ICON -> "Icons & Accents"
+                    CustomColorTarget.PRIMARY_FONT -> "Primary Text"
+                    CustomColorTarget.SECONDARY_FONT -> "Secondary Text"
+                    CustomColorTarget.NOW_PLAYING_CARD -> "Now Playing Card"
+                    CustomColorTarget.LYRICS_CARD -> "Lyrics Card"
+                    CustomColorTarget.NOW_PLAYING_BG -> "Now Playing Background"
+                }
+            val pinnedColors =
+                if (target == CustomColorTarget.APP_BG) {
+                    listOf(
+                        BuiltInThemes.DEFAULT_DARK.colors.getBackgroundColor().toArgb(),
+                        BuiltInThemes.DEFAULT_LIGHT.colors.getBackgroundColor().toArgb(),
+                    )
+                } else {
+                    emptyList()
                 }
             CustomColorPickerDialog(
                 title = dialogTitle,
                 initialArgb = currentArgb ?: MaterialTheme.colorScheme.primary.toArgb(),
-                savedColors = savedCustomColors,
-                onSaveColor = viewModel::saveCustomColor,
-                onRemoveSavedColor = viewModel::removeSavedCustomColor,
+                pinnedColors = pinnedColors,
+                savedColors = savedTargetCustomColors[target.name].orEmpty(),
+                onSaveColor = { argb ->
+                    if (argb !in pinnedColors) {
+                        viewModel.saveCustomColor(target.name, argb)
+                    }
+                },
+                onRemoveSavedColor = { argb -> viewModel.removeSavedCustomColor(target.name, argb) },
                 onReset = {
                     when (target) {
+                        CustomColorTarget.APP_BG -> viewModel.setCustomAppBgColor(null)
                         CustomColorTarget.PILL -> viewModel.setCustomPillColor(null)
                         CustomColorTarget.ICON -> viewModel.setCustomIconColor(null)
                         CustomColorTarget.PRIMARY_FONT -> viewModel.setCustomPrimaryFontColor(null)
@@ -416,6 +502,7 @@ fun ThemeSettingsScreen(
                 onDismiss = { activeColorTarget = null },
                 onConfirm = { chosenArgb ->
                     when (target) {
+                        CustomColorTarget.APP_BG -> viewModel.setCustomAppBgColor(chosenArgb)
                         CustomColorTarget.PILL -> viewModel.setCustomPillColor(chosenArgb)
                         CustomColorTarget.ICON -> viewModel.setCustomIconColor(chosenArgb)
                         CustomColorTarget.PRIMARY_FONT -> viewModel.setCustomPrimaryFontColor(chosenArgb)
@@ -650,6 +737,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHalf(
 )
 
 private enum class CustomColorTarget {
+    APP_BG,
     PILL,
     ICON,
     PRIMARY_FONT,
@@ -703,6 +791,7 @@ private fun CustomColorRow(
 private fun CustomColorPickerDialog(
     title: String,
     initialArgb: Int,
+    pinnedColors: List<Int> = emptyList(),
     savedColors: List<Int>,
     onSaveColor: (Int) -> Unit,
     onRemoveSavedColor: (Int) -> Unit,
@@ -734,70 +823,92 @@ private fun CustomColorPickerDialog(
 
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.widthIn(max = if (isLandscape) 560.dp else 360.dp).padding(horizontal = Spacing.md),
-        title = { Text(title) },
-        text = {
-            if (isLandscape) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1.1f),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        PopupGlassSurface(
+            modifier =
+                Modifier
+                    .widthIn(max = if (isLandscape) 580.dp else 360.dp)
+                    .fillMaxWidth(0.92f),
+            shape = RoundedCornerShape(28.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Text(text = title, style = MaterialTheme.typography.headlineSmall)
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.Top,
                     ) {
                         ColorSvBox(
                             hue = hue,
                             saturation = saturation,
                             value = value,
-                            height = 132.dp,
+                            height = 164.dp,
+                            modifier = Modifier.weight(1.1f),
                             onChange = { s, v ->
                                 saturation = s
                                 value = v
                             },
                         )
+                        Column(
+                            modifier = Modifier.weight(0.9f),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            ColorPreviewSaveRow(
+                                currentArgb = currentArgb,
+                                hexText = hexText,
+                                savedCount = savedColors.size,
+                                onSaveColor = onSaveColor,
+                                hexAbove = true,
+                            )
+                            SavedColorsSection(
+                                pinnedColors = pinnedColors,
+                                savedColors = savedColors,
+                                currentArgb = currentArgb,
+                                onSelectSavedColor = { saved ->
+                                    val hsv = FloatArray(3)
+                                    AndroidColor.colorToHSV(saved, hsv)
+                                    hue = hsv[0]
+                                    saturation = hsv[1]
+                                    value = hsv[2]
+                                },
+                                onRemoveSavedColor = onRemoveSavedColor,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         ColorHueBar(
                             hue = hue,
                             hueColors = hueColors,
                             height = 22.dp,
+                            modifier = Modifier.weight(1.1f),
                             onHueChange = { hue = it },
                         )
+                        Row(
+                            modifier = Modifier.weight(0.9f),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = onReset) { Text("Default") }
+                            TextButton(onClick = onDismiss) { Text("Cancel") }
+                            TextButton(onClick = { onConfirm(currentArgb) }) { Text("Apply") }
+                        }
                     }
-                    Column(
-                        modifier = Modifier.weight(0.9f),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    ) {
-                        ColorPreviewSaveRow(
-                            currentArgb = currentArgb,
-                            hexText = hexText,
-                            savedColors = savedColors,
-                            onSaveColor = onSaveColor,
-                            hexAbove = true,
-                        )
-                        SavedColorsSection(
-                            savedColors = savedColors,
-                            currentArgb = currentArgb,
-                            onSelectSavedColor = { saved ->
-                                val hsv = FloatArray(3)
-                                AndroidColor.colorToHSV(saved, hsv)
-                                hue = hsv[0]
-                                saturation = hsv[1]
-                                value = hsv[2]
-                            },
-                            onRemoveSavedColor = onRemoveSavedColor,
-                        )
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                } else {
                     ColorPreviewSaveRow(
                         currentArgb = currentArgb,
                         hexText = hexText,
-                        savedColors = savedColors,
+                        savedCount = savedColors.size,
                         onSaveColor = onSaveColor,
                     )
                     ColorSvBox(
@@ -805,6 +916,7 @@ private fun CustomColorPickerDialog(
                         saturation = saturation,
                         value = value,
                         height = 170.dp,
+                        modifier = Modifier.fillMaxWidth(),
                         onChange = { s, v ->
                             saturation = s
                             value = v
@@ -814,9 +926,11 @@ private fun CustomColorPickerDialog(
                         hue = hue,
                         hueColors = hueColors,
                         height = 24.dp,
+                        modifier = Modifier.fillMaxWidth(),
                         onHueChange = { hue = it },
                     )
                     SavedColorsSection(
+                        pinnedColors = pinnedColors,
                         savedColors = savedColors,
                         currentArgb = currentArgb,
                         onSelectSavedColor = { saved ->
@@ -828,26 +942,26 @@ private fun CustomColorPickerDialog(
                         },
                         onRemoveSavedColor = onRemoveSavedColor,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = onReset) { Text("Default") }
+                        TextButton(onClick = onDismiss) { Text("Cancel") }
+                        TextButton(onClick = { onConfirm(currentArgb) }) { Text("Apply") }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(currentArgb) }) { Text("Apply") }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onReset) { Text("Default") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
 private fun ColorPreviewSaveRow(
     currentArgb: Int,
     hexText: String,
-    savedColors: List<Int>,
+    savedCount: Int,
     onSaveColor: (Int) -> Unit,
     hexAbove: Boolean = false,
 ) {
@@ -873,17 +987,14 @@ private fun ColorPreviewSaveRow(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            OutlinedButton(
-                onClick = { onSaveColor(currentArgb) },
-                enabled = savedColors.size < 5 || currentArgb in savedColors,
-            ) {
+            OutlinedButton(onClick = { onSaveColor(currentArgb) }) {
                 androidx.compose.material3.Icon(
                     Icons.Default.Add,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("Save (${savedColors.size}/5)")
+                Text(if (savedCount > 0) "Save ($savedCount)" else "Save")
             }
         }
     }
@@ -895,16 +1006,15 @@ private fun ColorSvBox(
     saturation: Float,
     value: Float,
     height: Dp,
+    modifier: Modifier = Modifier,
     onChange: (Float, Float) -> Unit,
 ) {
     val pureHueColor = Color(AndroidColor.HSVToColor(floatArrayOf(hue, 1f, 1f)))
     Canvas(
         modifier =
-            Modifier
-                .fillMaxWidth()
+            modifier
                 .height(height)
                 .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         onChange(
@@ -936,15 +1046,14 @@ private fun ColorHueBar(
     hue: Float,
     hueColors: List<Color>,
     height: Dp,
+    modifier: Modifier = Modifier,
     onHueChange: (Float) -> Unit,
 ) {
     Canvas(
         modifier =
-            Modifier
-                .fillMaxWidth()
+            modifier
                 .height(height)
                 .clip(CircleShape)
-                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         onHueChange((offset.x / size.width).coerceIn(0f, 1f) * 360f)
@@ -967,49 +1076,61 @@ private fun ColorHueBar(
 
 @Composable
 private fun SavedColorsSection(
+    pinnedColors: List<Int> = emptyList(),
     savedColors: List<Int>,
     currentArgb: Int,
     onSelectSavedColor: (Int) -> Unit,
     onRemoveSavedColor: (Int) -> Unit,
 ) {
-    if (savedColors.isEmpty()) return
+    val allColors = remember(pinnedColors, savedColors) { pinnedColors + savedColors.filter { it !in pinnedColors } }
+    if (allColors.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text("Saved colors", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            savedColors.take(5).forEach { saved ->
-                Box(contentAlignment = Alignment.TopEnd) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color(saved))
-                                .border(
-                                    width = if (saved == currentArgb) 2.dp else 1.dp,
-                                    color =
-                                        if (saved == currentArgb) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outline
-                                        },
-                                    shape = CircleShape,
-                                )
-                                .clickable { onSelectSavedColor(saved) },
-                    )
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .clickable { onRemoveSavedColor(saved) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.material3.Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Remove",
-                            modifier = Modifier.size(10.dp),
-                        )
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 88.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            allColors.chunked(5).forEach { rowColors ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    rowColors.forEach { saved ->
+                        val removable = saved !in pinnedColors
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(saved))
+                                        .border(
+                                            width = if (saved == currentArgb) 2.dp else 1.dp,
+                                            color =
+                                                if (saved == currentArgb) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.outline
+                                                },
+                                            shape = CircleShape,
+                                        )
+                                        .clickable { onSelectSavedColor(saved) },
+                            )
+                            if (removable) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .clickable { onRemoveSavedColor(saved) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove",
+                                        modifier = Modifier.size(10.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

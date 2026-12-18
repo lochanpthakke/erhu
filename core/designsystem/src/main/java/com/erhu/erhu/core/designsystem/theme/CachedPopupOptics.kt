@@ -98,6 +98,9 @@ internal fun Modifier.cachedPopupOptics(
     style: PopupGlassStyle,
     dark: Boolean,
     backdrop: GlassBackdrop,
+    tintColor: Color? = null,
+    edgeBoost: Float = 1f,
+    materialTint: Boolean = false,
 ): Modifier {
     var position by remember { mutableStateOf(Offset.Zero) }
     val moving = LocalPopupGlassInMotion.current
@@ -106,7 +109,7 @@ internal fun Modifier.cachedPopupOptics(
     return onGloballyPositioned {
         position = if (backdrop.screenCoordinates) it.positionOnScreen() else it.positionInRoot()
     }.drawWithCache {
-        val cache = popupOpticalCache(glass, style, dark, shader, contrast)
+        val cache = popupOpticalCache(glass, style, dark, shader, contrast, edgeBoost)
         var lastReady: Boolean? = null
         onDrawBehind {
             // Subscribe before the readiness guard so the first source recording invalidates this draw.
@@ -124,9 +127,12 @@ internal fun Modifier.cachedPopupOptics(
             }
             val outline = shape.createOutline(size, layoutDirection, this)
             if (ready) {
-                cache.draw(this, outline, backdrop, position, moving())
+                cache.draw(this, outline, backdrop, position, moving(), tintColor, materialTint)
             } else {
                 drawOutline(outline, if (dark) Color(0xFF202020) else Color(0xFFF5F5F5))
+                if (tintColor != null) {
+                    drawOutline(outline, tintColor)
+                }
             }
         }
     }
@@ -138,6 +144,7 @@ private fun CacheDrawScope.popupOpticalCache(
     dark: Boolean,
     shader: RuntimeShader?,
     contrast: RuntimeShader?,
+    edgeBoost: Float = 1f,
 ): CachedPopupOptics {
     val blur = style.blurDp.dp.toPx()
     val margin = ceil(blur * 2f + 24.dp.toPx()).toInt()
@@ -152,19 +159,21 @@ private fun CacheDrawScope.popupOpticalCache(
                 }
         }
     val optical = obtainGraphicsLayer().apply { topLeft = IntOffset(-margin, -margin) }
+    val reflectionAlpha = (style.reflectionAlpha * edgeBoost).coerceAtMost(0.24f)
+    val edgeAlpha = (style.edgeAlpha * edgeBoost).coerceAtMost(0.55f)
     val reflection =
         Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = style.reflectionAlpha), Color.Transparent),
+            listOf(Color.White.copy(alpha = reflectionAlpha), Color.Transparent),
             endY = size.height * 0.32f,
         )
     val rim =
         Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = style.edgeAlpha),
-                Color.White.copy(alpha = style.edgeAlpha * 0.15f),
+                Color.White.copy(alpha = edgeAlpha),
+                Color.White.copy(alpha = edgeAlpha * 0.15f),
                 Color.White.copy(
                     alpha =
-                        style.edgeAlpha * 0.5f,
+                        edgeAlpha * 0.5f,
                 ),
             ),
         )
@@ -185,6 +194,7 @@ private class CachedPopupOptics(
     private val radii = FloatArray(4)
     private var version = -1
     private var recordedPosition = Offset.Unspecified
+    private var recordedTint: Color? = null
     private var aperture = Rect.Zero
     private var rendered = false
 
@@ -194,19 +204,27 @@ private class CachedPopupOptics(
         backdrop: GlassBackdrop,
         position: Offset,
         moving: Boolean,
+        tintColor: Color? = null,
+        materialTint: Boolean = false,
     ) = with(scope) {
         val current = backdrop.contentVersion
         val offset = position - backdrop.sourceOffset
-        val sourceChanged = version != current || recordedPosition != offset
+        val effectiveMaterialTint = if (materialTint) tintColor else null
+        val sourceChanged = version != current || recordedPosition != offset || recordedTint != effectiveMaterialTint
         val refreshAllowed = !moving && !backdrop.frozen
-        if (!rendered || (refreshAllowed && sourceChanged)) updateBacking(backdrop, offset, current)
+        if (!rendered || (refreshAllowed && sourceChanged)) {
+            updateBacking(backdrop, offset, current, effectiveMaterialTint)
+        }
         val rounded = outline as? Outline.Rounded
         val rect = rounded?.roundRect?.let { Rect(it.left, it.top, it.right, it.bottom) } ?: Rect(Offset.Zero, size)
-        if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && aperture != rect) {
-            updateLens(rect, rounded, this)
+        if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (aperture != rect || sourceChanged)) {
+            updateLens(rect, rounded, this, effectiveMaterialTint)
         }
         drawLayer(optical)
         drawOutline(outline, Color(glass.panelFill))
+        if (tintColor != null && !materialTint) {
+            drawOutline(outline, tintColor)
+        }
         drawOutline(outline, reflection)
         drawOutline(outline, rim, style = Stroke(1.dp.toPx()))
     }
@@ -215,15 +233,20 @@ private class CachedPopupOptics(
         backdrop: GlassBackdrop,
         offset: Offset,
         current: Int,
+        materialTint: Color?,
     ) {
         diffusion.record(layerSize) {
             drawRect(Color(glass.backgroundGradient.first()))
             translate(margin - offset.x, margin - offset.y) { drawLayer(backdrop.layer) }
+            if (materialTint != null) {
+                drawRect(materialTint)
+            }
         }
         optical.record(layerSize) { drawLayer(diffusion) }
         rendered = true
         version = current
         recordedPosition = offset
+        recordedTint = materialTint
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -231,9 +254,17 @@ private class CachedPopupOptics(
         rect: Rect,
         rounded: Outline.Rounded?,
         scope: DrawScope,
+        materialTint: Color?,
     ) = with(scope) {
         radii.fill(rounded?.roundRect?.topLeftCornerRadius?.x ?: 0f)
         val band = minOf(rect.size.minDimension * 0.22f, 18.dp.toPx())
+        val baseEnv = Color(glass.backgroundGradient.first())
+        val lensEnv =
+            if (materialTint != null) {
+                androidx.compose.ui.graphics.lerp(baseEnv, materialTint.copy(alpha = 1f), 0.55f)
+            } else {
+                baseEnv
+            }
         val lens =
             EnvironmentLens(
                 origin = rect.topLeft + Offset(margin.toFloat(), margin.toFloat()),
@@ -247,7 +278,7 @@ private class CachedPopupOptics(
                 highlight = style.lensHighlight,
                 rimWidth = band * 0.3f,
                 shade = 0.06f,
-                environment = Color(glass.backgroundGradient.first()),
+                environment = lensEnv,
             )
         optical.renderEffect = environmentLensEffect(lens, checkNotNull(shader)).asComposeRenderEffect()
         aperture = rect

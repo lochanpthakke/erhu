@@ -24,6 +24,7 @@ interface ThemeRepository {
     val customPillColor: StateFlow<Int?>
     val customIconColor: StateFlow<Int?>
     val savedCustomColors: StateFlow<List<Int>>
+    val savedTargetCustomColors: StateFlow<Map<String, List<Int>>>
     val customPrimaryFontColor: StateFlow<Int?>
     val customSecondaryFontColor: StateFlow<Int?>
     val nowPlayingPlainCards: StateFlow<Boolean>
@@ -33,6 +34,8 @@ interface ThemeRepository {
     val customLyricsCardColor: StateFlow<Int?>
     val customNowPlayingBgColor: StateFlow<Int?>
     val glassTintEnabled: StateFlow<Boolean>
+    val customAppBgColor: StateFlow<Int?>
+    val overrideAppBgEnabled: StateFlow<Boolean>
     suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit>
     suspend fun setAutoDownloadLyrics(enabled: Boolean): AppResult<Unit>
     suspend fun setPortraitImmersiveMode(enabled: Boolean): AppResult<Unit>
@@ -42,6 +45,8 @@ interface ThemeRepository {
     suspend fun setCustomIconColor(argb: Int?): AppResult<Unit>
     suspend fun saveCustomColor(argb: Int): AppResult<Unit>
     suspend fun removeSavedCustomColor(argb: Int): AppResult<Unit>
+    suspend fun saveCustomColor(targetKey: String, argb: Int): AppResult<Unit>
+    suspend fun removeSavedCustomColor(targetKey: String, argb: Int): AppResult<Unit>
     suspend fun setCustomPrimaryFontColor(argb: Int?): AppResult<Unit>
     suspend fun setCustomSecondaryFontColor(argb: Int?): AppResult<Unit>
     suspend fun setNowPlayingPlainCards(enabled: Boolean): AppResult<Unit>
@@ -51,6 +56,8 @@ interface ThemeRepository {
     suspend fun setCustomLyricsCardColor(argb: Int?): AppResult<Unit>
     suspend fun setCustomNowPlayingBgColor(argb: Int?): AppResult<Unit>
     suspend fun setGlassTintEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setCustomAppBgColor(argb: Int?): AppResult<Unit>
+    suspend fun setOverrideAppBgEnabled(enabled: Boolean): AppResult<Unit>
     /**
      * The resolved app theme. For System Default this is Default Dark (no device
      * appearance is known here); the UI resolves it with [appThemeId].

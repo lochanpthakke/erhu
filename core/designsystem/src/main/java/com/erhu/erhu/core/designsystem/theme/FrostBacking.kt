@@ -58,8 +58,14 @@ private fun DrawScope.drawPreBlurred(
     if (!backdrop.hasContent || backdrop.isRecording) return
     backdrop.contentVersion
     val offset = surfaceOffset - backdrop.sourceOffset
+    val layerW = backdrop.layer.size.width.toFloat()
+    val layerH = backdrop.layer.size.height.toFloat()
+    // Cards extending past the screen edge (e.g. carousel neighbours) would otherwise shift the
+    // screen-sized backdrop layer off the card, exposing raw `environment` as a sharp vertical band.
+    val tx = if (layerW > 0f) (-offset.x).coerceIn((size.width - layerW).coerceAtMost(0f), 0f) else -offset.x
+    val ty = if (layerH > 0f) (-offset.y).coerceIn((size.height - layerH).coerceAtMost(0f), 0f) else -offset.y
     drawRect(environment)
-    traced(backdrop.frostSection) { translate(-offset.x, -offset.y) { drawLayer(backdrop.layer) } }
+    traced(backdrop.frostSection) { translate(tx, ty) { drawLayer(backdrop.layer) } }
     if (glass.frostDim > 0f) drawRect(Color.Black.copy(alpha = glass.frostDim))
     if (glass.frostLift > 0f) drawRect(Color.White.copy(alpha = glass.frostLift))
 }

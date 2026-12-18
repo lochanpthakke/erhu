@@ -58,12 +58,14 @@ internal fun popupGlassStyle(
 internal fun popupGlassTokens(
     dark: Boolean,
     value: Float,
+    appBgColor: Color? = null,
 ): GlassTokens {
     val style = popupGlassStyle(value, dark)
     val neutral = if (dark) Color.Black else Color.White
     val fill = neutral.copy(alpha = style.opacity).toArgb().toLong() and 0xFFFFFFFFL
+    val bgLong = appBgColor?.let { it.toArgb().toLong() and 0xFFFFFFFFL } ?: if (dark) 0xFF161616L else 0xFFF5F5F5L
     return GlassTokens(
-        backgroundGradient = listOf(if (dark) 0xFF161616L else 0xFFF5F5F5L),
+        backgroundGradient = listOf(bgLong),
         glowPrimary = 0L,
         glowSecondary = 0L,
         panelFill = fill,
@@ -135,9 +137,17 @@ fun Modifier.popupGlass(shape: Shape = RoundedCornerShape(28.dp)): Modifier =
 
 /** Permanent floating navigation samples screen content, never the shell that contains itself. */
 @Composable
-fun Modifier.liquidGlass(shape: Shape): Modifier {
-    if (LocalGlassTokens.current == null) return this
-    return sharedLiquidGlass(shape, LocalGlassBackdrop.current, true)
+fun Modifier.liquidGlass(
+    shape: Shape,
+    ignoreGlobalToggle: Boolean = false,
+    tintOverride: Color? = null,
+    tintAlpha: Float = 0.28f,
+    edgeBoost: Float = 1f,
+    materialTint: Boolean = false,
+): Modifier {
+    val active = if (ignoreGlobalToggle) LocalThemeGlassTokens.current != null else LocalGlassTokens.current != null
+    if (!active) return this
+    return sharedLiquidGlass(shape, LocalGlassBackdrop.current, true, tintOverride, tintAlpha, edgeBoost, materialTint)
 }
 
 @Composable
@@ -145,6 +155,10 @@ private fun Modifier.sharedLiquidGlass(
     shape: Shape,
     source: GlassBackdrop?,
     enabled: Boolean,
+    tintOverride: Color? = null,
+    tintAlpha: Float = 0.28f,
+    edgeBoost: Float = 1f,
+    materialTint: Boolean = false,
 ): Modifier {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.onSurface.luminance() > scheme.surface.luminance()
@@ -154,21 +168,24 @@ private fun Modifier.sharedLiquidGlass(
         onDispose { if (backdrop != null) backdrop.consumers-- }
     }
     val strength = LocalPopupGlassOpacity.current
-    val tokens = popupGlassTokens(dark, strength)
     val custom = LocalCustomColors.current
-    val customPill = custom.takeIf { it.enabled && it.glassTintEnabled }?.pillColor
+    val customAppBg = custom.takeIf { it.enabled && it.overrideAppBgEnabled }?.appBgColor
+    val tokens = popupGlassTokens(dark, strength, customAppBg)
+    val customPill = tintOverride ?: custom.takeIf { it.enabled && it.glassTintEnabled }?.pillColor
     if (backdrop == null) {
-        val neutral = customPill ?: if (dark) Color(0xFF202020) else Color(0xFFF5F5F5)
+        val neutral = customPill ?: customAppBg ?: if (dark) Color(0xFF202020) else Color(0xFFF5F5F5)
         return popupShapeLayer(shape, 4.dp).drawBehind {
             drawOutline(shape.createOutline(size, layoutDirection, this), neutral)
         }
     }
-    val glassModifier = popupShapeLayer(shape, 5.dp).cachedPopupOptics(shape, tokens, popupGlassStyle(strength, dark), dark, backdrop)
-    return if (customPill != null) {
-        glassModifier.drawBehind {
-            drawOutline(shape.createOutline(size, layoutDirection, this), customPill.copy(alpha = 0.28f))
-        }
-    } else {
-        glassModifier
-    }
+    return popupShapeLayer(shape, 5.dp).cachedPopupOptics(
+        shape = shape,
+        glass = tokens,
+        style = popupGlassStyle(strength, dark),
+        dark = dark,
+        backdrop = backdrop,
+        tintColor = customPill?.copy(alpha = tintAlpha),
+        edgeBoost = edgeBoost,
+        materialTint = materialTint,
+    )
 }

@@ -521,19 +521,28 @@ internal fun Modifier.nowPlayingSurface(
 ): Modifier {
     val custom = com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current
     val customCardColor = if (isLyricsCard) custom.lyricsCardColor else custom.nowPlayingCardColor
-    val solidColor =
-        when {
-            custom.enabled && customCardColor != null -> customCardColor
-            custom.plainCards ->
-                custom.takeIf { it.enabled }?.pillColor ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
-            else -> null
-        }
-    if (solidColor != null) {
+    if (custom.plainCards) {
+        val solidColor =
+            custom.takeIf { it.enabled }?.let { customCardColor ?: it.pillColor }
+                ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
         return clip(shape).background(solidColor)
     }
-    return if (LocalGlassTokens.current != null) {
-        val tint = if (colors.surface.luminance() > LIGHT_SURFACE_LUMINANCE) LIGHT_GLASS_TINT else DARK_GLASS_TINT
-        glassPanel(shape, level = GlassLevel.Strong, fill = colors.surface.copy(alpha = tint))
+    val glass = com.erhu.erhu.core.designsystem.theme.LocalThemeGlassTokens.current
+    return if (glass != null) {
+        val glassFilm =
+            custom.takeIf { it.enabled }?.let {
+                (if (isLyricsCard) it.lyricsCardColor else it.nowPlayingCardColor)
+                    ?: if (it.glassTintEnabled) it.pillColor else null
+            }
+        val fill =
+            if (glassFilm != null) {
+                glassFilm.copy(alpha = if (custom.disableNowPlayingBlur) 0.34f else 0.45f)
+            } else {
+                val baseTint = if (colors.surface.luminance() > LIGHT_SURFACE_LUMINANCE) LIGHT_GLASS_TINT else DARK_GLASS_TINT
+                val effectiveTint = if (custom.disableNowPlayingBlur) (baseTint - 0.18f).coerceAtLeast(0.45f) else baseTint
+                colors.surface.copy(alpha = effectiveTint)
+            }
+        glassPanel(shape, level = GlassLevel.Strong, fill = fill, material = glass)
     } else {
         clip(shape).background(Brush.verticalGradient(colors.gradient))
     }

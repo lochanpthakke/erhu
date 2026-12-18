@@ -106,6 +106,13 @@ message PlaybackStateProto {
   int32 custom_lyrics_card_color = 62;
   int32 custom_now_playing_bg_color = 63;
   bool glass_tint_enabled = 64;
+  map<string, SavedColorListProto> saved_target_custom_colors = 65;
+  int32 custom_app_bg_color = 66;
+  bool override_app_bg_enabled = 67;
+}
+
+message SavedColorListProto {
+  repeated int32 colors = 1;
 }
 
 message LyricsTimingAdjustmentProto {

@@ -100,8 +100,10 @@ internal val isBackdropBlurSupported: Boolean
 fun Modifier.glassBackdropSource(
     backdrop: GlassBackdrop,
     enabled: Boolean = true,
+    ignoreGlobalToggle: Boolean = false,
 ): Modifier {
-    if (!enabled || LocalGlassTokens.current == null || !isBackdropBlurSupported) return this
+    val active = if (ignoreGlobalToggle) LocalThemeGlassTokens.current != null else LocalGlassTokens.current != null
+    if (!enabled || !active || !isBackdropBlurSupported) return this
     return this
         .onGloballyPositioned { backdrop.sourceOffset = if (backdrop.screenCoordinates) it.positionOnScreen() else it.positionInRoot() }
         .drawWithContent {

@@ -390,14 +390,20 @@ fun NowPlayingScreen(
                     drawRect(opaquePlayerBackground.copy(alpha = reveal))
                 },
         )
-        if (!customColors.disableNowPlayingBlur) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .revealWithPlayer(transition, start = 0f, end = BACKDROP_REVEAL_END, rise = 0.dp)
-                        .glassBackdropSource(artworkBackdrop),
-            ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .revealWithPlayer(transition, start = 0f, end = BACKDROP_REVEAL_END, rise = 0.dp)
+                    .glassBackdropSource(
+                        backdrop = artworkBackdrop,
+                        enabled = !customColors.plainCards,
+                        ignoreGlobalToggle = true,
+                    ),
+        ) {
+            if (customColors.disableNowPlayingBlur) {
+                Box(modifier = Modifier.fillMaxSize().background(opaquePlayerBackground))
+            } else {
                 // The neighbours' backdrops are rendered ahead, so a skip never blurs live mid-animation.
                 GlassArtworkBackdrop(song = song, upcoming = listOf(playbackState.nextSong, playbackState.previousSong))
             }
@@ -710,22 +716,21 @@ fun NowPlayingScreen(
                 onClose = { showAudioDetails = false },
             )
         }
-    }
-
-    queueSheetPage?.let { page ->
-        QueueSheet(
-            playbackState = playbackState,
-            playbackRepository = playbackRepository,
-            lyrics = lyrics.value,
-            position = position,
-            isPlaying = isPlaying,
-            onSaveQueueAsPlaylist = onSaveQueueAsPlaylist,
-            extras = extras,
-            initialPage = page,
-            pages = queueSheetPages,
-            onDismiss = { queueSheetPage = null },
-            lyricsActions = lyricsActions,
-        )
+        queueSheetPage?.let { page ->
+            QueueSheet(
+                playbackState = playbackState,
+                playbackRepository = playbackRepository,
+                lyrics = lyrics.value,
+                position = position,
+                isPlaying = isPlaying,
+                onSaveQueueAsPlaylist = onSaveQueueAsPlaylist,
+                extras = extras,
+                initialPage = page,
+                pages = queueSheetPages,
+                onDismiss = { queueSheetPage = null },
+                lyricsActions = lyricsActions,
+            )
+        }
     }
 }
 

@@ -54,6 +54,7 @@ import com.erhu.erhu.core.designsystem.foundation.IconSize
 import com.erhu.erhu.core.designsystem.foundation.Radius
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
+import com.erhu.erhu.core.designsystem.theme.LocalIsDominantColorTheme
 import com.erhu.erhu.core.model.Song
 
 /**
@@ -196,9 +197,16 @@ internal fun LyricsSurfaceTheme(
     content: @Composable () -> Unit,
 ) {
     val custom = LocalCustomColors.current
-    val primaryFont = custom.takeIf { it.enabled }?.primaryFontColor ?: colors.content
-    val secondaryFont = custom.takeIf { it.enabled }?.secondaryFontColor ?: colors.secondary
-    val accentColor = custom.takeIf { it.enabled }?.iconColor ?: colors.accent
+    val isDominantTheme = LocalIsDominantColorTheme.current
+    val primaryFont =
+        custom.takeIf { it.enabled }?.primaryFontColor
+            ?: if (isDominantTheme) MaterialTheme.colorScheme.onSurface else colors.content
+    val secondaryFont =
+        custom.takeIf { it.enabled }?.secondaryFontColor
+            ?: if (isDominantTheme) MaterialTheme.colorScheme.onSurfaceVariant else colors.secondary
+    val accentColor =
+        custom.takeIf { it.enabled }?.iconColor
+            ?: if (isDominantTheme) MaterialTheme.colorScheme.primary else colors.accent
     val scheme =
         MaterialTheme.colorScheme.copy(
             surface = colors.surface,

@@ -17,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.designsystem.skin.SkinManifest
 import com.erhu.erhu.core.designsystem.widget.WidgetSkinConfig
@@ -36,9 +38,16 @@ data class CustomColors(
     val lyricsCardColor: Color? = null,
     val nowPlayingBgColor: Color? = null,
     val glassTintEnabled: Boolean = false,
+    val appBgColor: Color? = null,
+    val overrideAppBgEnabled: Boolean = false,
 )
 
 val LocalCustomColors = staticCompositionLocalOf { CustomColors() }
+
+val LocalIsDominantColorTheme = staticCompositionLocalOf { false }
+
+/** Theme-derived glass tokens independent of the global Glass Effect toggle (used by Now Playing cards). */
+val LocalThemeGlassTokens = staticCompositionLocalOf<GlassTokens?> { null }
 val LocalErhuColors = staticCompositionLocalOf { BuiltInThemes.DEFAULT_DARK.colors }
 val LocalErhuShapes = staticCompositionLocalOf { BuiltInThemes.DEFAULT_DARK.shapes }
 val LocalErhuSkin = staticCompositionLocalOf<SkinManifest?> { null }
@@ -118,37 +127,78 @@ fun ErhuTheme(
     // Effect on, floating surfaces become glass tinted by this theme's own
     // environment, and container roles are frosted. Off, the exact scheme above.
     // Skins draw their own chrome and are left alone.
-    val glass =
-        remember(themeManifest, skinManifest, glassEffectEnabled) {
-            if (glassEffectEnabled && ErhuGlass.isSupported && skinManifest == null) {
-                themeManifest.glass ?: GlassTokens.derivedFrom(
-                    colors,
-                    themeManifest.isDark,
-                    // Artwork-coloured themes get tinted glass; every other theme keeps clear glass.
-                    tinted = themeManifest.id == BuiltInThemes.DOMINANT_COLOR_ID,
+    val customAppBg = if (customColors.enabled && customColors.overrideAppBgEnabled) customColors.appBgColor else null
+    val effectiveColors =
+        if (customAppBg != null) {
+            val isLightBg = customAppBg.luminance() > 0.5f
+            val bgLong = customAppBg.toArgb().toLong() and 0xFFFFFFFFL
+            val surfaceLong = lerp(customAppBg, if (isLightBg) Color.Black else Color.White, 0.04f).toArgb().toLong() and 0xFFFFFFFFL
+            colors.copy(
+                background = bgLong,
+                surface = surfaceLong,
+            )
+        } else {
+            colors
+        }
+    val effectiveIsDark = if (customAppBg != null) customAppBg.luminance() <= 0.5f else themeManifest.isDark
+    val themeGlassTokens =
+        remember(themeManifest, skinManifest, effectiveColors, effectiveIsDark, customColors.glassTintEnabled) {
+            if (ErhuGlass.isSupported && skinManifest == null) {
+                (if (customAppBg == null) themeManifest.glass else null) ?: GlassTokens.derivedFrom(
+                    effectiveColors,
+                    effectiveIsDark,
+                    // Artwork-coloured themes get tinted glass only when Glass tint is enabled.
+                    tinted = themeManifest.id == BuiltInThemes.DOMINANT_COLOR_ID && customColors.glassTintEnabled,
                 )
             } else {
                 null
             }
         }
+    val glass = if (glassEffectEnabled) themeGlassTokens else null
+    val isDominantTheme = themeManifest.id == BuiltInThemes.DOMINANT_COLOR_ID
+    val effectiveCustomColors =
+        if (isDominantTheme) {
+            customColors.copy(
+                pillColor = null,
+                iconColor = null,
+                primaryFontColor = null,
+                secondaryFontColor = null,
+                lyricsCardColor = null,
+            )
+        } else {
+            customColors
+        }
     val customBaseColorScheme =
-        remember(baseColorScheme, customColors, glass) {
-            if (!customColors.enabled) {
+        remember(baseColorScheme, effectiveCustomColors, glass, isDominantTheme) {
+            if (!effectiveCustomColors.enabled) {
                 baseColorScheme
             } else {
-                val pill = if (glass == null) customColors.pillColor else null
-                val icon = customColors.iconColor
-                val primaryFont = customColors.primaryFontColor
-                val secondaryFont = customColors.secondaryFontColor
+                val pill = if (glass == null) effectiveCustomColors.pillColor else null
+                val icon = effectiveCustomColors.iconColor
+                val primaryFont = effectiveCustomColors.primaryFontColor
+                val secondaryFont = effectiveCustomColors.secondaryFontColor
+                val appBg = if (effectiveCustomColors.overrideAppBgEnabled) effectiveCustomColors.appBgColor else null
+                val isLightAppBg = appBg != null && appBg.luminance() > 0.5f
+                val derivedSurface =
+                    appBg?.let { androidx.compose.ui.graphics.lerp(it, if (isLightAppBg) Color.Black else Color.White, 0.04f) }
+                val derivedSurfaceVariant =
+                    appBg?.let { androidx.compose.ui.graphics.lerp(it, if (isLightAppBg) Color.Black else Color.White, 0.10f) }
+                val derivedInk =
+                    if (isDominantTheme) null else appBg?.let { if (isLightAppBg) Color(0xFF171717) else Color(0xFFF3F3F3) }
+                val derivedSecondaryInk =
+                    if (isDominantTheme) null else appBg?.let { if (isLightAppBg) Color(0xFF525252) else Color(0xFFB3B3B3) }
                 baseColorScheme.copy(
                     primary = icon ?: baseColorScheme.primary,
                     onPrimary = icon?.let { if (it.luminance() > 0.5f) Color(0xFF121212) else Color.White } ?: baseColorScheme.onPrimary,
                     primaryContainer = pill ?: baseColorScheme.primaryContainer,
                     onPrimaryContainer = pill?.let { if (it.luminance() > 0.5f) Color(0xFF121212) else Color.White } ?: baseColorScheme.onPrimaryContainer,
-                    surfaceVariant = pill ?: baseColorScheme.surfaceVariant,
-                    onBackground = primaryFont ?: baseColorScheme.onBackground,
-                    onSurface = primaryFont ?: baseColorScheme.onSurface,
-                    onSurfaceVariant = secondaryFont ?: baseColorScheme.onSurfaceVariant,
+                    background = appBg ?: baseColorScheme.background,
+                    surface = derivedSurface ?: baseColorScheme.surface,
+                    surfaceVariant = pill ?: derivedSurfaceVariant ?: baseColorScheme.surfaceVariant,
+                    onBackground = primaryFont ?: derivedInk ?: baseColorScheme.onBackground,
+                    onSurface = primaryFont ?: derivedInk ?: baseColorScheme.onSurface,
+                    onSurfaceVariant = secondaryFont ?: derivedSecondaryInk ?: baseColorScheme.onSurfaceVariant,
+                    outline = derivedInk?.copy(alpha = 0.25f) ?: baseColorScheme.outline,
                 )
             }
         }
@@ -170,9 +220,11 @@ fun ErhuTheme(
         LocalErhuSkin provides skinManifest,
         LocalErhuWidgetConfig provides (skinManifest?.widgetConfig ?: themeManifest.widgetConfig),
         LocalGlassTokens provides glass,
+        LocalThemeGlassTokens provides themeGlassTokens,
         LocalMenuGlassTokens provides glass,
         LocalPlainColorScheme provides customBaseColorScheme,
-        LocalCustomColors provides customColors,
+        LocalCustomColors provides effectiveCustomColors,
+        LocalIsDominantColorTheme provides isDominantTheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

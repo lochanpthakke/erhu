@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.graphics.luminance
 import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
+import com.erhu.erhu.core.designsystem.theme.LocalIsDominantColorTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -268,14 +269,25 @@ internal fun CarouselCard(
             }
         } else {
             val playTrackLabel = stringResource(R.string.player_cd_play_track)
-            val select = if (!selectable) Modifier else Modifier.clickable(onClickLabel = playTrackLabel, onClick = onSelect)
+            val selectInteraction = remember { MutableInteractionSource() }
+            val select =
+                if (!selectable) {
+                    Modifier
+                } else {
+                    Modifier.clickable(
+                        interactionSource = selectInteraction,
+                        indication = null,
+                        onClickLabel = playTrackLabel,
+                        onClick = onSelect,
+                    )
+                }
             Column(
                 modifier =
                     Modifier
                         .width(artSide + CARD_PADDING * 2)
-                        .then(select)
                         .carouselCardSurface(colors, CARD_SHAPE, infoTop = CARD_PADDING + artSide)
                         .clip(CARD_SHAPE)
+                        .then(select)
                         .drawWithContent {
                             drawContent()
                             val dim = abs(distance()).coerceAtMost(1f) * SIDE_CARD_DIM
@@ -487,18 +499,21 @@ internal fun TransportControls(
             Slot {
                 val playInteraction = rememberInteraction()
                 val isLightScreen = MaterialTheme.colorScheme.background.luminance() > 0.5f
+                val isDominantTheme = LocalIsDominantColorTheme.current
                 val customColors = LocalCustomColors.current
                 val customAccent = customColors.takeIf { it.enabled }?.iconColor
                 val playCircleColor =
                     when {
                         isLightScreen -> Color.White
                         customAccent != null -> MaterialTheme.colorScheme.surfaceVariant
+                        isDominantTheme -> MaterialTheme.colorScheme.surfaceVariant
                         else -> MaterialTheme.colorScheme.primary
                     }
                 val playGlyphColor =
                     when {
                         customAccent != null -> customAccent
                         isLightScreen -> Color(0xFF121212)
+                        isDominantTheme -> MaterialTheme.colorScheme.onSurface
                         else -> MaterialTheme.colorScheme.onPrimary
                     }
                 FilledIconButton(

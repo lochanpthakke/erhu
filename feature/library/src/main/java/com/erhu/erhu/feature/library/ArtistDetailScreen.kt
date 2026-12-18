@@ -3,6 +3,8 @@ package com.erhu.erhu.feature.library
 import com.erhu.erhu.core.designsystem.component.metadataMarquee
 import com.erhu.erhu.core.model.MetadataTextField
 
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -525,11 +527,17 @@ private fun ArtistHero(
                 page.copy(alpha = t * t * (SMOOTHSTEP_A - SMOOTHSTEP_B * t))
             }
         }
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val heroSizeModifier =
+        if (isLandscape) {
+            Modifier.fillMaxWidth().height((configuration.screenHeightDp.dp * 0.36f).coerceAtLeast(160.dp))
+        } else {
+            Modifier.fillMaxWidth().aspectRatio(1f)
+        }
     Box(
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
+            heroSizeModifier
                 .clipToBounds()
                 .clickable(onClickLabel = stringResource(CommonR.string.artist_cd_change_image), onClick = onArtworkClick),
     ) {

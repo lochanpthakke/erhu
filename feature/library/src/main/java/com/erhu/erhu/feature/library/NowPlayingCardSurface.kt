@@ -36,6 +36,9 @@ import com.erhu.erhu.core.designsystem.theme.glassPanel
 /** Glass tint around the artwork: the frost and the backdrop's colours show through. */
 private const val GLASS_RING_ALPHA = 0.4f
 
+/** Clearer glass ring over a solid (blur-disabled) background so the card stays visibly glassy without washing out. */
+private const val SOLID_BG_GLASS_RING_ALPHA = 0.36f
+
 /** Behind the text the tint is at least this dense, more if the backdrop could get too close to the text. */
 private const val GLASS_TEXT_MIN_ALPHA = 0.62f
 
@@ -46,10 +49,6 @@ private const val ALPHA_STEP = 0.02f
 
 /** Where the text tint has fully arrived, below the top of the text area. */
 private val TEXT_TINT_FADE = 18.dp
-
-/** The soft shade the artwork casts on the text area. */
-private val SEPARATION_DEPTH = 14.dp
-private const val SEPARATION_ALPHA = 0.16f
 
 /** Restrained light along the upper edge. */
 private val UPPER_LIGHT_DEPTH = 22.dp
@@ -85,32 +84,59 @@ internal fun Modifier.carouselCardSurface(
     infoTop: Dp,
 ): Modifier {
     val custom = com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current
-    val solidColor =
-        when {
-            custom.enabled && custom.nowPlayingCardColor != null -> custom.nowPlayingCardColor
-            custom.plainCards ->
-                custom.takeIf { it.enabled }?.pillColor ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
-            else -> null
-        }
-    if (solidColor != null) {
+    if (custom.plainCards) {
+        val solidColor =
+            custom.takeIf { it.enabled }?.nowPlayingCardColor
+                ?: custom.takeIf { it.enabled }?.pillColor
+                ?: androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
         return clip(shape).drawWithCache {
             onDrawBehind { drawRect(solidColor) }
         }
     }
-    val glass = LocalGlassTokens.current
+    val glass = com.erhu.erhu.core.designsystem.theme.LocalThemeGlassTokens.current
     val lightText = colors.content.luminance() > HALF_LUMINANCE
     if (glass == null) {
         return clip(shape).cardLayers(shape, colors, bodyAlpha = 1f, textAlpha = 1f, infoTop = infoTop, lightText = lightText)
     }
     val frosted = LocalGlassBackdrop.current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val ring = if (frosted) GLASS_RING_ALPHA else UNFROSTED_ALPHA
-    val textAlpha =
-        remember(glass, colors.content, colors.cardGradient, ring, frosted) {
-            glassTextAlpha(glass, colors, ring, frosted)
+    val solidBg = frosted && custom.disableNowPlayingBlur
+    val ring =
+        when {
+            solidBg -> SOLID_BG_GLASS_RING_ALPHA
+            frosted -> GLASS_RING_ALPHA
+            else -> UNFROSTED_ALPHA
         }
+    val glassFilm =
+        custom.takeIf { it.enabled }?.let {
+            it.nowPlayingCardColor ?: if (it.glassTintEnabled) it.pillColor else null
+        }
+    val effectiveColors =
+        if (glassFilm != null) {
+            colors.copy(
+                cardGradient = colors.cardGradient.map { lerp(it, glassFilm, 0.6f) },
+                rim = lerp(colors.rim, glassFilm, 0.45f),
+            )
+        } else {
+            colors
+        }
+    val textAlpha =
+        remember(glass, effectiveColors.content, effectiveColors.cardGradient, ring, frosted) {
+            glassTextAlpha(glass, effectiveColors, ring, frosted)
+        }
+    val panelFill = glassFilm?.copy(alpha = if (solidBg) 0.22f else 0.18f) ?: Color.White.copy(alpha = 0f)
     // The panel brings the frost, the floating shadow and the material's own light; the tint is drawn here.
-    return glassPanel(shape, level = GlassLevel.Strong, outlined = false, fill = Color.White.copy(alpha = 0f))
-        .cardLayers(shape, colors, bodyAlpha = ring, textAlpha = textAlpha, infoTop = infoTop, lightText = lightText)
+    // Use one uniform opacity across the entire card so there is no visible shadow or washed-out band
+    // where the artwork meets the metadata area.
+    return glassPanel(shape, level = GlassLevel.Strong, outlined = false, fill = panelFill, material = glass)
+        .cardLayers(
+            shape = shape,
+            colors = effectiveColors,
+            bodyAlpha = textAlpha,
+            textAlpha = textAlpha,
+            infoTop = infoTop,
+            lightText = lightText,
+            upperLightAlpha = if (solidBg) 0.06f else UPPER_LIGHT_ALPHA,
+        )
 }
 
 /**
@@ -125,6 +151,7 @@ private fun Modifier.cardLayers(
     textAlpha: Float,
     infoTop: Dp,
     lightText: Boolean,
+    upperLightAlpha: Float = UPPER_LIGHT_ALPHA,
 ): Modifier =
     drawWithCache {
         val height = size.height
@@ -137,9 +164,8 @@ private fun Modifier.cardLayers(
         val shadeScale = if (lightText) 1f else DARK_TEXT_SHADE_SCALE
         val top = infoTop.toPx()
         val fade = TEXT_TINT_FADE.toPx() / 2
-        val shade = Color.Black.copy(alpha = SEPARATION_ALPHA * shadeScale)
         val lower = Color.Black.copy(alpha = LOWER_SHADE_ALPHA * shadeScale)
-        val light = Color.White.copy(alpha = UPPER_LIGHT_ALPHA)
+        val light = Color.White.copy(alpha = upperLightAlpha)
         // The extra tint that brings the body behind the text up to textAlpha (none when opaque).
         val extra = if (bodyAlpha >= 1f) 0f else 1f - (1f - textAlpha) / (1f - bodyAlpha)
         val textMiddle = colors.cardGradient[1].copy(alpha = extra.coerceAtLeast(0f))
@@ -150,7 +176,6 @@ private fun Modifier.cardLayers(
                 // Bottom to top, in drawing order.
                 VerticalBand(top - fade to textMiddle.copy(alpha = 0f), top + fade to textMiddle, height to textEnd),
                 VerticalBand(0f to light, UPPER_LIGHT_DEPTH.toPx() to light.copy(alpha = 0f)),
-                VerticalBand(top - 1f to shade.copy(alpha = 0f), top to shade, top + SEPARATION_DEPTH.toPx() to shade.copy(alpha = 0f)),
                 VerticalBand(height * LOWER_SHADE_START to lower.copy(alpha = 0f), height to lower),
             )
         val rimBrush =

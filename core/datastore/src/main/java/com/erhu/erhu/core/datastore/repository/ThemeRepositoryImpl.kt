@@ -61,6 +61,11 @@ class ThemeRepositoryImpl
         override val savedCustomColors = dataStore.data.map { it.savedCustomColorsList }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
 
+        override val savedTargetCustomColors =
+            dataStore.data
+                .map { proto -> proto.savedTargetCustomColorsMap.mapValues { it.value.colorsList } }
+                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyMap())
+
         override val customPrimaryFontColor = dataStore.data.map { it.customPrimaryFontColor.takeIf { c -> c != 0 } }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
 
@@ -86,6 +91,12 @@ class ThemeRepositoryImpl
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
 
         override val glassTintEnabled = dataStore.data.map { it.glassTintEnabled }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+        override val customAppBgColor = dataStore.data.map { it.customAppBgColor.takeIf { c -> c != 0 } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+        override val overrideAppBgEnabled = dataStore.data.map { it.overrideAppBgEnabled }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
         val nowPlayingBackgroundFollowsTheme: StateFlow<Boolean> =
@@ -138,7 +149,7 @@ class ThemeRepositoryImpl
 
         override suspend fun saveCustomColor(argb: Int): AppResult<Unit> = appResultOf {
             dataStore.updateData { proto ->
-                val updated = (listOf(argb) + proto.savedCustomColorsList.filter { it != argb }).take(5)
+                val updated = listOf(argb) + proto.savedCustomColorsList.filter { it != argb }
                 proto.toBuilder().clearSavedCustomColors().addAllSavedCustomColors(updated).build()
             }
             Unit
@@ -148,6 +159,34 @@ class ThemeRepositoryImpl
             dataStore.updateData { proto ->
                 val updated = proto.savedCustomColorsList.filter { it != argb }
                 proto.toBuilder().clearSavedCustomColors().addAllSavedCustomColors(updated).build()
+            }
+            Unit
+        }
+
+        override suspend fun saveCustomColor(targetKey: String, argb: Int): AppResult<Unit> = appResultOf {
+            dataStore.updateData { proto ->
+                val existing = proto.savedTargetCustomColorsMap[targetKey]?.colorsList.orEmpty()
+                val updated = listOf(argb) + existing.filter { it != argb }
+                val listProto =
+                    com.erhu.erhu.core.datastore.proto.SavedColorListProto
+                        .newBuilder()
+                        .addAllColors(updated)
+                        .build()
+                proto.toBuilder().putSavedTargetCustomColors(targetKey, listProto).build()
+            }
+            Unit
+        }
+
+        override suspend fun removeSavedCustomColor(targetKey: String, argb: Int): AppResult<Unit> = appResultOf {
+            dataStore.updateData { proto ->
+                val existing = proto.savedTargetCustomColorsMap[targetKey]?.colorsList.orEmpty()
+                val updated = existing.filter { it != argb }
+                val listProto =
+                    com.erhu.erhu.core.datastore.proto.SavedColorListProto
+                        .newBuilder()
+                        .addAllColors(updated)
+                        .build()
+                proto.toBuilder().putSavedTargetCustomColors(targetKey, listProto).build()
             }
             Unit
         }
@@ -174,6 +213,16 @@ class ThemeRepositoryImpl
 
         override suspend fun setDisableLandscapeGlow(enabled: Boolean): AppResult<Unit> = appResultOf {
             dataStore.updateData { it.toBuilder().setDisableLandscapeGlow(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setCustomAppBgColor(argb: Int?): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setCustomAppBgColor(argb ?: 0).build() }
+            Unit
+        }
+
+        override suspend fun setOverrideAppBgEnabled(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setOverrideAppBgEnabled(enabled).build() }
             Unit
         }
 

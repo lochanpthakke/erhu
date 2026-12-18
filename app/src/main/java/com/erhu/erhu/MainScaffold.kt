@@ -261,6 +261,8 @@ fun MainScaffold(
     val customLyricsCardArgb by themeViewModel.customLyricsCardColor.collectAsState()
     val customNowPlayingBgArgb by themeViewModel.customNowPlayingBgColor.collectAsState()
     val glassTintEnabled by themeViewModel.glassTintEnabled.collectAsState()
+    val customAppBgArgb by themeViewModel.customAppBgColor.collectAsState()
+    val overrideAppBgEnabled by themeViewModel.overrideAppBgEnabled.collectAsState()
     val customColors =
         remember(
             customColorsEnabled,
@@ -275,6 +277,8 @@ fun MainScaffold(
             customLyricsCardArgb,
             customNowPlayingBgArgb,
             glassTintEnabled,
+            customAppBgArgb,
+            overrideAppBgEnabled,
         ) {
             com.erhu.erhu.core.designsystem.theme.CustomColors(
                 enabled = customColorsEnabled,
@@ -289,6 +293,8 @@ fun MainScaffold(
                 lyricsCardColor = customLyricsCardArgb?.let { Color(it) },
                 nowPlayingBgColor = customNowPlayingBgArgb?.let { Color(it) },
                 glassTintEnabled = glassTintEnabled,
+                appBgColor = customAppBgArgb?.let { Color(it) },
+                overrideAppBgEnabled = overrideAppBgEnabled,
             )
         }
     val selectedThemeId by themeViewModel.appThemeId.collectAsState()
@@ -327,6 +333,9 @@ fun MainScaffold(
                             mainColor = colors.primary,
                             accentColor = colors.accentColor,
                             isGradient = false,
+                            secondaryAccentColor = colors.secondaryAccentColor,
+                            tertiaryAccentColor = colors.tertiaryAccentColor,
+                            isAchromatic = colors.isAchromatic,
                         )
                 }
         }
@@ -654,7 +663,11 @@ fun MainScaffold(
                                     modifier =
                                         Modifier
                                             .fillMaxSize()
-                                            .then(if (landscapeSplit) Modifier.glassBackdropSource(splitBackdrop) else Modifier)
+                                            .glassBackdropSource(
+                                                backdrop = splitBackdrop,
+                                                enabled = landscapeSplit && !nowPlayingPlainCards,
+                                                ignoreGlobalToggle = true,
+                                            )
                                             .drawBehind {
                                                 drawRect(splitBgColor)
                                                 if (splitGlowActive) {

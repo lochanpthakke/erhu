@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -316,9 +317,9 @@ fun LandscapeNowPlayingCard(
     val isPlaying =
         playbackState.status == PlaybackStatus.PLAYING ||
             playbackState.status == PlaybackStatus.BUFFERING
-    val glass = ErhuGlass.isActive
     val custom = com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current
-    val usePlainCard = custom.plainCards || (custom.enabled && custom.nowPlayingCardColor != null)
+    val usePlainCard = custom.plainCards
+    val cardGlass = !usePlainCard && com.erhu.erhu.core.designsystem.theme.LocalThemeGlassTokens.current != null
     val plainCardColor =
         custom.takeIf { it.enabled }?.nowPlayingCardColor
             ?: custom.takeIf { it.enabled }?.pillColor
@@ -363,14 +364,33 @@ fun LandscapeNowPlayingCard(
         shape = shape,
         colors =
             CardDefaults.cardColors(
-                containerColor = if (usePlainCard) plainCardColor else ErhuGlass.containerColor(MaterialTheme.colorScheme.surfaceVariant),
+                containerColor = if (cardGlass) androidx.compose.ui.graphics.Color.Transparent else if (usePlainCard) plainCardColor else MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (glass && !usePlainCard) 0.dp else BottomChrome.elevation),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (cardGlass) 0.dp else BottomChrome.elevation),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!usePlainCard && glass) {
-                Box(modifier = Modifier.matchParentSize().liquidGlass(shape))
+            if (cardGlass) {
+                val dark = MaterialTheme.colorScheme.onSurface.luminance() > MaterialTheme.colorScheme.surface.luminance()
+                val customTint =
+                    custom.takeIf { it.enabled }?.let {
+                        it.nowPlayingCardColor ?: if (it.glassTintEnabled) it.pillColor else null
+                    }
+                val cardTint = customTint ?: if (dark) androidx.compose.ui.graphics.Color.Black else null
+                val cardTintAlpha = if (customTint != null) 0.34f else 0.36f
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .liquidGlass(
+                                shape = shape,
+                                ignoreGlobalToggle = true,
+                                tintOverride = cardTint,
+                                tintAlpha = cardTintAlpha,
+                                edgeBoost = 1.25f,
+                                materialTint = true,
+                            ),
+                )
             }
             if (contentReveal < 1f) {
                 LandscapeCardSkeleton(

@@ -325,19 +325,13 @@ private fun QueuePage(
     onSaveAsPlaylist: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = playbackState.currentIndex.coerceAtLeast(0))
     val latestQueue by rememberUpdatedState(playbackState.queue)
     val density = LocalDensity.current
     var rowHeightPx by remember(density) { mutableFloatStateOf(with(density) { 68.dp.toPx() }) }
     val drag = remember(rowHeightPx) { QueueDragMotion(rowHeightPx) }
     val queue = drag.rows ?: playbackState.queue
     LaunchedEffect(drag, playbackState.queue) { drag.queueChanged(playbackState.queue) }
-
-    LaunchedEffect(Unit) {
-        if (playbackState.currentIndex > 0) {
-            listState.scrollToItem(playbackState.currentIndex)
-        }
-    }
 
     if (queue.isEmpty()) {
         EmptyState(message = stringResource(CommonR.string.queue_empty), icon = Icons.AutoMirrored.Filled.QueueMusic)
@@ -358,35 +352,36 @@ private fun QueuePage(
                 items = queue,
                 key = { index, song -> "${song.id}_$index" },
             ) { index, queuedSong ->
-                val isDragging = drag.index == index
                 val activeDragIndex = drag.index
-
-                val displacement =
-                    if (activeDragIndex != null && !isDragging) {
-                        dragDisplacement(index, activeDragIndex, drag.offset, rowHeightPx, queue.lastIndex)
-                    } else {
-                        0f
-                    }
-
-                val animatedDisplacement by key(drag.handoff) {
-                    animateFloatAsState(
-                        targetValue = displacement,
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        label = "queueItemDisplacement",
-                    )
-                }
-
-                val lift by animateFloatAsState(
-                    targetValue = if (isDragging && !drag.settling) 1f else 0f,
-                    animationSpec = Motion.responsive(),
-                    label = "queuePickup",
-                )
+                val isDragging = activeDragIndex == index
                 val itemModifier =
-                    Modifier.zIndex(if (isDragging) 2f else 1f).graphicsLayer {
-                        translationY = if (isDragging) drag.offset else animatedDisplacement
-                        scaleX = 1f + 0.025f * lift
-                        scaleY = scaleX
-                        shadowElevation = 8.dp.toPx() * lift
+                    if (activeDragIndex != null) {
+                        val displacement =
+                            if (!isDragging) {
+                                dragDisplacement(index, activeDragIndex, drag.offset, rowHeightPx, queue.lastIndex)
+                            } else {
+                                0f
+                            }
+                        val animatedDisplacement by key(drag.handoff) {
+                            animateFloatAsState(
+                                targetValue = displacement,
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "queueItemDisplacement",
+                            )
+                        }
+                        val lift by animateFloatAsState(
+                            targetValue = if (isDragging && !drag.settling) 1f else 0f,
+                            animationSpec = Motion.responsive(),
+                            label = "queuePickup",
+                        )
+                        Modifier.zIndex(if (isDragging) 2f else 1f).graphicsLayer {
+                            translationY = if (isDragging) drag.offset else animatedDisplacement
+                            scaleX = 1f + 0.025f * lift
+                            scaleY = scaleX
+                            shadowElevation = 8.dp.toPx() * lift
+                        }
+                    } else {
+                        Modifier
                     }
 
                 val played = index < playbackState.currentIndex
