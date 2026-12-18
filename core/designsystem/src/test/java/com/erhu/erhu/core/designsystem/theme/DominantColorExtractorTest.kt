@@ -71,12 +71,26 @@ class DominantColorExtractorTest {
     }
 
     @Test
-    fun `dark cover with warm region and subtle cyan highlights extracts cyan contrast color`() {
+    fun `dark red cover with tiny gray-cyan noise pixels ignores noise and keeps red accent`() {
+        val pixels = IntArray(64 * 64) { 0xFF101010.toInt() } // Dark B&W background
+        // Real bright red title/subject (~10% = 400px)
+        for (i in 0 until 400) pixels[i] = 0xFFE51919.toInt()
+        // Tiny low-saturation cyan compression artifacts (~0.25% = 10px)
+        for (i in 400 until 410) pixels[i] = 0xFF5D767A.toInt()
+
+        val extracted = DominantColorExtractor.extractColorsFromPixels(pixels)
+        assertEquals(null, extracted.secondaryAccentColor)
+        assertEquals(null, extracted.tertiaryAccentColor)
+        assertTrue("Expected red primary accent, got ${extracted.accentColor}", extracted.accentColor.red > extracted.accentColor.blue)
+    }
+
+    @Test
+    fun `dark cover with warm region and substantial cyan highlights extracts cyan contrast color`() {
         val pixels = IntArray(64 * 64) { 0xFF050505.toInt() }
         // Warm skin/brown region (~8%)
         for (i in 0 until 320) pixels[i] = 0xFF8C463C.toInt()
-        // Subtle cyan/ice sparkles (~1.5%, lower saturation)
-        for (i in 320 until 380) pixels[i] = 0xFF7BAFB8.toInt()
+        // Substantial cyan/ice highlights (~3%, 120px)
+        for (i in 320 until 440) pixels[i] = 0xFF7BAFB8.toInt()
 
         val extracted = DominantColorExtractor.extractColorsFromPixels(pixels)
         val secondary = extracted.secondaryAccentColor

@@ -263,6 +263,16 @@ fun MainScaffold(
     val glassTintEnabled by themeViewModel.glassTintEnabled.collectAsState()
     val customAppBgArgb by themeViewModel.customAppBgColor.collectAsState()
     val overrideAppBgEnabled by themeViewModel.overrideAppBgEnabled.collectAsState()
+    val customPrimaryFontPath by themeViewModel.customPrimaryFontPath.collectAsState()
+    val customSecondaryFontPath by themeViewModel.customSecondaryFontPath.collectAsState()
+    val primaryFontFamily =
+        remember(customPrimaryFontPath) {
+            com.erhu.erhu.core.designsystem.theme.loadAppliedFontFamily(customPrimaryFontPath)
+        }
+    val secondaryFontFamily =
+        remember(customSecondaryFontPath) {
+            com.erhu.erhu.core.designsystem.theme.loadAppliedFontFamily(customSecondaryFontPath)
+        }
     val customColors =
         remember(
             customColorsEnabled,
@@ -377,6 +387,8 @@ fun MainScaffold(
             glassEffectEnabled = glassEffectEnabled,
             popupGlassOpacity = popupGlassOpacity,
             customColors = customColors,
+            primaryFontFamily = primaryFontFamily,
+            secondaryFontFamily = secondaryFontFamily,
         ) {
             val navController = rememberNavController()
             var repairResumed by remember { mutableStateOf(false) }
@@ -626,11 +638,18 @@ fun MainScaffold(
                                             ),
                                     onClick = {
                                         scope.launch { drawerState.close() }
-                                        destination.section?.let { section ->
-                                            librarySection = section
-                                            isLibrarySearchActive = false
+                                        val onLibraryAlready = currentDestination?.hasRoute(Library::class) == true
+                                        if (destination.route == Library && !onLibraryAlready) {
+                                            // Returning to Library from another top-level tab (e.g. Settings):
+                                            // keep the user's last Library section instead of resetting to Home.
+                                            navController.navigateTopLevel(destination.route)
+                                        } else {
+                                            destination.section?.let { section ->
+                                                librarySection = section
+                                                isLibrarySearchActive = false
+                                            }
+                                            navController.navigateTopLevel(destination.route)
                                         }
-                                        navController.navigateTopLevel(destination.route)
                                     },
                                     modifier = Modifier.padding(horizontal = Spacing.md),
                                     colors = itemColors,
@@ -1304,14 +1323,13 @@ private const val DRAWER_DIVIDER_ALPHA = 0.2f
 private fun routeName(route: String): String = route.substringBefore('/').substringBefore('?').substringAfterLast('.')
 
 private fun NavHostController.navigateTopLevel(route: Any) {
-    if (route == Library) {
-        popBackStack(graph.findStartDestination().id, inclusive = false)
-    } else {
-        navigate(route) {
-            popUpTo(graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+    navigate(route) {
+        popUpTo(graph.id) {
+            saveState = true
+            inclusive = false
         }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 

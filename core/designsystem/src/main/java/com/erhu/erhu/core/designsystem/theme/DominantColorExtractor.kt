@@ -60,25 +60,26 @@ object DominantColorExtractor {
         val bottomColor = findDominantInPixels(pixels, (pixels.size * 2) / 3, pixels.size) ?: primary
         val mainHsl = colorToHsl(primary)
         val strictAccents = rankAccentBuckets(pixels, mainHsl[0], mainHsl[2], minS = 0.36f, minL = 0.22f, maxL = 0.84f, isRelaxed = false)
-        val relaxedAccents = rankAccentBuckets(pixels, mainHsl[0], mainHsl[2], minS = 0.09f, minL = 0.14f, maxL = 0.88f, isRelaxed = true)
+        val relaxedAccents = rankAccentBuckets(pixels, mainHsl[0], mainHsl[2], minS = 0.12f, minL = 0.16f, maxL = 0.86f, isRelaxed = true)
         val primaryPool = strictAccents.ifEmpty { relaxedAccents }
         val isAchromatic = primaryPool.isEmpty() && mainHsl[1] < 0.12f
 
         val accentCandidate = primaryPool.firstOrNull()
         val accentColor = accentCandidate?.color ?: primary
 
-        // Prefer strict vibrant contrasting hues first; fall back to relaxed pool so subtle
-        // contrast regions (e.g. muted green roads or small cyan sparkles) are still captured.
+        // Prefer strict vibrant contrasting hues first; only fall back to the relaxed pool for
+        // substantial real regions (e.g. muted green roads) — never tiny low-saturation noise.
         val secondaryCandidate =
             accentCandidate?.let { first ->
                 pickBestContrastCandidate(strictAccents, first, MIN_SECONDARY_HUE_SEPARATION)
                     ?: pickBestContrastCandidate(relaxedAccents, first, MIN_SECONDARY_HUE_SEPARATION)
             }
+        // Tertiary (icon/Play button) only accepts genuinely vibrant hues from the strict pool,
+        // preventing stray shadow/JPEG pixels from turning into neon cyan, lime, or purple.
         val tertiaryCandidate =
             accentCandidate?.let { first ->
                 val excluded = listOfNotNull(first, secondaryCandidate)
                 pickBestTertiaryCandidate(strictAccents, excluded, MIN_TERTIARY_HUE_SEPARATION)
-                    ?: pickBestTertiaryCandidate(relaxedAccents, excluded, MIN_TERTIARY_HUE_SEPARATION)
             }
 
         return ArtworkColors(
@@ -309,15 +310,23 @@ object DominantColorExtractor {
 
         val isDarkImage = mainL < 0.22f
 
-        // Population thresholds: allow smaller high-chroma contrast accents while rejecting 1-3px noise
+        // Population thresholds: reject tiny compression/shadow noise flecks while keeping
+        // genuine secondary/contrast regions (e.g. bright red accents on dark covers or green roads).
         val minPopulationFraction =
             when {
-                isDarkImage && !isRelaxed -> 0.0012f
-                isDarkImage -> 0.0020f
-                !isRelaxed -> 0.0120f
-                else -> 0.0060f
+                isDarkImage && !isRelaxed -> 0.015f
+                isDarkImage -> 0.050f
+                !isRelaxed -> 0.025f
+                else -> 0.060f
             }
-        val minClusterSize = (totalValidPixels * minPopulationFraction).roundToInt().coerceAtLeast(4)
+        val minAbsolutePixels =
+            when {
+                isDarkImage && !isRelaxed -> 14
+                isDarkImage -> 48
+                !isRelaxed -> 24
+                else -> 64
+            }
+        val minClusterSize = (totalValidPixels * minPopulationFraction).roundToInt().coerceAtLeast(minAbsolutePixels)
 
         val candidates = mutableListOf<AccentCandidate>()
 
@@ -463,12 +472,15 @@ object DominantColorExtractor {
                     l = secHsl[2].coerceIn(0.62f, 0.76f),
                 )
 
-            // Icons & accents: use a third distinct hue when available, else secondary or primary accent
+            // Icons & accents: use a third distinct vibrant hue when available, else secondary or primary accent.
+            // Never blast a low-saturation muted color straight into neon.
             val iconSourceHsl = colorToHsl(tertiaryAccentColor ?: secondaryAccentColor ?: accentColor)
+            val iconS = iconSourceHsl[1]
+            val finalS = if (iconS < 0.25f) iconS.coerceAtMost(0.32f) else iconS.coerceAtLeast(0.62f)
             finalAccent =
                 hslToColor(
                     h = iconSourceHsl[0],
-                    s = iconSourceHsl[1].coerceAtLeast(0.68f),
+                    s = finalS,
                     l = iconSourceHsl[2].coerceIn(0.54f, 0.70f),
                 )
         }

@@ -2,11 +2,13 @@
 
 package com.erhu.erhu.core.designsystem.theme
 
+import android.graphics.Typeface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -20,9 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.designsystem.skin.SkinManifest
 import com.erhu.erhu.core.designsystem.widget.WidgetSkinConfig
+import java.io.File
 
 @Immutable
 data class CustomColors(
@@ -83,6 +87,8 @@ fun ErhuTheme(
     glassEffectEnabled: Boolean = true,
     popupGlassOpacity: Float = 0.5f,
     customColors: CustomColors = CustomColors(),
+    primaryFontFamily: FontFamily = FontFamily.Default,
+    secondaryFontFamily: FontFamily = FontFamily.Default,
     content: @Composable () -> Unit,
 ) {
     val colors = themeManifest.colors
@@ -210,6 +216,10 @@ fun ErhuTheme(
             medium = RoundedCornerShape(shapes.cardCornerRadiusDp.dp),
             large = RoundedCornerShape(shapes.sheetCornerRadiusDp.dp),
         )
+    val customTypography =
+        remember(primaryFontFamily, secondaryFontFamily) {
+            buildCustomTypography(primaryFontFamily, secondaryFontFamily)
+        }
 
     val popupBackdrop = rememberGlassBackdrop("popups", screenCoordinates = true)
     CompositionLocalProvider(
@@ -229,6 +239,7 @@ fun ErhuTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = materialShapes,
+            typography = customTypography,
         ) {
             // Always the same node, whether or not the theme is glass: branching here
             // would remount the whole app (and reset navigation) on every theme switch.
@@ -273,5 +284,44 @@ private fun ColorScheme.withGlassContainers(glass: GlassTokens): ColorScheme {
         surfaceContainerHighest = Color(glass.panelFill).copy(alpha = 0.18f),
         secondaryContainer = primaryContainer,
         onSecondaryContainer = onPrimaryContainer,
+    )
+}
+
+/** Loads a previously applied custom font copied into app internal storage. */
+fun loadAppliedFontFamily(path: String): FontFamily {
+    if (path.isBlank()) return FontFamily.Default
+    val file = File(path)
+    if (!file.exists() || !file.canRead()) return FontFamily.Default
+    return runCatching { FontFamily(Typeface.createFromFile(file)) }
+        .getOrDefault(FontFamily.Default)
+}
+
+/**
+ * Builds Material 3 [Typography] with separate primary and secondary font families:
+ * - Primary: display*, headline*, title*, bodyLarge
+ * - Secondary: bodyMedium, bodySmall, label*
+ */
+fun buildCustomTypography(
+    primary: FontFamily,
+    secondary: FontFamily,
+): Typography {
+    val base = Typography()
+    if (primary == FontFamily.Default && secondary == FontFamily.Default) return base
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = primary),
+        displayMedium = base.displayMedium.copy(fontFamily = primary),
+        displaySmall = base.displaySmall.copy(fontFamily = primary),
+        headlineLarge = base.headlineLarge.copy(fontFamily = primary),
+        headlineMedium = base.headlineMedium.copy(fontFamily = primary),
+        headlineSmall = base.headlineSmall.copy(fontFamily = primary),
+        titleLarge = base.titleLarge.copy(fontFamily = primary),
+        titleMedium = base.titleMedium.copy(fontFamily = primary),
+        titleSmall = base.titleSmall.copy(fontFamily = primary),
+        bodyLarge = base.bodyLarge.copy(fontFamily = primary),
+        bodyMedium = base.bodyMedium.copy(fontFamily = secondary),
+        bodySmall = base.bodySmall.copy(fontFamily = secondary),
+        labelLarge = base.labelLarge.copy(fontFamily = secondary),
+        labelMedium = base.labelMedium.copy(fontFamily = secondary),
+        labelSmall = base.labelSmall.copy(fontFamily = secondary),
     )
 }

@@ -63,6 +63,12 @@ class ThemeViewModel
         val glassTintEnabled = themeRepository.glassTintEnabled
         val customAppBgColor = themeRepository.customAppBgColor
         val overrideAppBgEnabled = themeRepository.overrideAppBgEnabled
+        val customFontsFolderUri = themeRepository.customFontsFolderUri
+        val customFontsFolderPath = themeRepository.customFontsFolderPath
+        val customPrimaryFontName = themeRepository.customPrimaryFontName
+        val customPrimaryFontPath = themeRepository.customPrimaryFontPath
+        val customSecondaryFontName = themeRepository.customSecondaryFontName
+        val customSecondaryFontPath = themeRepository.customSecondaryFontPath
         suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean) = themeRepository.setMarquee(field, enabled)
         suspend fun setAutoDownloadLyrics(enabled: Boolean) = themeRepository.setAutoDownloadLyrics(enabled)
         suspend fun setPortraitImmersiveMode(enabled: Boolean) = themeRepository.setPortraitImmersiveMode(enabled)
@@ -133,6 +139,18 @@ class ThemeViewModel
 
         fun setOverrideAppBgEnabled(enabled: Boolean) {
             viewModelScope.launch { themeRepository.setOverrideAppBgEnabled(enabled) }
+        }
+
+        fun setCustomFontsFolder(uri: String, path: String) {
+            viewModelScope.launch { themeRepository.setCustomFontsFolder(uri, path) }
+        }
+
+        fun setCustomPrimaryFont(name: String, path: String) {
+            viewModelScope.launch { themeRepository.setCustomPrimaryFont(name, path) }
+        }
+
+        fun setCustomSecondaryFont(name: String, path: String) {
+            viewModelScope.launch { themeRepository.setCustomSecondaryFont(name, path) }
         }
 
         suspend fun saveNavigationQuickAccess(

@@ -303,7 +303,7 @@ fun SettingsSwitchRow(
                         uncheckedThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                         disabledUncheckedThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
                         uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+                        uncheckedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
                     ),
             )
         },

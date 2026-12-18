@@ -109,6 +109,12 @@ message PlaybackStateProto {
   map<string, SavedColorListProto> saved_target_custom_colors = 65;
   int32 custom_app_bg_color = 66;
   bool override_app_bg_enabled = 67;
+  string custom_fonts_folder_uri = 68;
+  string custom_fonts_folder_path = 69;
+  string custom_primary_font_name = 70;
+  string custom_primary_font_path = 71;
+  string custom_secondary_font_name = 72;
+  string custom_secondary_font_path = 73;
 }
 
 message SavedColorListProto {

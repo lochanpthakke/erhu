@@ -141,6 +141,7 @@ fun LibraryScreen(
     // The Library tab is an overview; "More" opens one full shelf (null = the overview).
     var openShelf by rememberSaveable { mutableStateOf<LibraryShelf?>(null) }
     val sectionStates = rememberSaveableStateHolder()
+    val albumsGridState = rememberLazyGridState()
     val shownShelf = openShelf.takeIf { visibleSection == LibrarySection.LIBRARY && !isSearchActive }
     var showNewPlaylist by remember { mutableStateOf(false) }
     // Only the playing song's id: position ticks must not recompose the library.
@@ -329,6 +330,7 @@ fun LibraryScreen(
                                     topInset = scroll.contentTop,
                                     bottomInset = scroll.contentBottom,
                                     onAlbumClick = onOpenAlbum,
+                                    gridState = albumsGridState,
                                 )
                             LibrarySection.LIBRARY, LibrarySection.ARTISTS ->
                                 if (activeSection == LibrarySection.LIBRARY && activeShelf == null) {
@@ -625,6 +627,7 @@ private fun AlbumsTab(
     bottomInset: Dp,
     onAlbumClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState = rememberLazyGridState(),
 ) {
     if (albums.itemCount == 0) {
         EmptyState(
@@ -633,8 +636,6 @@ private fun AlbumsTab(
             modifier = Modifier.padding(top = topInset, bottom = bottomInset),
         )
     } else {
-        // Column count follows the available width (2 on a typical phone).
-        val gridState = rememberLazyGridState()
         // The page title merges into the header button as this scrolls.
         ReportTitleScroll(gridState)
         ScrollToTopOnReselect(gridState)

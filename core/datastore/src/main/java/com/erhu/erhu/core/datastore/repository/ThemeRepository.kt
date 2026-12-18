@@ -36,6 +36,12 @@ interface ThemeRepository {
     val glassTintEnabled: StateFlow<Boolean>
     val customAppBgColor: StateFlow<Int?>
     val overrideAppBgEnabled: StateFlow<Boolean>
+    val customFontsFolderUri: StateFlow<String>
+    val customFontsFolderPath: StateFlow<String>
+    val customPrimaryFontName: StateFlow<String>
+    val customPrimaryFontPath: StateFlow<String>
+    val customSecondaryFontName: StateFlow<String>
+    val customSecondaryFontPath: StateFlow<String>
     suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit>
     suspend fun setAutoDownloadLyrics(enabled: Boolean): AppResult<Unit>
     suspend fun setPortraitImmersiveMode(enabled: Boolean): AppResult<Unit>
@@ -58,6 +64,9 @@ interface ThemeRepository {
     suspend fun setGlassTintEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setCustomAppBgColor(argb: Int?): AppResult<Unit>
     suspend fun setOverrideAppBgEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setCustomFontsFolder(uri: String, path: String): AppResult<Unit>
+    suspend fun setCustomPrimaryFont(name: String, path: String): AppResult<Unit>
+    suspend fun setCustomSecondaryFont(name: String, path: String): AppResult<Unit>
     /**
      * The resolved app theme. For System Default this is Default Dark (no device
      * appearance is known here); the UI resolves it with [appThemeId].

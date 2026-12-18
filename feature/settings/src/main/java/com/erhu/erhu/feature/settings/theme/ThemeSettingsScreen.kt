@@ -1,5 +1,6 @@
 package com.erhu.erhu.feature.settings.theme
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,9 +36,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,9 +55,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -204,6 +216,114 @@ fun ThemeSettingsScreen(
                     }
                 }
             }
+        }
+
+        val customFontsFolderUri by viewModel.customFontsFolderUri.collectAsState()
+        val customFontsFolderPath by viewModel.customFontsFolderPath.collectAsState()
+        val customPrimaryFontName by viewModel.customPrimaryFontName.collectAsState()
+        val customSecondaryFontName by viewModel.customSecondaryFontName.collectAsState()
+        val coroutineScope = rememberCoroutineScope()
+        var activeFontSlot by remember { mutableStateOf<FontSlot?>(null) }
+        var discoveredFonts by remember { mutableStateOf<List<FontEntry>>(emptyList()) }
+        var isScanningFonts by remember { mutableStateOf(false) }
+
+        val fontsFolderLauncher =
+            rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.OpenDocumentTree(),
+            ) { uri: Uri? ->
+                if (uri != null) {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    val displayPath = formatFontsFolderDisplayName(context, uri)
+                    viewModel.setCustomFontsFolder(uri.toString(), displayPath)
+                }
+            }
+
+        LaunchedEffect(activeFontSlot, customFontsFolderUri) {
+            if (activeFontSlot != null && customFontsFolderUri.isNotBlank()) {
+                isScanningFonts = true
+                discoveredFonts = scanFontsFolder(context, Uri.parse(customFontsFolderUri))
+                isScanningFonts = false
+            } else if (activeFontSlot == null) {
+                discoveredFonts = emptyList()
+                isScanningFonts = false
+            }
+        }
+
+        SettingsSection(title = "Fonts") {
+            SettingsGroup {
+                row {
+                    SettingsNavigationRow(
+                        title = "Fonts folder",
+                        summary =
+                            customFontsFolderPath.ifBlank {
+                                "Select a folder containing .ttf or .otf fonts"
+                            },
+                        icon = Icons.Default.FolderOpen,
+                        onClick = { fontsFolderLauncher.launch(null) },
+                    )
+                }
+                row {
+                    SettingsNavigationRow(
+                        title = "Primary font",
+                        summary = customPrimaryFontName.ifBlank { "System default" },
+                        icon = Icons.Default.FontDownload,
+                        onClick = { activeFontSlot = FontSlot.PRIMARY },
+                    )
+                }
+                row {
+                    SettingsNavigationRow(
+                        title = "Secondary font",
+                        summary = customSecondaryFontName.ifBlank { "System default" },
+                        icon = Icons.Default.FontDownload,
+                        onClick = { activeFontSlot = FontSlot.SECONDARY },
+                    )
+                }
+            }
+        }
+
+        activeFontSlot?.let { slot ->
+            val currentName =
+                when (slot) {
+                    FontSlot.PRIMARY -> customPrimaryFontName
+                    FontSlot.SECONDARY -> customSecondaryFontName
+                }
+            FontPickerDialog(
+                title = if (slot == FontSlot.PRIMARY) "Primary font" else "Secondary font",
+                hasFolder = customFontsFolderUri.isNotBlank(),
+                isLoading = isScanningFonts,
+                fonts = discoveredFonts,
+                selectedFontName = currentName,
+                onSelectDefault = {
+                    coroutineScope.launch {
+                        clearAppliedFont(context, slot)
+                        when (slot) {
+                            FontSlot.PRIMARY -> viewModel.setCustomPrimaryFont("", "")
+                            FontSlot.SECONDARY -> viewModel.setCustomSecondaryFont("", "")
+                        }
+                        activeFontSlot = null
+                    }
+                },
+                onSelectFont = { entry ->
+                    coroutineScope.launch {
+                        val copiedPath = copyFontToAppStorage(context, entry.uri, slot, entry.extension)
+                        if (copiedPath != null) {
+                            when (slot) {
+                                FontSlot.PRIMARY -> viewModel.setCustomPrimaryFont(entry.displayName, copiedPath)
+                                FontSlot.SECONDARY -> viewModel.setCustomSecondaryFont(entry.displayName, copiedPath)
+                            }
+                        } else {
+                            snackbarHostState.showSnackbar("Could not apply font: ${entry.displayName}")
+                        }
+                        activeFontSlot = null
+                    }
+                },
+                onDismiss = { activeFontSlot = null },
+            )
         }
 
         val sidebarGlassyness by viewModel.sidebarGlassyness.collectAsState()
@@ -629,6 +749,170 @@ fun ThemeSettingsScreen(
 }
 
 @Composable
+private fun FontPickerDialog(
+    title: String,
+    hasFolder: Boolean,
+    isLoading: Boolean,
+    fonts: List<FontEntry>,
+    selectedFontName: String,
+    onSelectDefault: () -> Unit,
+    onSelectFont: (FontEntry) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val previewCache = remember(fonts) { mutableStateMapOf<String, FontFamily?>() }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        PopupGlassSurface(
+            modifier =
+                Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth(0.92f),
+            shape = RoundedCornerShape(28.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Text(text = title, style = MaterialTheme.typography.headlineSmall)
+
+                when {
+                    isLoading -> {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(200.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 440.dp),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        ) {
+                            item(key = "system_default") {
+                                FontPreviewRow(
+                                    name = "System default",
+                                    fontFamily = FontFamily.Default,
+                                    selected = selectedFontName.isBlank(),
+                                    onClick = onSelectDefault,
+                                )
+                            }
+
+                            if (!hasFolder) {
+                                item(key = "no_folder_hint") {
+                                    Text(
+                                        text = "Select a fonts folder first to see your custom fonts.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = Spacing.sm, horizontal = Spacing.xs),
+                                    )
+                                }
+                            } else if (fonts.isEmpty()) {
+                                item(key = "empty_folder_hint") {
+                                    Text(
+                                        text = "No .ttf or .otf fonts found in the selected folder.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = Spacing.sm, horizontal = Spacing.xs),
+                                    )
+                                }
+                            } else {
+                                items(fonts, key = { it.uri.toString() }) { entry ->
+                                    val key = entry.uri.toString()
+                                    LaunchedEffect(key) {
+                                        if (!previewCache.containsKey(key)) {
+                                            previewCache[key] = loadPreviewFontFamily(context, entry.uri)
+                                        }
+                                    }
+                                    val previewFamily = previewCache[key] ?: FontFamily.Default
+                                    FontPreviewRow(
+                                        name = entry.displayName,
+                                        fontFamily = previewFamily,
+                                        selected = selectedFontName == entry.displayName,
+                                        onClick = { onSelectFont(entry) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(text = stringResource(android.R.string.cancel))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontPreviewRow(
+    name: String,
+    fontFamily: FontFamily,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val bgColor =
+        if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+        }
+    val borderColor =
+        if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Transparent
+        }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(bgColor)
+                .border(width = 1.dp, color = borderColor, shape = shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = name,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "erhu",
+            fontFamily = fontFamily,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
 private fun localizedThemeName(theme: ThemeManifest): String =
     when (theme.id) {
         BuiltInThemes.DEFAULT_LIGHT.id -> stringResource(CommonR.string.theme_name_light)
@@ -646,13 +930,12 @@ private fun themeSummary(theme: ThemeManifest): String =
         },
     )
 
-/** The theme's own background with its accent; a thin ring keeps it visible on any surface. */
+/** The theme's own background with its accent. */
 @Composable
 private fun ThemeSwatch(theme: ThemeManifest) {
     val custom = LocalCustomColors.current.takeIf { it.enabled }
     val customAccent = custom?.iconColor
     val customTint = custom?.pillColor
-    val ring = customAccent ?: MaterialTheme.colorScheme.outline
     if (theme.id == BuiltInThemes.DOMINANT_COLOR_ID) {
         val centerColor = customAccent ?: Color.White
         Canvas(modifier = Modifier.size(SWATCH_SIZE)) {
@@ -674,7 +957,6 @@ private fun ThemeSwatch(theme: ThemeManifest) {
                 )
             }
             drawCircle(centerColor, radius = size.minDimension * ACCENT_RADIUS)
-            drawCircle(ring, style = Stroke(width = 1.5.dp.toPx()))
         }
         return
     }
@@ -688,7 +970,6 @@ private fun ThemeSwatch(theme: ThemeManifest) {
     Canvas(modifier = Modifier.size(SWATCH_SIZE)) {
         drawCircle(background)
         drawCircle(accent, radius = size.minDimension * ACCENT_RADIUS)
-        drawCircle(ring, style = Stroke(width = 1.dp.toPx()))
     }
 }
 
@@ -701,7 +982,6 @@ private fun SystemThemeSwatch(
     val custom = LocalCustomColors.current.takeIf { it.enabled }
     val customAccent = custom?.iconColor
     val customTint = custom?.pillColor
-    val ring = customAccent ?: MaterialTheme.colorScheme.outline
     val lightHalf =
         if (customTint != null) {
             androidx.compose.ui.graphics.lerp(light.colors.getBackgroundColor(), customTint, 0.35f)
@@ -720,7 +1000,6 @@ private fun SystemThemeSwatch(
         if (customAccent != null) {
             drawCircle(customAccent, radius = size.minDimension * ACCENT_RADIUS)
         }
-        drawCircle(ring, style = Stroke(width = 1.dp.toPx()))
     }
 }
 
@@ -780,8 +1059,7 @@ private fun CustomColorRow(
                 Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(colorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                    .background(colorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant),
         )
     }
 }
@@ -979,8 +1257,7 @@ private fun ColorPreviewSaveRow(
                     Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(Color(currentArgb))
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        .background(Color(currentArgb)),
             )
             if (!hexAbove) {
                 Text(text = hexText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
@@ -1101,15 +1378,16 @@ private fun SavedColorsSection(
                                         .size(34.dp)
                                         .clip(CircleShape)
                                         .background(Color(saved))
-                                        .border(
-                                            width = if (saved == currentArgb) 2.dp else 1.dp,
-                                            color =
-                                                if (saved == currentArgb) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outline
-                                                },
-                                            shape = CircleShape,
+                                        .then(
+                                            if (saved == currentArgb) {
+                                                Modifier.border(
+                                                    width = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = CircleShape,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
                                         )
                                         .clickable { onSelectSavedColor(saved) },
                             )

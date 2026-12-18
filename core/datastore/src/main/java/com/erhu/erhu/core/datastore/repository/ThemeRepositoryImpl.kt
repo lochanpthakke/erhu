@@ -99,6 +99,24 @@ class ThemeRepositoryImpl
         override val overrideAppBgEnabled = dataStore.data.map { it.overrideAppBgEnabled }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
+        override val customFontsFolderUri = dataStore.data.map { it.customFontsFolderUri }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+
+        override val customFontsFolderPath = dataStore.data.map { it.customFontsFolderPath }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+
+        override val customPrimaryFontName = dataStore.data.map { it.customPrimaryFontName }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+
+        override val customPrimaryFontPath = dataStore.data.map { it.customPrimaryFontPath }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+
+        override val customSecondaryFontName = dataStore.data.map { it.customSecondaryFontName }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+
+        override val customSecondaryFontPath = dataStore.data.map { it.customSecondaryFontPath }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+
         val nowPlayingBackgroundFollowsTheme: StateFlow<Boolean> =
             dataStore.data
                 .map { it.nowPlayingBackgroundFollowsTheme }
@@ -225,6 +243,51 @@ class ThemeRepositoryImpl
             dataStore.updateData { it.toBuilder().setOverrideAppBgEnabled(enabled).build() }
             Unit
         }
+
+        override suspend fun setCustomFontsFolder(
+            uri: String,
+            path: String,
+        ): AppResult<Unit> =
+            appResultOf {
+                dataStore.updateData {
+                    it
+                        .toBuilder()
+                        .setCustomFontsFolderUri(uri)
+                        .setCustomFontsFolderPath(path)
+                        .build()
+                }
+                Unit
+            }
+
+        override suspend fun setCustomPrimaryFont(
+            name: String,
+            path: String,
+        ): AppResult<Unit> =
+            appResultOf {
+                dataStore.updateData {
+                    it
+                        .toBuilder()
+                        .setCustomPrimaryFontName(name)
+                        .setCustomPrimaryFontPath(path)
+                        .build()
+                }
+                Unit
+            }
+
+        override suspend fun setCustomSecondaryFont(
+            name: String,
+            path: String,
+        ): AppResult<Unit> =
+            appResultOf {
+                dataStore.updateData {
+                    it
+                        .toBuilder()
+                        .setCustomSecondaryFontName(name)
+                        .setCustomSecondaryFontPath(path)
+                        .build()
+                }
+                Unit
+            }
 
         override suspend fun setCustomNowPlayingCardColor(argb: Int?): AppResult<Unit> = appResultOf {
             dataStore.updateData { it.toBuilder().setCustomNowPlayingCardColor(argb ?: 0).build() }
