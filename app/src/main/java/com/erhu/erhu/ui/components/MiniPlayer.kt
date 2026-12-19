@@ -48,7 +48,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import com.erhu.erhu.feature.library.LyricsActions
+import com.erhu.erhu.feature.library.LyricsPanel
+import com.erhu.erhu.feature.library.SongLyrics
+import com.erhu.erhu.feature.library.rememberLyricsColors
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -308,6 +315,8 @@ fun LandscapeNowPlayingCard(
     modifier: Modifier = Modifier,
     customArtworkPath: String? = null,
     isCustomAnimated: Boolean = false,
+    lyrics: androidx.compose.runtime.State<SongLyrics?>? = null,
+    lyricsActions: LyricsActions? = null,
 ) {
     val playbackState by playbackRepository.collectStablePlaybackState()
     val position = playbackRepository.collectPlaybackPosition()
@@ -401,7 +410,11 @@ fun LandscapeNowPlayingCard(
                 )
             }
             if (song != null) {
-                Column(
+                val isFoldableLandscape =
+                    LocalConfiguration.current.smallestScreenWidthDp >= 600 &&
+                        lyrics != null
+                val lyricsColors = if (isFoldableLandscape) rememberLyricsColors(song) else null
+                BoxWithConstraints(
                     modifier =
                         Modifier
                             .fillMaxSize()
@@ -420,14 +433,25 @@ fun LandscapeNowPlayingCard(
                                     renderEffect = null
                                 }
                             }.padding(Spacing.md),
+                ) {
+                val totalCardH = maxHeight
+                Column(
+                    modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = if (isFoldableLandscape) Arrangement.Top else Arrangement.SpaceBetween,
                 ) {
             BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier =
+                    if (isFoldableLandscape) {
+                        val artH = (totalCardH * 0.30f).coerceAtLeast(120.dp)
+                        Modifier.fillMaxWidth().height(artH)
+                    } else {
+                        Modifier.fillMaxWidth().weight(1f)
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
+                val topGap = if (isFoldableLandscape) ((maxWidth - artSide) / 2).coerceAtLeast(0.dp) else 0.dp
                 AnimatedTrack(
                     song = song,
                     index = playbackState.currentIndex,
@@ -444,6 +468,7 @@ fun LandscapeNowPlayingCard(
                         isAnimated = isCustomAnimated,
                         modifier =
                             Modifier
+                                .then(if (topGap > 0.dp) Modifier.padding(top = topGap) else Modifier)
                                 .onGloballyPositioned { coordinates ->
                                     if (transition != null) {
                                         val bounds = coordinates.boundsInRoot()
@@ -560,6 +585,25 @@ fun LandscapeNowPlayingCard(
                     }
                 }
             }
+            if (isFoldableLandscape && lyricsColors != null) {
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                LyricsPanel(
+                    songId = song.id,
+                    lyrics = lyrics.value,
+                    position = position,
+                    isPlaying = isPlaying,
+                    actions = lyricsActions,
+                    colors = lyricsColors,
+                    onSeek = { playbackRepository.seekTo(it) },
+                    onExpand = onCardClick,
+                    expanded = false,
+                    showControls = true,
+                    song = song,
+                    onPlayPause = { if (isPlaying) playbackRepository.pause() else playbackRepository.play() },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
+                }
                 }
             }
         }
@@ -568,6 +612,7 @@ fun LandscapeNowPlayingCard(
 
 @Composable
 private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
+    val isFoldableLandscape = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val pulse = rememberInfiniteTransition(label = "landscapeSkeletonPulse")
     val shimmerAlpha by pulse.animateFloat(
         initialValue = 0.07f,
@@ -580,64 +625,86 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
         label = "landscapeSkeletonAlpha",
     )
     val placeholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
-    Column(
-        modifier = modifier.padding(Spacing.md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentAlignment = Alignment.Center,
+    BoxWithConstraints(modifier = modifier.padding(Spacing.md)) {
+        val totalCardH = maxHeight
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (isFoldableLandscape) Arrangement.Top else Arrangement.SpaceBetween,
         ) {
-            val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
-            Box(
+            BoxWithConstraints(
                 modifier =
-                    Modifier
-                        .size(artSide)
-                        .clip(Radius.mediumShape)
-                        .background(placeholderColor),
-            )
-        }
-        Spacer(modifier = Modifier.height(Spacing.sm))
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(16.dp)
-                        .clip(CircleShape)
-                        .background(placeholderColor),
-            )
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth(0.45f)
-                        .height(12.dp)
-                        .clip(CircleShape)
-                        .background(placeholderColor),
-            )
-        }
-        Spacer(modifier = Modifier.height(Spacing.xs))
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(ComponentSize.miniProgress)
-                    .clip(CircleShape)
-                    .background(placeholderColor),
-        )
-        Spacer(modifier = Modifier.height(Spacing.xs))
-        Row(
-            modifier = Modifier.fillMaxWidth().height(40.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            repeat(2) {
-                Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(placeholderColor))
+                    if (isFoldableLandscape) {
+                        val artH = (totalCardH * 0.30f).coerceAtLeast(120.dp)
+                        Modifier.fillMaxWidth().height(artH)
+                    } else {
+                        Modifier.fillMaxWidth().weight(1f)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
+                val topGap = if (isFoldableLandscape) ((maxWidth - artSide) / 2).coerceAtLeast(0.dp) else 0.dp
+                Box(
+                    modifier =
+                        Modifier
+                            .then(if (topGap > 0.dp) Modifier.padding(top = topGap) else Modifier)
+                            .size(artSide)
+                            .clip(Radius.mediumShape)
+                            .background(placeholderColor),
+                )
             }
-            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(placeholderColor))
-            repeat(2) {
-                Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(placeholderColor))
+            Spacer(modifier = Modifier.height(Spacing.sm))
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(0.72f)
+                            .height(16.dp)
+                            .clip(CircleShape)
+                            .background(placeholderColor),
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(12.dp)
+                            .clip(CircleShape)
+                            .background(placeholderColor),
+                )
+            }
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(ComponentSize.miniProgress)
+                        .clip(CircleShape)
+                        .background(placeholderColor),
+            )
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(40.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(2) {
+                    Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(placeholderColor))
+                }
+                Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(placeholderColor))
+                repeat(2) {
+                    Box(modifier = Modifier.size(22.dp).clip(CircleShape).background(placeholderColor))
+                }
+            }
+            if (isFoldableLandscape) {
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(Radius.largeShape)
+                            .background(placeholderColor),
+                )
             }
         }
     }

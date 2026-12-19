@@ -36,6 +36,7 @@ interface ThemeRepository {
     val glassTintEnabled: StateFlow<Boolean>
     val customAppBgColor: StateFlow<Int?>
     val overrideAppBgEnabled: StateFlow<Boolean>
+    val overrideNowPlayingBgEnabled: StateFlow<Boolean>
     val customFontsFolderUri: StateFlow<String>
     val customFontsFolderPath: StateFlow<String>
     val customPrimaryFontName: StateFlow<String>
@@ -64,6 +65,7 @@ interface ThemeRepository {
     suspend fun setGlassTintEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setCustomAppBgColor(argb: Int?): AppResult<Unit>
     suspend fun setOverrideAppBgEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setOverrideNowPlayingBgEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setCustomFontsFolder(uri: String, path: String): AppResult<Unit>
     suspend fun setCustomPrimaryFont(name: String, path: String): AppResult<Unit>
     suspend fun setCustomSecondaryFont(name: String, path: String): AppResult<Unit>

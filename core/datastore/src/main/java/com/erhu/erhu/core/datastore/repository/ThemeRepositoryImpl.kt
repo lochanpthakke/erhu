@@ -99,6 +99,9 @@ class ThemeRepositoryImpl
         override val overrideAppBgEnabled = dataStore.data.map { it.overrideAppBgEnabled }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
 
+        override val overrideNowPlayingBgEnabled = dataStore.data.map { it.overrideNowPlayingBgEnabled }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
         override val customFontsFolderUri = dataStore.data.map { it.customFontsFolderUri }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
 
@@ -241,6 +244,11 @@ class ThemeRepositoryImpl
 
         override suspend fun setOverrideAppBgEnabled(enabled: Boolean): AppResult<Unit> = appResultOf {
             dataStore.updateData { it.toBuilder().setOverrideAppBgEnabled(enabled).build() }
+            Unit
+        }
+
+        override suspend fun setOverrideNowPlayingBgEnabled(enabled: Boolean): AppResult<Unit> = appResultOf {
+            dataStore.updateData { it.toBuilder().setOverrideNowPlayingBgEnabled(enabled).build() }
             Unit
         }
 

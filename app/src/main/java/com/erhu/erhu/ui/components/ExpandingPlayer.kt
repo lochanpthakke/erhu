@@ -17,9 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import com.erhu.erhu.core.designsystem.component.LocalBottomChromeHeight
 import com.erhu.erhu.core.model.Song
+import com.erhu.erhu.feature.library.LocalPlayerTransition
 import com.erhu.erhu.feature.library.PlayerTransitionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -40,6 +42,7 @@ import kotlinx.coroutines.launch
 fun ExpandingPlayer(
     state: PlayerTransitionState,
     song: Song?,
+    fadeOnly: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -74,9 +77,26 @@ fun ExpandingPlayer(
                     layout(placeable.width, placeable.height) { if (visible) placeable.place(0, 0) }
                 },
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (fadeOnly) {
+                            val p = state.fraction.coerceIn(0f, 1f)
+                            alpha = p
+                            val s = 0.96f + 0.04f * p
+                            scaleX = s
+                            scaleY = s
+                        }
+                    },
+        ) {
             // No bottom chrome while the player owns the screen: only the gesture area.
-            CompositionLocalProvider(LocalBottomChromeHeight provides navigationBar, content = content)
+            CompositionLocalProvider(
+                LocalBottomChromeHeight provides navigationBar,
+                LocalPlayerTransition provides if (fadeOnly) null else state,
+                content = content,
+            )
         }
     }
 }

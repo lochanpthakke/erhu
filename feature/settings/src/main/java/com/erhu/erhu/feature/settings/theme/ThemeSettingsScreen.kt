@@ -341,6 +341,7 @@ fun ThemeSettingsScreen(
         val customNowPlayingBgColor by viewModel.customNowPlayingBgColor.collectAsState()
         val customAppBgColor by viewModel.customAppBgColor.collectAsState()
         val overrideAppBgEnabled by viewModel.overrideAppBgEnabled.collectAsState()
+        val overrideNowPlayingBgEnabled by viewModel.overrideNowPlayingBgEnabled.collectAsState()
         val savedTargetCustomColors by viewModel.savedTargetCustomColors.collectAsState()
         var activeColorTarget by remember { mutableStateOf<CustomColorTarget?>(null) }
 
@@ -547,16 +548,37 @@ fun ThemeSettingsScreen(
                     )
                 }
                 row {
+                    SettingsSwitchRow(
+                        title = "Override Now Playing background",
+                        summary =
+                            when {
+                                !customColorsEnabled -> "Option not available when Set custom colors is off"
+                                !isDominantTheme -> "Option not available when Dominant Color is off"
+                                else -> "Use a custom Now Playing background instead of dominant color"
+                            },
+                        icon = Icons.Default.Palette,
+                        checked = overrideNowPlayingBgEnabled && customColorsEnabled && isDominantTheme,
+                        onCheckedChange = viewModel::setOverrideNowPlayingBgEnabled,
+                        enabled = customColorsEnabled && isDominantTheme,
+                    )
+                }
+                row {
+                    val nowPlayingBgEnabled =
+                        customColorsEnabled &&
+                            if (isDominantTheme) overrideNowPlayingBgEnabled else disableNowPlayingBlur
                     CustomColorRow(
                         title = "Now Playing Background",
                         summary =
                             when {
-                                disableNowPlayingBlur -> "Solid background color for Now Playing"
+                                nowPlayingBgEnabled -> "Solid background color for Now Playing"
+                                isDominantTheme && customColorsEnabled ->
+                                    "Option not available when Override Now Playing background is off"
+                                isDominantTheme -> "Enable \"Override Now Playing background\" to customize"
                                 customColorsEnabled -> "Option not available when Disable blur background is off"
                                 else -> "Enable \"Disable blur background\" to customize"
                             },
                         colorArgb = customNowPlayingBgColor,
-                        enabled = customColorsEnabled && disableNowPlayingBlur,
+                        enabled = nowPlayingBgEnabled,
                         onClick = { activeColorTarget = CustomColorTarget.NOW_PLAYING_BG },
                     )
                 }

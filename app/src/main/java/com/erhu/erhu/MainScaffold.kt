@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.platform.LocalContext
@@ -263,6 +264,7 @@ fun MainScaffold(
     val glassTintEnabled by themeViewModel.glassTintEnabled.collectAsState()
     val customAppBgArgb by themeViewModel.customAppBgColor.collectAsState()
     val overrideAppBgEnabled by themeViewModel.overrideAppBgEnabled.collectAsState()
+    val overrideNowPlayingBgEnabled by themeViewModel.overrideNowPlayingBgEnabled.collectAsState()
     val customPrimaryFontPath by themeViewModel.customPrimaryFontPath.collectAsState()
     val customSecondaryFontPath by themeViewModel.customSecondaryFontPath.collectAsState()
     val primaryFontFamily =
@@ -289,6 +291,7 @@ fun MainScaffold(
             glassTintEnabled,
             customAppBgArgb,
             overrideAppBgEnabled,
+            overrideNowPlayingBgEnabled,
         ) {
             com.erhu.erhu.core.designsystem.theme.CustomColors(
                 enabled = customColorsEnabled,
@@ -305,6 +308,7 @@ fun MainScaffold(
                 glassTintEnabled = glassTintEnabled,
                 appBgColor = customAppBgArgb?.let { Color(it) },
                 overrideAppBgEnabled = overrideAppBgEnabled,
+                overrideNowPlayingBgEnabled = overrideNowPlayingBgEnabled,
             )
         }
     val selectedThemeId by themeViewModel.appThemeId.collectAsState()
@@ -546,11 +550,35 @@ fun MainScaffold(
 
             // Opened by the menu button only: horizontal edge swipes are reserved for the
             // player. Once open, it can still be swiped or tapped closed.
-            CompositionLocalProvider(LocalPlayerTransition provides player, LocalVybeEnabled provides vybeEnabled) {
+            val config = androidx.compose.ui.platform.LocalConfiguration.current
+            val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val isUnfoldedPortrait =
+                !isLandscape &&
+                    config.smallestScreenWidthDp >= 600 &&
+                    config.screenWidthDp >= 600
+            val baseLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val drawerLayoutDirection =
+                if (isUnfoldedPortrait) {
+                    if (baseLayoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                        androidx.compose.ui.unit.LayoutDirection.Rtl
+                    } else {
+                        androidx.compose.ui.unit.LayoutDirection.Ltr
+                    }
+                } else {
+                    baseLayoutDirection
+                }
+            CompositionLocalProvider(
+                LocalPlayerTransition provides player,
+                LocalVybeEnabled provides vybeEnabled,
+                androidx.compose.ui.platform.LocalLayoutDirection provides drawerLayoutDirection,
+            ) {
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     gesturesEnabled = drawerState.isOpen,
                     drawerContent = {
+                        CompositionLocalProvider(
+                            androidx.compose.ui.platform.LocalLayoutDirection provides baseLayoutDirection,
+                        ) {
                         ModalDrawerSheet(
                             drawerContainerColor = ErhuGlass.containerColor(MaterialTheme.colorScheme.surfaceContainerLow),
                             modifier =
@@ -657,17 +685,19 @@ fun MainScaffold(
                             }
                             }
                         }
+                        }
                     },
                 ) {
+                    CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalLayoutDirection provides baseLayoutDirection,
+                    ) {
                     // Inset ownership: this shell owns the bottom edge. Its bottom bar is the
                     // mini player plus a spacer for the gesture/navigation bar, and the
                     // measured height of that chrome is handed to screens. Screens draw edge
                     // to edge (no padding here) and their top bars own the status bar.
                     SharedTransitionLayout {
                         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                            val isLandscape =
-                                androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-                            val landscapeSplit = isLandscape && !isOnIntroduction
+                            val landscapeSplit = (isLandscape || isUnfoldedPortrait) && !isOnIntroduction
                             val hasLandscapeSong = landscapeSplit && hasCurrentSong
                             val splitGlowActive = hasLandscapeSong && !com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current.disableLandscapeGlow
                             val splitGlowColors = rememberLyricsColors(if (hasLandscapeSong) playbackState.value.currentSong else null)
@@ -724,8 +754,111 @@ fun MainScaffold(
                                                 }
                                             },
                                 )
+                                val playerState by playbackRepository.collectStablePlaybackState()
+                                val nowPlayingContent: @Composable (onExpand: (() -> Unit)?) -> Unit = { onExpand ->
+                                    val isFavorite by libraryViewModel.currentSongIsFavorite.collectAsState()
+                                    val hiddenFromMixes by libraryViewModel.hiddenFromMixes.collectAsState()
+                                    val currentSongId by libraryViewModel.currentSongId.collectAsState()
+                                    val lyrics = libraryViewModel.currentSongLyrics.collectAsState()
+                                    val activeCustomArtwork = currentSongId?.let { customArtworkMap[it] }
+                                    val currentCollection = playerState.currentCollection
+                                    val currentPlaylistId =
+                                        if (currentCollection?.kind ==
+                                            CollectionKind.PLAYLIST
+                                        ) {
+                                            currentCollection.id
+                                        } else {
+                                            null
+                                        }
+                                    val originatingPlaylistName by produceState<String?>(initialValue = null, currentPlaylistId) {
+                                        if (currentPlaylistId != null) {
+                                            libraryViewModel.observePlaylistName(currentPlaylistId).collect { value = it }
+                                        } else {
+                                            value = null
+                                        }
+                                    }
+                                    NowPlayingScreen(
+                                        playbackRepository = playbackRepository,
+                                        libraryRepository = libraryViewModel.libraryRepository,
+                                        animatedArtworkRepository = libraryViewModel.animatedArtworkRepository,
+                                        isFavorite = isFavorite,
+                                        lyrics = lyrics,
+                                        lyricsActions = libraryViewModel.lyricsActions,
+                                        onBackClick = minimizePlayer,
+                                        onToggleFavorite = { libraryViewModel.toggleFavorite(it) },
+                                        onAddToPlaylist = { songForPlaylist = it },
+                                        onSaveQueueAsPlaylist = { name, songs, onResult ->
+                                            playlistsViewModel.saveQueueAsPlaylist(name, songs, onResult)
+                                        },
+                                        extras = playerExtrasViewModel,
+                                        visualizer = visualizerViewModel,
+                                        audioDetails = audioDetailsViewModel,
+                                        onOpenEqualizer = {
+                                            minimizePlayer()
+                                            navController.navigate(SettingsCategory("audio"))
+                                        },
+                                        onShowMusicInfo = { songForMusicInfo = it },
+                                        isHiddenFromMixes = currentSongId in hiddenFromMixes,
+                                        onSetHiddenFromMixes = { song, hidden -> libraryViewModel.setHiddenFromMixes(song.id, hidden) },
+                                        onStartRadio = if (vybeEnabled) libraryViewModel::startRadioFromCurrent else null,
+                                        radioSongIds =
+                                            if (vybeEnabled) {
+                                                radio
+                                                    ?.let {
+                                                        it.suggested + it.startSongId
+                                                    }.orEmpty()
+                                            } else {
+                                                emptySet()
+                                            },
+                                        onRefreshRadio = if (vybeEnabled) libraryViewModel::refreshRadio else null,
+                                        playlistMessage = playerPlaylistMessage,
+                                        onPlaylistMessageShown = { playerPlaylistMessage = null },
+                                        onOpenArtist = { artistId ->
+                                            minimizePlayer()
+                                            navController.navigate(ArtistDetail(artistId))
+                                        },
+                                        onOpenAlbum = { albumId ->
+                                            minimizePlayer()
+                                            navController.navigate(AlbumDetail(albumId))
+                                        },
+                                        onOpenPlaylist = { playlistId ->
+                                            minimizePlayer()
+                                            navController.navigate(PlaylistDetail(playlistId))
+                                        },
+                                        originatingPlaylistName = originatingPlaylistName,
+                                        onShareSongCard = { songForShareCard = it },
+                                        onCustomArtwork = { songForCustomArtwork = it },
+                                        customArtworkPath = activeCustomArtwork?.filePath,
+                                        isCustomAnimated = activeCustomArtwork?.isAnimated == true,
+                                        onExpand = onExpand,
+                                    )
+                                }
                                 Row(modifier = Modifier.fillMaxSize()) {
-                                    if (landscapeSplit) {
+                                    if (isUnfoldedPortrait) {
+                                        CompositionLocalProvider(
+                                            LocalPlayerTransition provides null,
+                                            com.erhu.erhu.feature.library.LocalEmbeddedMiniArtworkBounds provides { bounds ->
+                                                if (player.miniArtworkBounds != bounds) {
+                                                    player.miniArtworkBounds = bounds
+                                                }
+                                                if (player.miniBounds != bounds) {
+                                                    player.miniBounds = bounds
+                                                }
+                                            },
+                                        ) {
+                                            Box(
+                                                modifier =
+                                                    Modifier
+                                                        .weight(0.50f)
+                                                        .fillMaxHeight()
+                                                        .graphicsLayer {
+                                                            alpha = (1f - player.fraction / 0.15f).coerceIn(0f, 1f)
+                                                        },
+                                            ) {
+                                                nowPlayingContent { openPlayer() }
+                                            }
+                                        }
+                                    } else if (landscapeSplit) {
                                         val currentSongId = playbackState.value.currentSong?.id
                                         val currentCustomArtwork = currentSongId?.let { customArtworkMap[it] }
                                         CompositionLocalProvider(LocalGlassBackdrop provides splitBackdrop) {
@@ -748,6 +881,8 @@ fun MainScaffold(
                                                     },
                                                     customArtworkPath = currentCustomArtwork?.filePath,
                                                     isCustomAnimated = currentCustomArtwork?.isAnimated == true,
+                                                    lyrics = libraryViewModel.currentSongLyrics.collectAsState(),
+                                                    lyricsActions = libraryViewModel.lyricsActions,
                                                 )
                                             }
                                         }
@@ -755,15 +890,20 @@ fun MainScaffold(
                                     Box(
                                         modifier =
                                             Modifier
-                                                .weight(if (landscapeSplit) 0.68f else 1f)
-                                                .fillMaxHeight(),
+                                                .weight(
+                                                    if (landscapeSplit) {
+                                                        if (isUnfoldedPortrait) 0.50f else 0.68f
+                                                    } else {
+                                                        1f
+                                                    },
+                                                ).fillMaxHeight(),
                                     ) {
                                         Scaffold(
                                     modifier = Modifier.glassBackdropSource(shellBackdrop),
                                     containerColor = if (splitGlowActive) Color.Transparent else MaterialTheme.colorScheme.background,
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     bottomBar = {
-                                        if (!isLandscape && !isOnIntroduction) {
+                                        if (!landscapeSplit && !isOnIntroduction) {
                                             CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
                                                 // Under glass, content scrolls beneath the chrome; the fade keeps it legible.
                                                 // Stack: mini player, then (on Library) the section navigation, then the gesture area.
@@ -818,7 +958,7 @@ fun MainScaffold(
                                     },
                                 ) { innerPadding ->
                                     val bottomChromeHeight =
-                                        if (isLandscape) {
+                                        if (landscapeSplit) {
                                             if ((isOnLibrary && isLibraryContentShown) || isOnSongs) 76.dp else 16.dp
                                         } else {
                                             innerPadding.calculateBottomPadding()
@@ -1151,7 +1291,7 @@ fun MainScaffold(
                                         }
                                     }
                                 }
-                                        if (isLandscape && !isOnIntroduction) {
+                                        if (landscapeSplit) {
                                             CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
                                                 LibraryLandscapeChrome(
                                                     showNavigation = (isOnLibrary && isLibraryContentShown) || isOnSongs,
@@ -1180,86 +1320,15 @@ fun MainScaffold(
                                 }
                                 // Composed after the NavHost so Back closes an open drawer before popping a screen.
                                 BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
-                                val playerState by playbackRepository.collectStablePlaybackState()
-                                ExpandingPlayer(state = player, song = playerState.currentSong) {
-                                    val isFavorite by libraryViewModel.currentSongIsFavorite.collectAsState()
-                                    val hiddenFromMixes by libraryViewModel.hiddenFromMixes.collectAsState()
-                                    val currentSongId by libraryViewModel.currentSongId.collectAsState()
-                                    val lyrics = libraryViewModel.currentSongLyrics.collectAsState()
-                                    val activeCustomArtwork = currentSongId?.let { customArtworkMap[it] }
-                                    val currentCollection = playerState.currentCollection
-                                    val currentPlaylistId =
-                                        if (currentCollection?.kind ==
-                                            CollectionKind.PLAYLIST
-                                        ) {
-                                            currentCollection.id
-                                        } else {
-                                            null
-                                        }
-                                    val originatingPlaylistName by produceState<String?>(initialValue = null, currentPlaylistId) {
-                                        if (currentPlaylistId != null) {
-                                            libraryViewModel.observePlaylistName(currentPlaylistId).collect { value = it }
-                                        } else {
-                                            value = null
-                                        }
-                                    }
-                                    NowPlayingScreen(
-                                        playbackRepository = playbackRepository,
-                                        libraryRepository = libraryViewModel.libraryRepository,
-                                        animatedArtworkRepository = libraryViewModel.animatedArtworkRepository,
-                                        isFavorite = isFavorite,
-                                        lyrics = lyrics,
-                                        lyricsActions = libraryViewModel.lyricsActions,
-                                        onBackClick = minimizePlayer,
-                                        onToggleFavorite = { libraryViewModel.toggleFavorite(it) },
-                                        onAddToPlaylist = { songForPlaylist = it },
-                                        onSaveQueueAsPlaylist = { name, songs, onResult ->
-                                            playlistsViewModel.saveQueueAsPlaylist(name, songs, onResult)
-                                        },
-                                        extras = playerExtrasViewModel,
-                                        visualizer = visualizerViewModel,
-                                        audioDetails = audioDetailsViewModel,
-                                        onOpenEqualizer = {
-                                            minimizePlayer()
-                                            navController.navigate(SettingsCategory("audio"))
-                                        },
-                                        onShowMusicInfo = { songForMusicInfo = it },
-                                        isHiddenFromMixes = currentSongId in hiddenFromMixes,
-                                        onSetHiddenFromMixes = { song, hidden -> libraryViewModel.setHiddenFromMixes(song.id, hidden) },
-                                        onStartRadio = if (vybeEnabled) libraryViewModel::startRadioFromCurrent else null,
-                                        radioSongIds =
-                                            if (vybeEnabled) {
-                                                radio
-                                                    ?.let {
-                                                        it.suggested + it.startSongId
-                                                    }.orEmpty()
-                                            } else {
-                                                emptySet()
-                                            },
-                                        onRefreshRadio = if (vybeEnabled) libraryViewModel::refreshRadio else null,
-                                        playlistMessage = playerPlaylistMessage,
-                                        onPlaylistMessageShown = { playerPlaylistMessage = null },
-                                        onOpenArtist = { artistId ->
-                                            minimizePlayer()
-                                            navController.navigate(ArtistDetail(artistId))
-                                        },
-                                        onOpenAlbum = { albumId ->
-                                            minimizePlayer()
-                                            navController.navigate(AlbumDetail(albumId))
-                                        },
-                                        onOpenPlaylist = { playlistId ->
-                                            minimizePlayer()
-                                            navController.navigate(PlaylistDetail(playlistId))
-                                        },
-                                        originatingPlaylistName = originatingPlaylistName,
-                                        onShareSongCard = { songForShareCard = it },
-                                        onCustomArtwork = { songForCustomArtwork = it },
-                                        customArtworkPath = activeCustomArtwork?.filePath,
-                                        isCustomAnimated = activeCustomArtwork?.isAnimated == true,
-                                    )
+                                ExpandingPlayer(
+                                    state = player,
+                                    song = playerState.currentSong,
+                                ) {
+                                    nowPlayingContent(null)
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

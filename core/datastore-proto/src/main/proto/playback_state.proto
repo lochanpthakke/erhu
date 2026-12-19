@@ -115,6 +115,7 @@ message PlaybackStateProto {
   string custom_primary_font_path = 71;
   string custom_secondary_font_name = 72;
   string custom_secondary_font_path = 73;
+  bool override_now_playing_bg_enabled = 74;
 }
 
 message SavedColorListProto {

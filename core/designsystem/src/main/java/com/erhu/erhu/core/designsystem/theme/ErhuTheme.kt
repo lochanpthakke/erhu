@@ -44,6 +44,7 @@ data class CustomColors(
     val glassTintEnabled: Boolean = false,
     val appBgColor: Color? = null,
     val overrideAppBgEnabled: Boolean = false,
+    val overrideNowPlayingBgEnabled: Boolean = false,
 )
 
 val LocalCustomColors = staticCompositionLocalOf { CustomColors() }

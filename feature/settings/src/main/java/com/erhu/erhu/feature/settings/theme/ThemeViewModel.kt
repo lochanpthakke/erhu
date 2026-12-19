@@ -63,6 +63,7 @@ class ThemeViewModel
         val glassTintEnabled = themeRepository.glassTintEnabled
         val customAppBgColor = themeRepository.customAppBgColor
         val overrideAppBgEnabled = themeRepository.overrideAppBgEnabled
+        val overrideNowPlayingBgEnabled = themeRepository.overrideNowPlayingBgEnabled
         val customFontsFolderUri = themeRepository.customFontsFolderUri
         val customFontsFolderPath = themeRepository.customFontsFolderPath
         val customPrimaryFontName = themeRepository.customPrimaryFontName
@@ -139,6 +140,10 @@ class ThemeViewModel
 
         fun setOverrideAppBgEnabled(enabled: Boolean) {
             viewModelScope.launch { themeRepository.setOverrideAppBgEnabled(enabled) }
+        }
+
+        fun setOverrideNowPlayingBgEnabled(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setOverrideNowPlayingBgEnabled(enabled) }
         }
 
         fun setCustomFontsFolder(uri: String, path: String) {

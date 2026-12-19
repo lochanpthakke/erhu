@@ -347,7 +347,7 @@ private fun SyncedLyrics(
     val gutter = if (look.compact) Spacing.lg else Spacing.xl
     val anchor =
         when {
-            look.anchorProgress != null -> lerp(0f, ANCHOR_FRACTION, look.anchorProgress.invoke())
+            look.anchorProgress != null -> lerp(0f, COMPACT_ANCHOR_FRACTION, look.anchorProgress.invoke())
             look.compact -> COMPACT_ANCHOR_FRACTION
             else -> ANCHOR_FRACTION
         }
@@ -380,11 +380,17 @@ private fun SyncedLyrics(
                 )
             }
         }
+        val tightHeight = maxHeight < 220.dp
         AnimatedVisibility(
-            visible = !following,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.lg),
+            visible = !following && maxHeight >= 48.dp,
+            modifier =
+                Modifier
+                    .align(if (tightHeight) Alignment.TopEnd else Alignment.BottomEnd)
+                    .padding(if (tightHeight) Spacing.sm else Spacing.lg),
         ) {
-            SmallFloatingActionButton(onClick = { following = true }) {
+            SmallFloatingActionButton(
+                onClick = { following = true },
+            ) {
                 Icon(imageVector = Icons.Default.MyLocation, contentDescription = stringResource(R.string.lyrics_cd_back_to_current))
             }
         }

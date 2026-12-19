@@ -43,6 +43,7 @@ import com.erhu.erhu.core.designsystem.theme.LocalIsDominantColorTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -101,6 +102,9 @@ import kotlin.math.abs
  * Now Playing's building blocks: the carousel's artwork card, the title, the favourite button and
  * the transport row.
  */
+
+/** Reports the embedded Now Playing artwork bounds as the hero transition origin/target. */
+val LocalEmbeddedMiniArtworkBounds = staticCompositionLocalOf<((Rect) -> Unit)?> { null }
 
 /** The current card's share of the screen width (the neighbours peek in beside it). */
 private const val CARD_WIDTH_FRACTION = 0.8f
@@ -187,6 +191,7 @@ internal fun CarouselCard(
         val colors = rememberLyricsColors(track)
         if (isCurrent) {
             val inset = with(LocalDensity.current) { CARD_PADDING.toPx() }
+            val embeddedBoundsReporter = LocalEmbeddedMiniArtworkBounds.current
             Box(
                 modifier =
                     Modifier
@@ -240,13 +245,15 @@ internal fun CarouselCard(
                             .padding(top = CARD_PADDING)
                             .size(artSide)
                             .onGloballyPositioned { coordinates ->
-                                if (transition != null) {
-                                    // Where the artwork really is, also when the page has scrolled it partly or fully
-                                    // off screen: boundsInRoot() clips to what is visible, so a close from the lyrics
-                                    // started the artwork from a cut-off box, or from its old resting place.
-                                    val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
-                                    if (bounds.width > 0f && transition.measuredCardArtworkBounds != bounds) {
+                                val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
+                                if (bounds.width > 0f) {
+                                    if (transition != null && transition.measuredCardArtworkBounds != bounds) {
+                                        // Where the artwork really is, also when the page has scrolled it partly or fully
+                                        // off screen: boundsInRoot() clips to what is visible, so a close from the lyrics
+                                        // started the artwork from a cut-off box, or from its old resting place.
                                         transition.measuredCardArtworkBounds = bounds
+                                    } else if (transition == null && embeddedBoundsReporter != null) {
+                                        embeddedBoundsReporter(bounds)
                                     }
                                 }
                             },
@@ -331,7 +338,21 @@ internal fun CardMetadata(
     onOpenArtist: ((Long) -> Unit)? = null,
     onOpenAlbum: ((Long) -> Unit)? = null,
     startPadding: Dp = Spacing.xs,
+    fontSizeBoostSp: Float = 0f,
 ) {
+    val boostSp: (androidx.compose.ui.text.TextStyle) -> androidx.compose.ui.text.TextStyle = { style ->
+        if (fontSizeBoostSp > 0f) {
+            style.copy(
+                fontSize = androidx.compose.ui.unit.TextUnit(style.fontSize.value + fontSizeBoostSp, androidx.compose.ui.unit.TextUnitType.Sp),
+                lineHeight = androidx.compose.ui.unit.TextUnit(style.lineHeight.value + fontSizeBoostSp, androidx.compose.ui.unit.TextUnitType.Sp),
+            )
+        } else {
+            style
+        }
+    }
+    val titleStyle = boostSp(MaterialTheme.typography.titleLarge)
+    val artistStyle = boostSp(MaterialTheme.typography.bodyMedium)
+    val albumStyle = boostSp(MaterialTheme.typography.labelMedium)
     Row(
         modifier = modifier.fillMaxWidth().padding(start = startPadding, top = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -340,7 +361,7 @@ internal fun CardMetadata(
             Text(
                 modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
                 text = track.title,
-                style = MaterialTheme.typography.titleLarge,
+                style = titleStyle,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -363,7 +384,7 @@ internal fun CardMetadata(
                 var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
                 Text(
                     text = annotatedString,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = artistStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -385,7 +406,7 @@ internal fun CardMetadata(
                 Text(
                     modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
                     text = track.artist,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = artistStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -395,7 +416,7 @@ internal fun CardMetadata(
             if (showAlbum && track.album.isNotBlank()) {
                 Text(
                     text = track.album,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = albumStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = ALBUM_ALPHA),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

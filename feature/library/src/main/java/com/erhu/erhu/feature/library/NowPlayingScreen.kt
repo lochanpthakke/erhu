@@ -11,6 +11,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -72,6 +75,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -103,8 +107,10 @@ import com.erhu.erhu.core.designsystem.foundation.Motion
 import com.erhu.erhu.core.designsystem.foundation.Radius
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.designsystem.foundation.TextStyles
+import com.erhu.erhu.core.designsystem.theme.GlassBackground
 import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
 import com.erhu.erhu.core.designsystem.theme.LocalGlassBackdrop
+import com.erhu.erhu.core.designsystem.theme.LocalGlassTokens
 import com.erhu.erhu.core.designsystem.theme.glassBackdropSource
 import com.erhu.erhu.core.designsystem.theme.rememberGlassBackdrop
 import com.erhu.erhu.core.model.AbLoopState
@@ -182,6 +188,8 @@ fun NowPlayingScreen(
     onCustomArtwork: ((Song) -> Unit)? = null,
     customArtworkPath: String? = null,
     isCustomAnimated: Boolean = false,
+    /** When embedded in a split-screen pane, shows an expand action to open full screen. */
+    onExpand: (() -> Unit)? = null,
 ) {
     // Stable state only; the position is read by PlaybackProgress and the lyrics alone, so the
     // rest of this screen does not recompose four times per second.
@@ -373,11 +381,19 @@ fun NowPlayingScreen(
     // Applied once a skip's card motion has settled, so the colour fade never shares its frames.
     val lyricsColors = rememberLyricsColors(song, changeDelayMs = TRACK_CHANGE_SETTLE_MS)
     val customColors = LocalCustomColors.current
+    val isDominantTheme = com.erhu.erhu.core.designsystem.theme.LocalIsDominantColorTheme.current
+    val useOpaquePlayerBackground = customColors.disableNowPlayingBlur
+    val customBgOverride =
+        customColors.disableNowPlayingBlur &&
+            customColors.enabled &&
+            customColors.nowPlayingBgColor != null &&
+            if (isDominantTheme) customColors.overrideNowPlayingBgEnabled else true
+    val glassTokens = LocalGlassTokens.current
     val opaquePlayerBackground =
-        if (customColors.disableNowPlayingBlur && customColors.enabled && customColors.nowPlayingBgColor != null) {
-            customColors.nowPlayingBgColor!!.copy(alpha = 1f)
-        } else {
-            MaterialTheme.colorScheme.background.copy(alpha = 1f)
+        when {
+            customBgOverride -> customColors.nowPlayingBgColor!!.copy(alpha = 1f)
+            useOpaquePlayerBackground && glassTokens != null -> glassTokens.backgroundColors().first().copy(alpha = 1f)
+            else -> MaterialTheme.colorScheme.background.copy(alpha = 1f)
         }
     val collapsingTitle = rememberCollapsingTitleState()
     Box(modifier = modifier.fillMaxSize().then(collapseDrag)) {
@@ -401,8 +417,12 @@ fun NowPlayingScreen(
                         ignoreGlobalToggle = true,
                     ),
         ) {
-            if (customColors.disableNowPlayingBlur) {
-                Box(modifier = Modifier.fillMaxSize().background(opaquePlayerBackground))
+            if (useOpaquePlayerBackground) {
+                if (!customBgOverride && glassTokens != null) {
+                    GlassBackground(glass = glassTokens, modifier = Modifier.fillMaxSize()) {}
+                } else {
+                    Box(modifier = Modifier.fillMaxSize().background(opaquePlayerBackground))
+                }
             } else {
                 // The neighbours' backdrops are rendered ahead, so a skip never blurs live mid-animation.
                 GlassArtworkBackdrop(song = song, upcoming = listOf(playbackState.nextSong, playbackState.previousSong))
@@ -423,13 +443,22 @@ fun NowPlayingScreen(
                 val showPlaylistTitle = playlistId != null && !originatingPlaylistName.isNullOrBlank() && onOpenPlaylist != null
                 CompositionLocalProvider(LocalGlassBackdrop provides artworkBackdrop) {
                     OverlayHeader(
-                        navigation = TopBarNavigation.Detail(onBackClick),
+                        navigation = if (onExpand != null) null else TopBarNavigation.Detail(onBackClick),
                         title = if (showPlaylistTitle) originatingPlaylistName else stringResource(R.string.player_title),
                         subtitle = if (showPlaylistTitle) stringResource(R.string.playing_from_playlist).uppercase() else null,
                         collapsingTitle = collapsingTitle,
                         showScrim = false,
-                        onTitleClick = if (showPlaylistTitle) ({ onOpenPlaylist(playlistId) }) else null,
+                        onTitleClick = onExpand ?: if (showPlaylistTitle) ({ onOpenPlaylist(playlistId) }) else null,
                         actions = {
+                            if (onExpand != null) {
+                                PressIconButton(onClick = onExpand) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.OpenInFull,
+                                        contentDescription = "Expand player",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
                             NowPlayingMenu(
                                 actions = menuActions,
                                 isHidden = isHiddenFromMixes,
@@ -451,7 +480,17 @@ fun NowPlayingScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(
+                        .then(
+                            if (onExpand != null) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onExpand,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ).padding(
                             top = if (isLandscape || song == null) topPadding else 0.dp,
                             bottom = innerPadding.calculateBottomPadding(),
                         ),
@@ -486,9 +525,12 @@ fun NowPlayingScreen(
                         } else {
                             null
                         }
+                    val isFoldableLandscape =
+                        LocalConfiguration.current.smallestScreenWidthDp >= 600
                     NowPlayingLandscapeContent(
                         song = song,
                         playbackState = playbackState,
+                        playbackRepository = playbackRepository,
                         position = position,
                         totalDurationMs = totalDurationMs,
                         extras = extras,
@@ -521,6 +563,9 @@ fun NowPlayingScreen(
                             queueSheetPages = QUEUE_SHEET_QUEUE_PAGES
                             queueSheetPage = QUEUE_SHEET_PAGE_QUEUE
                         },
+                        onSaveQueueAsPlaylist = onSaveQueueAsPlaylist,
+                        snackbarHostState = snackbarHostState,
+                        isFoldableLandscape = isFoldableLandscape,
                         lyricsTransition = landscapeLyrics,
                     )
                     BackHandler(enabled = landscapeLyrics.isOpen) { scope.launch { landscapeLyrics.collapse() } }
@@ -657,6 +702,9 @@ fun NowPlayingScreen(
                                 colors = lyricsColors,
                                 onSeek = { playbackRepository.seekTo(it) },
                                 onExpand = { lyricsExpanded = true },
+                                showControls = true,
+                                song = song,
+                                onPlayPause = ::playPause,
                                 modifier =
                                     Modifier
                                         .padding(horizontal = Spacing.heroGutter)
@@ -753,6 +801,7 @@ private fun PlaybackProgress(
     modifier: Modifier = Modifier,
     queueLabelAlpha: () -> Float = { 1f },
     disableGlow: Boolean = false,
+    fontSizeBoostSp: Float = 0f,
 ) {
     // Bookmarks load independently on track changes. Only the progress area needs to
     // recompose when they arrive; the artwork/gesture region stays undisturbed.
@@ -760,22 +809,44 @@ private fun PlaybackProgress(
     val bookmarkPositions = remember(bookmarks) { bookmarks.map { it.positionMs } }
     var previewMs by remember { mutableStateOf<Long?>(null) }
 
+    val queueLabelStyle =
+        MaterialTheme.typography.labelSmall.let {
+            if (fontSizeBoostSp > 0f) {
+                it.copy(fontSize = androidx.compose.ui.unit.TextUnit(it.fontSize.value + fontSizeBoostSp, androidx.compose.ui.unit.TextUnitType.Sp))
+            } else {
+                it
+            }
+        }
+    val metadataStyle =
+        TextStyles.metadata.let {
+            if (fontSizeBoostSp > 0f) {
+                it.copy(fontSize = androidx.compose.ui.unit.TextUnit(it.fontSize.value + fontSizeBoostSp, androidx.compose.ui.unit.TextUnitType.Sp))
+            } else {
+                it
+            }
+        }
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             val locale = AppLocaleManager.activeLocale(LocalContext.current)
-            ElapsedTime(position = position, previewMs = previewMs, totalDurationMs = totalDurationMs)
+            ElapsedTime(
+                position = position,
+                previewMs = previewMs,
+                totalDurationMs = totalDurationMs,
+                style = metadataStyle,
+            )
             if (queueLabel != null) {
                 Text(
                     text = queueLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = queueLabelStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.graphicsLayer { alpha = queueLabelAlpha() },
                 )
             }
-            Text(text = LocaleFormatters.formatDurationClock(totalDurationMs, locale), style = TextStyles.metadata)
+            Text(text = LocaleFormatters.formatDurationClock(totalDurationMs, locale), style = metadataStyle)
         }
         LinearSeekBar(
             position = position,
@@ -822,10 +893,11 @@ private fun ElapsedTime(
     position: State<Long>,
     previewMs: Long?,
     totalDurationMs: Long,
+    style: androidx.compose.ui.text.TextStyle = TextStyles.metadata,
 ) {
     val locale = AppLocaleManager.activeLocale(LocalContext.current)
     val clamped = (previewMs ?: position.value).coerceIn(0L, totalDurationMs)
-    Text(text = LocaleFormatters.formatDurationClock(clamped, locale), style = TextStyles.metadata)
+    Text(text = LocaleFormatters.formatDurationClock(clamped, locale), style = style)
 }
 
 private fun RepeatMode.next(): RepeatMode =
@@ -843,6 +915,7 @@ private const val CLOSE_SCROLL_MS = 180
 private fun NowPlayingLandscapeContent(
     song: Song,
     playbackState: PlaybackState,
+    playbackRepository: PlaybackRepository,
     position: State<Long>,
     totalDurationMs: Long,
     extras: PlayerExtrasViewModel,
@@ -872,14 +945,35 @@ private fun NowPlayingLandscapeContent(
     onRepeat: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onQueue: () -> Unit,
+    onSaveQueueAsPlaylist: (name: String, songs: List<Song>, onResult: (String) -> Unit) -> Unit,
+    snackbarHostState: SnackbarHostState,
+    isFoldableLandscape: Boolean,
     lyricsTransition: LandscapeLyricsTransitionState,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val queueRemovalUndo = rememberQueueRemovalUndo(context, playbackRepository, snackbarHostState)
+    var showSaveQueueDialog by remember { mutableStateOf(false) }
     val lyricsTopShape = RoundedCornerShape(topStart = Radius.large, topEnd = Radius.large)
     val sideButtonsEnabled by remember(lyricsTransition) {
         derivedStateOf { lyricsTransition.fraction < 0.2f }
     }
     val lyricsNestedScroll = remember(lyricsTransition, scope) { landscapeLyricsNestedScroll(lyricsTransition, scope) }
+
+    if (showSaveQueueDialog) {
+        val currentIndex = playbackState.currentIndex.coerceAtLeast(0)
+        val queueToSave = playbackState.queue.drop(currentIndex)
+        PlaylistNameDialog(
+            title = stringResource(R.string.queue_save_as_playlist_title),
+            onDismiss = { showSaveQueueDialog = false },
+            onConfirm = { name ->
+                showSaveQueueDialog = false
+                onSaveQueueAsPlaylist(name, queueToSave) { message ->
+                    scope.launch { snackbarHostState.showSnackbar(message) }
+                }
+            },
+        )
+    }
 
     BoxWithConstraints(
         modifier =
@@ -888,7 +982,12 @@ private fun NowPlayingLandscapeContent(
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = Spacing.lg),
     ) {
-        val normalArtSide = minOf(maxWidth * 0.42f, maxHeight - Spacing.sm - Spacing.md).coerceAtLeast(120.dp)
+        val normalArtSide =
+            if (isFoldableLandscape) {
+                minOf(maxWidth * 0.34f, maxHeight * 0.36f).coerceAtLeast(120.dp)
+            } else {
+                minOf(maxWidth * 0.42f, maxHeight - Spacing.sm - Spacing.md).coerceAtLeast(120.dp)
+            }
 
         Layout(
             modifier = Modifier.fillMaxSize(),
@@ -925,6 +1024,7 @@ private fun NowPlayingLandscapeContent(
                         onOpenArtist = onOpenArtist,
                         onOpenAlbum = onOpenAlbum,
                         startPadding = 0.dp,
+                        fontSizeBoostSp = if (isFoldableLandscape) 2f else 0f,
                         modifier = Modifier.revealWithPlayer(transition, start = 0.25f, end = 0.68f),
                     )
                 }
@@ -948,6 +1048,7 @@ private fun NowPlayingLandscapeContent(
                         accent = seekAccent(lyricsColors),
                         reduceMotion = reduceMotion,
                         disableGlow = LocalCustomColors.current.disableLandscapeGlow,
+                        fontSizeBoostSp = if (isFoldableLandscape) 2f else 0f,
                         modifier = Modifier.revealWithPlayer(transition, start = 0.30f, end = 0.72f),
                     )
                 }
@@ -1018,6 +1119,27 @@ private fun NowPlayingLandscapeContent(
                             .nestedScroll(lyricsNestedScroll)
                             .revealWithPlayer(transition, start = 0.40f, end = 0.82f),
                 )
+                // 7: Embedded full-functionality Queue underneath shrunk artwork (foldable landscape only)
+                if (isFoldableLandscape) {
+                    LyricsSurfaceTheme(lyricsColors) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .revealWithPlayer(transition, start = 0.40f, end = 0.82f)
+                                    .nowPlayingSurface(lyricsColors, lyricsTopShape, isLyricsCard = true)
+                                    .clip(lyricsTopShape),
+                        ) {
+                            QueuePage(
+                                playbackState = playbackState,
+                                playbackRepository = playbackRepository,
+                                onRemove = queueRemovalUndo::remove,
+                                onShuffleUpcoming = { playbackRepository.shuffleUpcoming() },
+                                onSaveAsPlaylist = { showSaveQueueDialog = true },
+                            )
+                        }
+                    }
+                }
             },
         ) { measurables, constraints ->
             val width = constraints.maxWidth
@@ -1050,7 +1172,12 @@ private fun NowPlayingLandscapeContent(
             val normalArtSidePx = normalArtSide.roundToPx().coerceAtLeast(1)
             val artworkPlaceable = measurables[0].measure(Constraints.fixed(normalArtSidePx, normalArtSidePx))
             val normalArtX = (normalArtColW - normalArtSidePx) / 2
-            val normalArtY = spacingSmPx + (normalArtColH - normalArtSidePx) / 2
+            val normalArtY =
+                if (isFoldableLandscape) {
+                    spacingSmPx
+                } else {
+                    spacingSmPx + (normalArtColH - normalArtSidePx) / 2
+                }
             val normalArtCenterX = normalArtX + normalArtSidePx / 2f
             val normalArtCenterY = normalArtY + normalArtSidePx / 2f
 
@@ -1074,10 +1201,21 @@ private fun NowPlayingLandscapeContent(
             val progressH = progressPlaceable.height
             val transportH = transportPlaceable.height
 
-            // Normal (t = 0) right-column vertical stack: metadata -> sm -> progress -> xs -> transport.
-            val normalMetadataY = spacingXsPx
-            val normalProgressY = normalMetadataY + metadataH + spacingSmPx
-            val normalTransportY = normalProgressY + progressH + spacingXsPx
+            val embeddedQueueTop = normalArtY + normalArtSidePx + spacingSmPx
+
+            // Normal (t = 0) right-column vertical stack: metadata -> progress -> transport.
+            // In foldable landscape, distribute extra vertical room so the right Lyrics card
+            // lines up at the exact same top edge and height as the left Queue card.
+            val baseRightStackH = metadataH + spacingSmPx + progressH + spacingXsPx + transportH
+            val extraRightSpace =
+                if (isFoldableLandscape) {
+                    (embeddedQueueTop - spacingSmPx - spacingXsPx - baseRightStackH).coerceAtLeast(0)
+                } else {
+                    0
+                }
+            val normalMetadataY = spacingXsPx + (extraRightSpace * 0.25f).roundToInt()
+            val normalProgressY = normalMetadataY + metadataH + spacingSmPx + (extraRightSpace * 0.35f).roundToInt()
+            val normalTransportY = normalProgressY + progressH + spacingXsPx + (extraRightSpace * 0.40f).roundToInt()
 
             // Expanded (t = 1) left-column bottom stack: metadata -> sm -> progress -> xs -> transport -> sm.
             val expandedTransportY = (height - spacingSmPx - transportH).coerceAtLeast(0)
@@ -1094,9 +1232,14 @@ private fun NowPlayingLandscapeContent(
             // Expanded artwork target sits centered in the space above song details on the left.
             val expandedArtSlotH = (expandedMetadataY - spacingXsPx).coerceAtLeast(minExpandedArtPx)
             val expandedArtSidePx =
-                minOf((expandedLeftW * 0.78f).roundToInt(), expandedArtSlotH)
-                    .coerceAtLeast(minExpandedArtPx)
-                    .coerceAtMost(normalArtSidePx)
+                if (isFoldableLandscape) {
+                    minOf((expandedLeftW * 0.78f).roundToInt(), expandedArtSlotH)
+                        .coerceAtLeast(minExpandedArtPx)
+                } else {
+                    minOf((expandedLeftW * 0.78f).roundToInt(), expandedArtSlotH)
+                        .coerceAtLeast(minExpandedArtPx)
+                        .coerceAtMost(normalArtSidePx)
+                }
             val expandedArtCenterX = expandedLeftW / 2f
             val expandedArtCenterY = expandedArtSlotH / 2f
 
@@ -1105,13 +1248,35 @@ private fun NowPlayingLandscapeContent(
             val addPlaceable = measurables[4].measure(loose)
             val queuePlaceable = measurables[5].measure(loose)
 
+            val embeddedQueueX = if (isFoldableLandscape) queuePlaceable.width + spacingSmPx else 0
+            val embeddedQueueW = normalArtColW.coerceAtLeast(1)
+            val alignedArtX = if (isFoldableLandscape) embeddedQueueX else normalArtX
+            val alignedArtCenterX = alignedArtX + normalArtSidePx / 2f
+
             // Measure lyrics card at its interpolated bounds.
-            val normalLyricsTop = (normalTransportY + transportH + spacingSmPx).coerceIn(0, (height - minLyricsPeekPx).coerceAtLeast(0))
+            val normalLyricsTop =
+                if (isFoldableLandscape) {
+                    maxOf(normalTransportY + transportH + spacingSmPx, embeddedQueueTop)
+                        .coerceIn(0, (height - minLyricsPeekPx).coerceAtLeast(0))
+                } else {
+                    (normalTransportY + transportH + spacingSmPx)
+                        .coerceIn(0, (height - minLyricsPeekPx).coerceAtLeast(0))
+                }
             val travel = normalLyricsTop.toFloat().coerceAtLeast(1f)
             if (lyricsTransition.travelPx != travel) lyricsTransition.travelPx = travel
 
-            val normalLyricsLeft = normalControlsX + addPlaceable.width + spacingSmPx
-            val normalLyricsRight = (width - queuePlaceable.width - spacingSmPx).coerceAtLeast(normalLyricsLeft + 1)
+            val normalLyricsLeft =
+                if (isFoldableLandscape) {
+                    embeddedQueueX + embeddedQueueW + spacingLgPx / 2
+                } else {
+                    normalControlsX + addPlaceable.width + spacingSmPx
+                }
+            val normalLyricsRight =
+                if (isFoldableLandscape) {
+                    (width - spacingSmPx).coerceAtLeast(normalLyricsLeft + 1)
+                } else {
+                    (width - queuePlaceable.width - spacingSmPx).coerceAtLeast(normalLyricsLeft + 1)
+                }
             val expandedLyricsLeft = (width * 0.44f).roundToInt() + spacingSmPx
             val expandedLyricsRight = width
 
@@ -1121,15 +1286,30 @@ private fun NowPlayingLandscapeContent(
             val lyricsW = (lyricsRight - lyricsLeft).coerceAtLeast(1)
             val lyricsH = (height - lyricsTop).coerceAtLeast(1)
             val lyricsPlaceable = measurables[6].measure(Constraints.fixed(lyricsW, lyricsH))
+            val alignedQueueTop = if (isFoldableLandscape) normalLyricsTop else embeddedQueueTop
+            val embeddedQueueH = (height - alignedQueueTop).coerceAtLeast(1)
+            val embeddedQueuePlaceable =
+                if (isFoldableLandscape && measurables.size > 7) {
+                    measurables[7].measure(Constraints.fixed(embeddedQueueW, embeddedQueueH))
+                } else {
+                    null
+                }
 
             layout(width, height) {
-                addPlaceable.placeWithLayer(normalControlsX, normalLyricsTop, zIndex = 0f) {
+                embeddedQueuePlaceable?.placeWithLayer(embeddedQueueX, alignedQueueTop, zIndex = 0f) {
+                    alpha = sideButtonsAlpha
+                }
+                val addX = if (isFoldableLandscape) 0 else normalControlsX
+                val addY = if (isFoldableLandscape) normalArtY + queuePlaceable.height + spacingSmPx else normalLyricsTop
+                addPlaceable.placeWithLayer(addX, addY, zIndex = 0f) {
                     alpha = sideButtonsAlpha
                     val s = lerp(0.85f, 1f, sideButtonsAlpha)
                     scaleX = s
                     scaleY = s
                 }
-                queuePlaceable.placeWithLayer(width - queuePlaceable.width, normalLyricsTop, zIndex = 0f) {
+                val queueX = if (isFoldableLandscape) 0 else width - queuePlaceable.width
+                val queueY = if (isFoldableLandscape) normalArtY else normalLyricsTop
+                queuePlaceable.placeWithLayer(queueX, queueY, zIndex = 0f) {
                     alpha = sideButtonsAlpha
                     val s = lerp(0.85f, 1f, sideButtonsAlpha)
                     scaleX = s
@@ -1138,12 +1318,12 @@ private fun NowPlayingLandscapeContent(
                 metadataPlaceable.placeRelative(metadataX, metadataY, zIndex = 0.5f)
                 progressPlaceable.placeRelative(progressX, progressY, zIndex = 0.5f)
                 transportPlaceable.placeRelative(transportX, transportY, zIndex = 0.5f)
-                artworkPlaceable.placeWithLayer(normalArtX, normalArtY, zIndex = 1f) {
+                artworkPlaceable.placeWithLayer(alignedArtX, normalArtY, zIndex = 1f) {
                     val effectiveArtT = artT * (transition?.fraction ?: 1f)
                     val s = lerp(1f, expandedArtSidePx.toFloat() / normalArtSidePx.toFloat(), effectiveArtT)
                     scaleX = s
                     scaleY = s
-                    translationX = lerp(0f, expandedArtCenterX - normalArtCenterX, effectiveArtT)
+                    translationX = lerp(0f, expandedArtCenterX - alignedArtCenterX, effectiveArtT)
                     translationY = lerp(0f, expandedArtCenterY - normalArtCenterY, effectiveArtT)
                 }
                 lyricsPlaceable.placeRelative(lyricsLeft, lyricsTop, zIndex = 2f)

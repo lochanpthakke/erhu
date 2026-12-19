@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,35 +68,23 @@ internal fun QueueGlossSheet(
         )
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     MaterialTheme(colorScheme = scheme) {
-        if (isLandscape) {
-            LandscapeInWindowQueueSheet(
-                shape = shape,
-                onDismissRequest = onDismissRequest,
-                content = content,
-            )
-        } else {
-            ModalBottomSheet(
-                onDismissRequest = onDismissRequest,
-                sheetState = sheetState,
-                shape = shape,
-                containerColor = Color.Transparent,
-                contentColor = scheme.onSurface,
-                tonalElevation = 0.dp,
-                scrimColor = Color.Black.copy(alpha = 0.45f),
-                modifier = Modifier.polishedSurface(shape),
-                content = content,
-            )
-        }
+        InWindowQueueSheet(
+            shape = shape,
+            heightFraction = if (isLandscape) 0.92f else 0.85f,
+            onDismissRequest = onDismissRequest,
+            content = content,
+        )
     }
 }
 
 /**
- * In-window bottom sheet for landscape mode: avoids creating a separate Dialog window that breaks
- * immersive mode and stalls WindowManager with status-bar insets relayouts.
+ * In-window bottom sheet used for both portrait and landscape: avoids creating a separate Dialog
+ * window that breaks immersive mode and stalls WindowManager with insets relayouts.
  */
 @Composable
-private fun LandscapeInWindowQueueSheet(
+private fun InWindowQueueSheet(
     shape: RoundedCornerShape,
+    heightFraction: Float,
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -140,7 +127,7 @@ private fun LandscapeInWindowQueueSheet(
                         .align(Alignment.BottomCenter)
                         .widthIn(max = 640.dp)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.92f)
+                        .fillMaxHeight(heightFraction)
                         .graphicsLayer {
                             translationY = ((1f - progress.value) * size.height + dragOffset).coerceAtLeast(0f)
                         }.clip(shape)

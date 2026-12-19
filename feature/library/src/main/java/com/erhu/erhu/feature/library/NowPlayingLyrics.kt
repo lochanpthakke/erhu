@@ -4,7 +4,9 @@ import com.erhu.erhu.core.designsystem.component.metadataMarquee
 import com.erhu.erhu.core.model.MetadataTextField
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +14,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -66,7 +81,7 @@ import com.erhu.erhu.core.model.Song
  */
 @Composable
 @Suppress("LongParameterList")
-internal fun LyricsPanel(
+fun LyricsPanel(
     songId: Long,
     lyrics: SongLyrics?,
     position: State<Long>,
@@ -79,6 +94,7 @@ internal fun LyricsPanel(
     lookupEnabled: Boolean = true,
     shape: Shape = Radius.largeShape,
     expanded: Boolean = false,
+    showControls: Boolean = false,
     song: Song? = null,
     onPlayPause: (() -> Unit)? = null,
     headerModifier: Modifier = Modifier,
@@ -146,16 +162,19 @@ internal fun LyricsPanel(
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 key(songId) {
                     val continuousExpanded = expansionProgress != null && (current?.text != null || expanded)
-                    if (song != null && (expanded || continuousExpanded)) {
+                    if (song != null && (expanded || continuousExpanded || showControls)) {
                         val reveal: (() -> Float)? =
                             expansionProgress?.let { progress ->
                                 { ((progress() - 0.35f) / 0.45f).coerceIn(0f, 1f) }
                             }
                         val look =
-                            if (expansionProgress != null) {
-                                LyricsLook(alignStart = true, anchorProgress = { smoothstep(expansionProgress()) })
-                            } else {
-                                LyricsLook(alignStart = true)
+                            when {
+                                expansionProgress != null ->
+                                    LyricsLook(alignStart = true, anchorProgress = { smoothstep(expansionProgress()) })
+                                showControls && !expanded ->
+                                    LyricsLook(compact = true, alignStart = true)
+                                else ->
+                                    LyricsLook(alignStart = true)
                             }
                         CompositionLocalProvider(LocalLyricsLook provides look) {
                             SongLyricsView(
@@ -273,10 +292,96 @@ internal fun ExpandedLyrics(
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onCollapse)
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = remember(density) { with(density) { 120.dp.toPx() } }
+    val dragOffsetY = remember { Animatable(0f) }
+    val settleDrag: (Float) -> Unit = { velocityY ->
+        if (dragOffsetY.value >= dismissThresholdPx || velocityY > 1200f) {
+            onCollapse()
+        } else if (dragOffsetY.value > 0f) {
+            scope.launch { dragOffsetY.animateTo(0f) }
+        }
+    }
+    val nestedScroll =
+        remember(dismissThresholdPx, onCollapse) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    if (dragOffsetY.value > 0f && available.y < 0f) {
+                        val next = (dragOffsetY.value + available.y).coerceAtLeast(0f)
+                        val consumedY = next - dragOffsetY.value
+                        scope.launch { dragOffsetY.snapTo(next) }
+                        return Offset(0f, consumedY)
+                    }
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    if (available.y > 0f) {
+                        val next = dragOffsetY.value + available.y
+                        scope.launch { dragOffsetY.snapTo(next) }
+                        return Offset(0f, available.y)
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (dragOffsetY.value > 0f) {
+                        settleDrag(available.y)
+                        return available
+                    }
+                    return Velocity.Zero
+                }
+
+                override suspend fun onPostFling(
+                    consumed: Velocity,
+                    available: Velocity,
+                ): Velocity {
+                    if (available.y > 1200f || dragOffsetY.value > 0f) {
+                        settleDrag(available.y)
+                        return available
+                    }
+                    return Velocity.Zero
+                }
+            }
+        }
     LyricsSurfaceTheme(colors) {
-        Column(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+                    .nestedScroll(nestedScroll),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = Spacing.sm, end = Spacing.lg, top = Spacing.sm),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .pointerInput(onCollapse, dismissThresholdPx) {
+                            val tracker = VelocityTracker()
+                            detectVerticalDragGestures(
+                                onDragStart = { tracker.resetTracking() },
+                                onDragCancel = { scope.launch { dragOffsetY.animateTo(0f) } },
+                                onDragEnd = { settleDrag(tracker.calculateVelocity().y) },
+                                onVerticalDrag = { change, dragAmount ->
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                    if (next > 0f || dragAmount > 0f) {
+                                        change.consume()
+                                        scope.launch { dragOffsetY.snapTo(next) }
+                                    }
+                                },
+                            )
+                        }.padding(start = Spacing.sm, end = Spacing.lg, top = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PressIconButton(onClick = onCollapse) {

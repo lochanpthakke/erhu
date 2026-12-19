@@ -102,7 +102,7 @@ private const val TITLE_ANNOUNCED_UNTIL = 0.5f
 @Composable
 @Suppress("LongMethod")
 fun OverlayHeader(
-    navigation: TopBarNavigation,
+    navigation: TopBarNavigation?,
     modifier: Modifier = Modifier,
     title: String? = null,
     collapsingHeader: CollapsingHeaderState? = null,
@@ -153,6 +153,7 @@ fun OverlayHeader(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (navigation != null) {
             Box(
                 // Where a collapsing title merges (layout only: the button's action and touch target are untouched).
                 modifier =
@@ -194,9 +195,10 @@ fun OverlayHeader(
                     }
                 }
             }
+            }
             if (!title.isNullOrBlank()) {
                 val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                Spacer(modifier = Modifier.width(Spacing.md))
+                Spacer(modifier = Modifier.width(if (navigation != null) Spacing.md else Spacing.sm))
                 // A detail page's hero title is the one announced; a merging title only while it shows.
                 val announced by remember(collapsingHeader, collapsingTitle) {
                     derivedStateOf { collapsingHeader == null && (collapsingTitle?.progress ?: 0f) < TITLE_ANNOUNCED_UNTIL }

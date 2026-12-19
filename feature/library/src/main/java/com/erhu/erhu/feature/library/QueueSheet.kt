@@ -259,7 +259,7 @@ internal fun QueueSheet(
  * Undo for queue removals. Removals in quick succession share one snackbar ("Removed 3 tracks");
  * its Undo puts all of them back, newest first, so every entry returns to its own position.
  */
-private class QueueRemovalUndo(
+internal class QueueRemovalUndo(
     private val context: Context,
     private val playbackRepository: PlaybackRepository,
     private val snackbarHostState: SnackbarHostState,
@@ -304,7 +304,7 @@ private class QueueRemovalUndo(
 }
 
 @Composable
-private fun rememberQueueRemovalUndo(
+internal fun rememberQueueRemovalUndo(
     context: Context,
     playbackRepository: PlaybackRepository,
     snackbarHostState: SnackbarHostState,
@@ -317,7 +317,7 @@ private fun rememberQueueRemovalUndo(
 
 @Composable
 @Suppress("LongMethod")
-private fun QueuePage(
+internal fun QueuePage(
     playbackState: PlaybackState,
     playbackRepository: PlaybackRepository,
     onRemove: (Int, Song) -> Unit,

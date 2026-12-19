@@ -255,6 +255,11 @@ internal fun landscapeLyricsNestedScroll(
                 scope.launch { state.release(velocity) }
                 return available
             }
+            if (f >= 1f && available.y > 1200f) {
+                val velocity = -available.y / state.travelPx.coerceAtLeast(1f)
+                scope.launch { state.release(velocity) }
+                return available
+            }
             return Velocity.Zero
         }
     }
