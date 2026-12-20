@@ -451,7 +451,6 @@ fun LandscapeNowPlayingCard(
                 contentAlignment = Alignment.Center,
             ) {
                 val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
-                val topGap = if (isFoldableLandscape) ((maxWidth - artSide) / 2).coerceAtLeast(0.dp) else 0.dp
                 AnimatedTrack(
                     song = song,
                     index = playbackState.currentIndex,
@@ -468,7 +467,6 @@ fun LandscapeNowPlayingCard(
                         isAnimated = isCustomAnimated,
                         modifier =
                             Modifier
-                                .then(if (topGap > 0.dp) Modifier.padding(top = topGap) else Modifier)
                                 .onGloballyPositioned { coordinates ->
                                     if (transition != null) {
                                         val bounds = coordinates.boundsInRoot()
@@ -643,11 +641,9 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
                 contentAlignment = Alignment.Center,
             ) {
                 val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
-                val topGap = if (isFoldableLandscape) ((maxWidth - artSide) / 2).coerceAtLeast(0.dp) else 0.dp
                 Box(
                     modifier =
                         Modifier
-                            .then(if (topGap > 0.dp) Modifier.padding(top = topGap) else Modifier)
                             .size(artSide)
                             .clip(Radius.mediumShape)
                             .background(placeholderColor),

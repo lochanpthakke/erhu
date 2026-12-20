@@ -65,6 +65,12 @@ fun LibraryBottomChrome(
 ) {
     val compact = { if (showNavigation) state.fraction else 0f }
     val stepAside = Modifier.stepAsideForPlayer(LocalPlayerTransition.current)
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val isTabletPortrait =
+        config.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            config.smallestScreenWidthDp >= 600 &&
+            config.screenWidthDp > 0 &&
+            config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat() > FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO
     Layout(
         modifier = modifier.fillMaxWidth(),
         // Each slot is wrapped in a Box, so the layout always has exactly three
@@ -101,7 +107,14 @@ fun LibraryBottomChrome(
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
-        val margin = BottomChrome.horizontalMargin.roundToPx()
+        val baseMargin = BottomChrome.horizontalMargin.roundToPx()
+        val expandedMargin =
+            if (isTabletPortrait) {
+                val clusterWidth = (width * TABLET_PORTRAIT_CLUSTER_WIDTH_FRACTION).roundToInt()
+                ((width - clusterWidth) / 2).coerceAtLeast(baseMargin)
+            } else {
+                baseMargin
+            }
         val gap = Spacing.sm.roundToPx()
         val action = ComponentSize.chromeAction.roundToPx()
         val bottomPad = Spacing.sm.roundToPx()
@@ -109,11 +122,19 @@ fun LibraryBottomChrome(
 
         // Each child is measured once, at its width for the current state.
         val miniCompactWidth = (width - 2 * (action + gap)).coerceAtLeast(0)
+        val miniExpandedWidth =
+            if (isTabletPortrait) {
+                (width - 2 * expandedMargin + 2 * baseMargin).coerceAtLeast(0)
+            } else {
+                width
+            }
+        val miniExpandedX = if (isTabletPortrait) (expandedMargin - baseMargin).coerceAtLeast(0) else 0
         val requested = if (showNavigation) compact().coerceIn(0f, 1f) else 0f
-        val mini = miniMeasurable.measure(Constraints.fixedWidth(lerp(width.toFloat(), miniCompactWidth.toFloat(), requested).roundToInt()))
+        val mini = miniMeasurable.measure(Constraints.fixedWidth(lerp(miniExpandedWidth.toFloat(), miniCompactWidth.toFloat(), requested).roundToInt()))
         // Nothing playing: there is no mini player to bring into the row, so stay expanded.
         val c = if (mini.height > 0) requested else 0f
-        val navExpandedWidth = (width - 2 * margin - action - gap).coerceAtLeast(0)
+        val margin = lerp(expandedMargin.toFloat(), baseMargin.toFloat(), c).roundToInt()
+        val navExpandedWidth = (width - 2 * expandedMargin - action - gap).coerceAtLeast(0)
         val nav = navMeasurable.measure(Constraints.fixedWidth(lerp(navExpandedWidth.toFloat(), action.toFloat(), c).roundToInt()))
         val hasNav = nav.height > 0
         val search = searchMeasurable.measure(if (hasNav) Constraints.fixed(action, nav.height) else Constraints.fixed(0, 0))
@@ -141,11 +162,17 @@ fun LibraryBottomChrome(
             val miniExpandedY = 0
             val miniCondensedY = (condensedHeight - mini.height) / 2
             val miniY = lerp(miniExpandedY.toFloat(), miniCondensedY.toFloat(), c).roundToInt()
-            val miniX = lerp(0f, (action + gap).toFloat(), c).roundToInt()
+            val miniX = lerp(miniExpandedX.toFloat(), (action + gap).toFloat(), c).roundToInt()
             mini.placeRelative(miniX, miniY)
         }
     }
 }
+
+/** Near-square height/width cap to distinguish unfolded book-style foldables from tall tablets in portrait. */
+internal const val FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO = 1.25f
+
+/** Width share for the centered bottom navigation pill cluster on tablet portrait (40% smaller). */
+private const val TABLET_PORTRAIT_CLUSTER_WIDTH_FRACTION = 0.60f
 
 /** The library controls fade over this part of the player expansion. */
 private const val CONTROLS_FADE_SPAN = 0.3f

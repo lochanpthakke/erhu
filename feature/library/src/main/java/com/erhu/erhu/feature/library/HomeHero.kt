@@ -123,12 +123,19 @@ internal fun SmartMixHero(
     val pageCount = featured.size + if (needsMoreListening) 1 else 0
     if (pageCount == 0) return
     val pager = rememberPagerState { pageCount }
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val config = LocalConfiguration.current
+    val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isTabletPortrait =
+        !isLandscape &&
+            config.smallestScreenWidthDp >= 600 &&
+            config.screenWidthDp > 0 &&
+            config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat() > FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO
+    val noPeek = isLandscape || isTabletPortrait
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pager,
-            contentPadding = PaddingValues(horizontal = if (isLandscape) 0.dp else Spacing.screenGutter),
-            pageSpacing = if (isLandscape) 0.dp else Spacing.md,
+            contentPadding = PaddingValues(horizontal = if (noPeek) 0.dp else Spacing.screenGutter),
+            pageSpacing = if (noPeek) 0.dp else Spacing.md,
             key = { page -> featured.getOrNull(page)?.kind?.key ?: "more-listening" },
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
@@ -136,7 +143,7 @@ internal fun SmartMixHero(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .then(if (isLandscape) Modifier.padding(horizontal = Spacing.screenGutter) else Modifier),
+                        .then(if (noPeek) Modifier.padding(horizontal = Spacing.screenGutter) else Modifier),
             ) {
                 // Wide on every phone, never towering on a tablet or squashed on a small screen.
                 val height =

@@ -555,7 +555,9 @@ fun MainScaffold(
             val isUnfoldedPortrait =
                 !isLandscape &&
                     config.smallestScreenWidthDp >= 600 &&
-                    config.screenWidthDp >= 600
+                    config.screenWidthDp >= 600 &&
+                    config.screenWidthDp > 0 &&
+                    config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat() <= FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO
             val baseLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
             val drawerLayoutDirection =
                 if (isUnfoldedPortrait) {
@@ -1673,3 +1675,6 @@ private fun ChooseScanLocationDialog(
         confirmButton = {},
     )
 }
+
+/** Near-square height/width cap to distinguish unfolded book-style foldables from tall tablets in portrait. */
+private const val FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO = 1.25f
