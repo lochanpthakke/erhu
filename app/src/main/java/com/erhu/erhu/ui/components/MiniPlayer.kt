@@ -443,7 +443,21 @@ fun LandscapeNowPlayingCard(
             BoxWithConstraints(
                 modifier =
                     if (isFoldableLandscape) {
-                        val artH = (totalCardH * 0.30f).coerceAtLeast(120.dp)
+                        val cfg = LocalConfiguration.current
+                        val maxAspect =
+                            if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
+                                maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
+                                    minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
+                            } else {
+                                Float.MAX_VALUE
+                            }
+                        val isPassportWide = maxAspect > 1.12f && maxAspect <= 1.25f
+                        val artH =
+                            if (isPassportWide) {
+                                (totalCardH * 0.38f).coerceAtLeast(140.dp)
+                            } else {
+                                (totalCardH * 0.30f).coerceAtLeast(120.dp)
+                            }
                         Modifier.fillMaxWidth().height(artH)
                     } else {
                         Modifier.fillMaxWidth().weight(1f)
@@ -633,7 +647,21 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
             BoxWithConstraints(
                 modifier =
                     if (isFoldableLandscape) {
-                        val artH = (totalCardH * 0.30f).coerceAtLeast(120.dp)
+                        val cfg = LocalConfiguration.current
+                        val maxAspect =
+                            if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
+                                maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
+                                    minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
+                            } else {
+                                Float.MAX_VALUE
+                            }
+                        val isPassportWide = maxAspect > 1.12f && maxAspect <= 1.25f
+                        val artH =
+                            if (isPassportWide) {
+                                (totalCardH * 0.38f).coerceAtLeast(140.dp)
+                            } else {
+                                (totalCardH * 0.30f).coerceAtLeast(120.dp)
+                            }
                         Modifier.fillMaxWidth().height(artH)
                     } else {
                         Modifier.fillMaxWidth().weight(1f)

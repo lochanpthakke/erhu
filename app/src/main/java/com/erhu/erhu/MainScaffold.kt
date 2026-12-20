@@ -85,6 +85,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Devices
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -552,12 +554,22 @@ fun MainScaffold(
             // player. Once open, it can still be swiped or tapped closed.
             val config = androidx.compose.ui.platform.LocalConfiguration.current
             val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val isUnfoldedPortrait =
-                !isLandscape &&
-                    config.smallestScreenWidthDp >= 600 &&
-                    config.screenWidthDp >= 600 &&
-                    config.screenWidthDp > 0 &&
-                    config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat() <= FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO
+            val screenW = config.screenWidthDp.toFloat()
+            val screenH = config.screenHeightDp.toFloat()
+            val maxAspectRatio =
+                if (screenW > 0f && screenH > 0f) {
+                    maxOf(screenW, screenH) / minOf(screenW, screenH)
+                } else {
+                    Float.MAX_VALUE
+                }
+            val isSquareFoldable =
+                config.smallestScreenWidthDp >= 600 &&
+                    maxAspectRatio <= SQUARE_FOLDABLE_MAX_ASPECT_RATIO
+            val isPassportFold =
+                config.smallestScreenWidthDp >= 600 &&
+                    maxAspectRatio > SQUARE_FOLDABLE_MAX_ASPECT_RATIO &&
+                    maxAspectRatio <= FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO
+            val isUnfoldedPortrait = isSquareFoldable && !isLandscape
             val baseLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
             val drawerLayoutDirection =
                 if (isUnfoldedPortrait) {
@@ -867,7 +879,7 @@ fun MainScaffold(
                                             Box(
                                                 modifier =
                                                     Modifier
-                                                        .weight(0.32f)
+                                                        .weight(if (isPassportFold) 0.50f else 0.32f)
                                                         .fillMaxHeight()
                                                         .windowInsetsPadding(
                                                             WindowInsets.navigationBars.only(
@@ -894,7 +906,7 @@ fun MainScaffold(
                                             Modifier
                                                 .weight(
                                                     if (landscapeSplit) {
-                                                        if (isUnfoldedPortrait) 0.50f else 0.68f
+                                                        if (isUnfoldedPortrait || isPassportFold) 0.50f else 0.68f
                                                     } else {
                                                         1f
                                                     },
@@ -1676,5 +1688,84 @@ private fun ChooseScanLocationDialog(
     )
 }
 
-/** Near-square height/width cap to distinguish unfolded book-style foldables from tall tablets in portrait. */
+/** Max/min aspect cap for tall/square book-style foldables (e.g. Pixel 9 Pro Fold, Z Fold 8 Ultra). */
+private const val SQUARE_FOLDABLE_MAX_ASPECT_RATIO = 1.12f
+
+/** Max/min aspect cap for passport book-style foldables (e.g. Pixel Fold 1, Resizable AVD, Z Fold 6). */
 private const val FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO = 1.25f
+
+// =============================================================================
+// PREVIEWS & DEVICE SPECS
+// =============================================================================
+
+@Preview(
+    name = "Compact Fold - Cover (5.5\")",
+    device = "spec:width=1248px,height=1972px,dpi=428",
+    showSystemUi = true,
+)
+@Preview(
+    name = "Compact Fold - Main (7.6\")",
+    device = "spec:width=2448px,height=1848px,dpi=403",
+    showSystemUi = true,
+)
+@Preview(
+    name = "Long Fold - Cover (6.5\")",
+    device = "spec:width=1080px,height=2520px,dpi=422",
+    showSystemUi = true,
+)
+@Preview(
+    name = "Long Fold - Main (8.0\")",
+    device = "spec:width=2504px,height=2256px,dpi=420",
+    showSystemUi = true,
+)
+annotation class PreviewFoldableDeviceSpecs
+
+@Preview(
+    name = "Long Fold Main 8.0\" (Default / Portrait)",
+    device = "spec:width=2504px,height=2256px,dpi=420,orientation=portrait",
+    showSystemUi = true,
+)
+@Preview(
+    name = "Long Fold Main 8.0\" (Rotated / Landscape)",
+    device = "spec:width=2504px,height=2256px,dpi=420,orientation=landscape",
+    showSystemUi = true,
+)
+@Preview(
+    name = "Long Fold Cover 6.5\" (Default / Portrait)",
+    device = "spec:width=1080px,height=2520px,dpi=422,orientation=portrait",
+    showSystemUi = true,
+)
+@Preview(
+    name = "Long Fold Cover 6.5\" (Rotated / Landscape)",
+    device = "spec:width=1080px,height=2520px,dpi=422,orientation=landscape",
+    showSystemUi = true,
+)
+annotation class PreviewLongFoldOrientations
+
+@Preview(name = "Permission Request - Phone", device = Devices.PHONE, showSystemUi = true)
+@Preview(name = "Permission Request - Tablet", device = Devices.TABLET, showSystemUi = true)
+@PreviewFoldableDeviceSpecs
+@PreviewLongFoldOrientations
+@Composable
+private fun PermissionRequestViewPreview() {
+    ErhuTheme {
+        PermissionRequestView(
+            permanentlyDenied = false,
+            onRequestPermission = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@Preview(name = "Choose Scan Location Dialog", showBackground = true)
+@Composable
+private fun ChooseScanLocationDialogPreview() {
+    ErhuTheme {
+        ChooseScanLocationDialog(
+            onSelectCustomFolder = {},
+            onScanEntireDevice = {},
+        )
+    }
+}
+
+

@@ -125,12 +125,12 @@ internal fun SmartMixHero(
     val pager = rememberPagerState { pageCount }
     val config = LocalConfiguration.current
     val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val isTabletPortrait =
+    val isSinglePaneLargePortrait =
         !isLandscape &&
             config.smallestScreenWidthDp >= 600 &&
             config.screenWidthDp > 0 &&
-            config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat() > FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO
-    val noPeek = isLandscape || isTabletPortrait
+            config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat() > SQUARE_FOLDABLE_MAX_ASPECT_RATIO
+    val noPeek = isLandscape || isSinglePaneLargePortrait
     Column(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pager,

@@ -66,11 +66,24 @@ fun LibraryBottomChrome(
     val compact = { if (showNavigation) state.fraction else 0f }
     val stepAside = Modifier.stepAsideForPlayer(LocalPlayerTransition.current)
     val config = androidx.compose.ui.platform.LocalConfiguration.current
-    val isTabletPortrait =
-        config.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-            config.smallestScreenWidthDp >= 600 &&
-            config.screenWidthDp > 0 &&
-            config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat() > FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO
+    val portraitAspect =
+        if (config.screenWidthDp > 0) {
+            config.screenHeightDp.toFloat() / config.screenWidthDp.toFloat()
+        } else {
+            0f
+        }
+    val portraitClusterWidthFraction: Float? =
+        if (config.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
+            config.smallestScreenWidthDp >= 600
+        ) {
+            when {
+                portraitAspect > FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO -> TABLET_PORTRAIT_CLUSTER_WIDTH_FRACTION
+                portraitAspect > SQUARE_FOLDABLE_MAX_ASPECT_RATIO -> PASSPORT_PORTRAIT_CLUSTER_WIDTH_FRACTION
+                else -> null
+            }
+        } else {
+            null
+        }
     Layout(
         modifier = modifier.fillMaxWidth(),
         // Each slot is wrapped in a Box, so the layout always has exactly three
@@ -109,8 +122,8 @@ fun LibraryBottomChrome(
         val width = constraints.maxWidth
         val baseMargin = BottomChrome.horizontalMargin.roundToPx()
         val expandedMargin =
-            if (isTabletPortrait) {
-                val clusterWidth = (width * TABLET_PORTRAIT_CLUSTER_WIDTH_FRACTION).roundToInt()
+            if (portraitClusterWidthFraction != null) {
+                val clusterWidth = (width * portraitClusterWidthFraction).roundToInt()
                 ((width - clusterWidth) / 2).coerceAtLeast(baseMargin)
             } else {
                 baseMargin
@@ -123,12 +136,12 @@ fun LibraryBottomChrome(
         // Each child is measured once, at its width for the current state.
         val miniCompactWidth = (width - 2 * (action + gap)).coerceAtLeast(0)
         val miniExpandedWidth =
-            if (isTabletPortrait) {
+            if (portraitClusterWidthFraction != null) {
                 (width - 2 * expandedMargin + 2 * baseMargin).coerceAtLeast(0)
             } else {
                 width
             }
-        val miniExpandedX = if (isTabletPortrait) (expandedMargin - baseMargin).coerceAtLeast(0) else 0
+        val miniExpandedX = if (portraitClusterWidthFraction != null) (expandedMargin - baseMargin).coerceAtLeast(0) else 0
         val requested = if (showNavigation) compact().coerceIn(0f, 1f) else 0f
         val mini = miniMeasurable.measure(Constraints.fixedWidth(lerp(miniExpandedWidth.toFloat(), miniCompactWidth.toFloat(), requested).roundToInt()))
         // Nothing playing: there is no mini player to bring into the row, so stay expanded.
@@ -168,11 +181,17 @@ fun LibraryBottomChrome(
     }
 }
 
-/** Near-square height/width cap to distinguish unfolded book-style foldables from tall tablets in portrait. */
+/** Height/width cap for tall/square book-style foldables (e.g. Pixel 9 Pro Fold, Z Fold 8 Ultra). */
+internal const val SQUARE_FOLDABLE_MAX_ASPECT_RATIO = 1.12f
+
+/** Height/width cap separating passport book-style foldables from tablets in portrait. */
 internal const val FOLDABLE_PORTRAIT_MAX_ASPECT_RATIO = 1.25f
 
-/** Width share for the centered bottom navigation pill cluster on tablet portrait (40% smaller). */
+/** Width share for the centered bottom pill cluster + mini player on tablet portrait (40% smaller). */
 private const val TABLET_PORTRAIT_CLUSTER_WIDTH_FRACTION = 0.60f
+
+/** Width share for the centered bottom pill cluster + mini player on passport fold portrait. */
+private const val PASSPORT_PORTRAIT_CLUSTER_WIDTH_FRACTION = 0.75f
 
 /** The library controls fade over this part of the player expansion. */
 private const val CONTROLS_FADE_SPAN = 0.3f
