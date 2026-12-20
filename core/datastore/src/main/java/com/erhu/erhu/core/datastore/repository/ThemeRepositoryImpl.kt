@@ -1,14 +1,18 @@
 package com.erhu.erhu.core.datastore.repository
 
 import androidx.datastore.core.DataStore
+import com.erhu.erhu.core.common.result.AppError
 import com.erhu.erhu.core.common.result.AppResult
 import com.erhu.erhu.core.common.result.appResultOf
 import com.erhu.erhu.core.datastore.proto.PlaybackStateProto
+import com.erhu.erhu.core.datastore.toDomain
+import com.erhu.erhu.core.datastore.toProto
 import com.erhu.erhu.core.designsystem.importer.ImportedThemeResult
 import com.erhu.erhu.core.designsystem.importer.ThemeImporter
 import com.erhu.erhu.core.designsystem.skin.SkinManifest
 import com.erhu.erhu.core.designsystem.theme.BuiltInThemes
 import com.erhu.erhu.core.designsystem.theme.ThemeManifest
+import com.erhu.erhu.core.model.CustomColorPreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.InputStream
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -101,6 +106,11 @@ class ThemeRepositoryImpl
 
         override val overrideNowPlayingBgEnabled = dataStore.data.map { it.overrideNowPlayingBgEnabled }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+        override val customColorPresets: StateFlow<List<CustomColorPreset>> =
+            dataStore.data
+                .map { proto -> proto.customColorPresetsList.map { it.toDomain() } }
+                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
 
         override val customFontsFolderUri = dataStore.data.map { it.customFontsFolderUri }
             .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
@@ -251,6 +261,129 @@ class ThemeRepositoryImpl
             dataStore.updateData { it.toBuilder().setOverrideNowPlayingBgEnabled(enabled).build() }
             Unit
         }
+
+        override suspend fun saveCustomColorPreset(name: String): AppResult<CustomColorPreset> {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) {
+                return AppResult.Error(AppError.ValidationError("Preset name cannot be empty"))
+            }
+            return appResultOf {
+                lateinit var saved: CustomColorPreset
+                dataStore.updateData { current ->
+                    saved =
+                        CustomColorPreset(
+                            id = UUID.randomUUID().toString(),
+                            name = trimmed,
+                            appBgColor = current.customAppBgColor.takeIf { it != 0 },
+                            pillColor = current.customPillColor.takeIf { it != 0 },
+                            iconColor = current.customIconColor.takeIf { it != 0 },
+                            primaryFontColor = current.customPrimaryFontColor.takeIf { it != 0 },
+                            secondaryFontColor = current.customSecondaryFontColor.takeIf { it != 0 },
+                            nowPlayingCardColor = current.customNowPlayingCardColor.takeIf { it != 0 },
+                            lyricsCardColor = current.customLyricsCardColor.takeIf { it != 0 },
+                            nowPlayingBgColor = current.customNowPlayingBgColor.takeIf { it != 0 },
+                            overrideAppBgEnabled = current.overrideAppBgEnabled,
+                            overrideNowPlayingBgEnabled = current.overrideNowPlayingBgEnabled,
+                        )
+                    val updated = listOf(saved.toProto()) + current.customColorPresetsList
+                    current
+                        .toBuilder()
+                        .clearCustomColorPresets()
+                        .addAllCustomColorPresets(updated)
+                        .build()
+                }
+                saved
+            }
+        }
+
+        override suspend fun applyCustomColorPreset(presetId: String): AppResult<Unit> {
+            var found = false
+            val result =
+                appResultOf {
+                    dataStore.updateData { current ->
+                        val preset = current.customColorPresetsList.firstOrNull { it.id == presetId }
+                        if (preset == null) {
+                            found = false
+                            current
+                        } else {
+                            found = true
+                            current
+                                .toBuilder()
+                                .setCustomColorsEnabled(true)
+                                .setCustomAppBgColor(preset.appBgColor)
+                                .setCustomPillColor(preset.pillColor)
+                                .setCustomIconColor(preset.iconColor)
+                                .setCustomPrimaryFontColor(preset.primaryFontColor)
+                                .setCustomSecondaryFontColor(preset.secondaryFontColor)
+                                .setCustomNowPlayingCardColor(preset.nowPlayingCardColor)
+                                .setCustomLyricsCardColor(preset.lyricsCardColor)
+                                .setCustomNowPlayingBgColor(preset.nowPlayingBgColor)
+                                .setOverrideAppBgEnabled(preset.overrideAppBgEnabled)
+                                .setOverrideNowPlayingBgEnabled(preset.overrideNowPlayingBgEnabled)
+                                .build()
+                        }
+                    }
+                    Unit
+                }
+            return if (result is AppResult.Success && !found) {
+                AppResult.Error(AppError.ValidationError("Color preset not found"))
+            } else {
+                result
+            }
+        }
+
+        override suspend fun renameCustomColorPreset(
+            presetId: String,
+            name: String,
+        ): AppResult<Unit> {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) {
+                return AppResult.Error(AppError.ValidationError("Preset name cannot be empty"))
+            }
+            var found = false
+            val result =
+                appResultOf {
+                    dataStore.updateData { current ->
+                        val updated =
+                            current.customColorPresetsList.map { preset ->
+                                if (preset.id == presetId) {
+                                    found = true
+                                    preset.toBuilder().setName(trimmed).build()
+                                } else {
+                                    preset
+                                }
+                            }
+                        if (!found) {
+                            current
+                        } else {
+                            current
+                                .toBuilder()
+                                .clearCustomColorPresets()
+                                .addAllCustomColorPresets(updated)
+                                .build()
+                        }
+                    }
+                    Unit
+                }
+            return if (result is AppResult.Success && !found) {
+                AppResult.Error(AppError.ValidationError("Color preset not found"))
+            } else {
+                result
+            }
+        }
+
+        override suspend fun deleteCustomColorPreset(presetId: String): AppResult<Unit> =
+            appResultOf {
+                dataStore.updateData { current ->
+                    val updated = current.customColorPresetsList.filterNot { it.id == presetId }
+                    current
+                        .toBuilder()
+                        .clearCustomColorPresets()
+                        .addAllCustomColorPresets(updated)
+                        .build()
+                }
+                Unit
+            }
 
         override suspend fun setCustomFontsFolder(
             uri: String,

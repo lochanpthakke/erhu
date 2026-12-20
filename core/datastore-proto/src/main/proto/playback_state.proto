@@ -116,6 +116,22 @@ message PlaybackStateProto {
   string custom_secondary_font_name = 72;
   string custom_secondary_font_path = 73;
   bool override_now_playing_bg_enabled = 74;
+  repeated CustomColorPresetProto custom_color_presets = 75;
+}
+
+message CustomColorPresetProto {
+  string id = 1;
+  string name = 2;
+  int32 app_bg_color = 3;
+  int32 pill_color = 4;
+  int32 icon_color = 5;
+  int32 primary_font_color = 6;
+  int32 secondary_font_color = 7;
+  int32 now_playing_card_color = 8;
+  int32 lyrics_card_color = 9;
+  int32 now_playing_bg_color = 10;
+  bool override_app_bg_enabled = 11;
+  bool override_now_playing_bg_enabled = 12;
 }
 
 message SavedColorListProto {

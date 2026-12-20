@@ -5,6 +5,7 @@ import com.erhu.erhu.core.designsystem.importer.ImportedThemeResult
 import com.erhu.erhu.core.designsystem.skin.SkinManifest
 import com.erhu.erhu.core.designsystem.theme.BuiltInThemes
 import com.erhu.erhu.core.designsystem.theme.ThemeManifest
+import com.erhu.erhu.core.model.CustomColorPreset
 import kotlinx.coroutines.flow.StateFlow
 import java.io.InputStream
 
@@ -37,6 +38,7 @@ interface ThemeRepository {
     val customAppBgColor: StateFlow<Int?>
     val overrideAppBgEnabled: StateFlow<Boolean>
     val overrideNowPlayingBgEnabled: StateFlow<Boolean>
+    val customColorPresets: StateFlow<List<CustomColorPreset>>
     val customFontsFolderUri: StateFlow<String>
     val customFontsFolderPath: StateFlow<String>
     val customPrimaryFontName: StateFlow<String>
@@ -66,6 +68,10 @@ interface ThemeRepository {
     suspend fun setCustomAppBgColor(argb: Int?): AppResult<Unit>
     suspend fun setOverrideAppBgEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setOverrideNowPlayingBgEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun saveCustomColorPreset(name: String): AppResult<CustomColorPreset>
+    suspend fun applyCustomColorPreset(presetId: String): AppResult<Unit>
+    suspend fun renameCustomColorPreset(presetId: String, name: String): AppResult<Unit>
+    suspend fun deleteCustomColorPreset(presetId: String): AppResult<Unit>
     suspend fun setCustomFontsFolder(uri: String, path: String): AppResult<Unit>
     suspend fun setCustomPrimaryFont(name: String, path: String): AppResult<Unit>
     suspend fun setCustomSecondaryFont(name: String, path: String): AppResult<Unit>

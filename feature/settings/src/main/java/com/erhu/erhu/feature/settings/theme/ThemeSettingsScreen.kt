@@ -29,12 +29,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.FontDownload
@@ -43,8 +45,11 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,9 +66,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -76,10 +78,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -88,6 +96,7 @@ import androidx.compose.ui.window.DialogProperties
 import android.graphics.Color as AndroidColor
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
+import com.erhu.erhu.core.common.result.AppResult
 import com.erhu.erhu.core.designsystem.component.RoundedStarOutline
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
 import com.erhu.erhu.core.designsystem.foundation.Spacing
@@ -96,6 +105,7 @@ import com.erhu.erhu.core.designsystem.theme.ErhuGlass
 import com.erhu.erhu.core.designsystem.theme.LocalCustomColors
 import com.erhu.erhu.core.designsystem.theme.PopupGlassSurface
 import com.erhu.erhu.core.designsystem.theme.ThemeManifest
+import com.erhu.erhu.core.model.CustomColorPreset
 import com.erhu.erhu.feature.settings.component.SettingsChoiceRow
 import com.erhu.erhu.feature.settings.component.SettingsGroup
 import com.erhu.erhu.feature.settings.component.SettingsIcon
@@ -342,8 +352,12 @@ fun ThemeSettingsScreen(
         val customAppBgColor by viewModel.customAppBgColor.collectAsState()
         val overrideAppBgEnabled by viewModel.overrideAppBgEnabled.collectAsState()
         val overrideNowPlayingBgEnabled by viewModel.overrideNowPlayingBgEnabled.collectAsState()
+        val customColorPresets by viewModel.customColorPresets.collectAsState()
         val savedTargetCustomColors by viewModel.savedTargetCustomColors.collectAsState()
         var activeColorTarget by remember { mutableStateOf<CustomColorTarget?>(null) }
+        var showSavePresetDialog by remember { mutableStateOf(false) }
+        var renamingPreset by remember { mutableStateOf<CustomColorPreset?>(null) }
+        var deletingPreset by remember { mutableStateOf<CustomColorPreset?>(null) }
 
         val glassSupported = ErhuGlass.isSupported
         val effectiveGlassEnabled = glassEffectEnabled && glassSupported
@@ -430,6 +444,35 @@ fun ThemeSettingsScreen(
                         icon = Icons.Default.Palette,
                         checked = customColorsEnabled,
                         onCheckedChange = viewModel::setCustomColorsEnabled,
+                    )
+                }
+                row {
+                    CustomColorPresetsGallery(
+                        presets = customColorPresets,
+                        customColorsEnabled = customColorsEnabled,
+                        appBgColor = customAppBgColor,
+                        pillColor = customPillColor,
+                        iconColor = customIconColor,
+                        primaryFontColor = customPrimaryFontColor,
+                        secondaryFontColor = customSecondaryFontColor,
+                        nowPlayingCardColor = customNowPlayingCardColor,
+                        lyricsCardColor = customLyricsCardColor,
+                        nowPlayingBgColor = customNowPlayingBgColor,
+                        overrideAppBgEnabled = overrideAppBgEnabled,
+                        overrideNowPlayingBgEnabled = overrideNowPlayingBgEnabled,
+                        onSaveClick = { showSavePresetDialog = true },
+                        onApplyPreset = { preset ->
+                            coroutineScope.launch {
+                                when (val result = viewModel.applyCustomColorPreset(preset.id)) {
+                                    is AppResult.Success ->
+                                        snackbarHostState.showSnackbar("Applied \"${preset.name}\"")
+                                    is AppResult.Error ->
+                                        snackbarHostState.showSnackbar(result.error.message)
+                                }
+                            }
+                        },
+                        onRenamePreset = { preset -> renamingPreset = preset },
+                        onDeletePreset = { preset -> deletingPreset = preset },
                     )
                 }
                 row {
@@ -583,6 +626,75 @@ fun ThemeSettingsScreen(
                     )
                 }
             }
+        }
+
+        if (showSavePresetDialog) {
+            val previewColors =
+                listOfNotNull(
+                    customAppBgColor,
+                    customPillColor,
+                    customIconColor,
+                    customPrimaryFontColor,
+                    customSecondaryFontColor,
+                    customNowPlayingCardColor,
+                    customLyricsCardColor,
+                    customNowPlayingBgColor,
+                )
+            SaveColorPresetDialog(
+                title = "Save color preset",
+                previewColors = previewColors,
+                onDismiss = { showSavePresetDialog = false },
+                onSave = { name ->
+                    showSavePresetDialog = false
+                    coroutineScope.launch {
+                        when (val result = viewModel.saveCustomColorPreset(name)) {
+                            is AppResult.Success ->
+                                snackbarHostState.showSnackbar("Saved preset \"${result.data.name}\"")
+                            is AppResult.Error ->
+                                snackbarHostState.showSnackbar(result.error.message)
+                        }
+                    }
+                },
+            )
+        }
+
+        renamingPreset?.let { preset ->
+            SaveColorPresetDialog(
+                title = "Rename preset",
+                initialName = preset.name,
+                previewColors = preset.definedColors(),
+                confirmLabel = "Rename",
+                onDismiss = { renamingPreset = null },
+                onSave = { newName ->
+                    renamingPreset = null
+                    coroutineScope.launch {
+                        when (val result = viewModel.renameCustomColorPreset(preset.id, newName)) {
+                            is AppResult.Success ->
+                                snackbarHostState.showSnackbar("Renamed to \"${newName.trim()}\"")
+                            is AppResult.Error ->
+                                snackbarHostState.showSnackbar(result.error.message)
+                        }
+                    }
+                },
+            )
+        }
+
+        deletingPreset?.let { preset ->
+            DeleteColorPresetDialog(
+                presetName = preset.name,
+                onDismiss = { deletingPreset = null },
+                onConfirm = {
+                    deletingPreset = null
+                    coroutineScope.launch {
+                        when (val result = viewModel.deleteCustomColorPreset(preset.id)) {
+                            is AppResult.Success ->
+                                snackbarHostState.showSnackbar("Deleted \"${preset.name}\"")
+                            is AppResult.Error ->
+                                snackbarHostState.showSnackbar(result.error.message)
+                        }
+                    }
+                },
+            )
         }
 
         activeColorTarget?.let { target ->
@@ -1108,6 +1220,40 @@ private fun CustomColorPickerDialog(
             AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value)) or 0xFF000000.toInt()
         }
     val hexText = remember(currentArgb) { String.format("#%06X", currentArgb and 0xFFFFFF) }
+    var hexInput by remember(initialArgb) { mutableStateOf(hexText) }
+    var hexError by remember(initialArgb) { mutableStateOf(false) }
+
+    LaunchedEffect(hexText) {
+        if (!hexError) {
+            hexInput = hexText
+        }
+    }
+
+    val applyArgb: (Int) -> Unit = { argb ->
+        val hsv = FloatArray(3)
+        AndroidColor.colorToHSV(argb, hsv)
+        hue = hsv[0]
+        saturation = hsv[1]
+        value = hsv[2]
+        hexError = false
+        hexInput = String.format("#%06X", argb and 0xFFFFFF)
+    }
+
+    val onHexInputChange: (String) -> Unit = { raw ->
+        hexInput = raw
+        val parsed = parseHexColorOrNull(raw)
+        if (parsed != null) {
+            val hsv = FloatArray(3)
+            AndroidColor.colorToHSV(parsed, hsv)
+            hue = hsv[0]
+            saturation = hsv[1]
+            value = hsv[2]
+            hexError = false
+        } else {
+            hexError = raw.trim().isNotEmpty()
+        }
+    }
+
     val hueColors =
         remember {
             listOf(
@@ -1154,6 +1300,7 @@ private fun CustomColorPickerDialog(
                             onChange = { s, v ->
                                 saturation = s
                                 value = v
+                                hexError = false
                             },
                         )
                         Column(
@@ -1162,7 +1309,9 @@ private fun CustomColorPickerDialog(
                         ) {
                             ColorPreviewSaveRow(
                                 currentArgb = currentArgb,
-                                hexText = hexText,
+                                hexInput = hexInput,
+                                hexError = hexError,
+                                onHexInputChange = onHexInputChange,
                                 savedCount = savedColors.size,
                                 onSaveColor = onSaveColor,
                                 hexAbove = true,
@@ -1171,13 +1320,7 @@ private fun CustomColorPickerDialog(
                                 pinnedColors = pinnedColors,
                                 savedColors = savedColors,
                                 currentArgb = currentArgb,
-                                onSelectSavedColor = { saved ->
-                                    val hsv = FloatArray(3)
-                                    AndroidColor.colorToHSV(saved, hsv)
-                                    hue = hsv[0]
-                                    saturation = hsv[1]
-                                    value = hsv[2]
-                                },
+                                onSelectSavedColor = applyArgb,
                                 onRemoveSavedColor = onRemoveSavedColor,
                             )
                         }
@@ -1192,7 +1335,10 @@ private fun CustomColorPickerDialog(
                             hueColors = hueColors,
                             height = 22.dp,
                             modifier = Modifier.weight(1.1f),
-                            onHueChange = { hue = it },
+                            onHueChange = {
+                                hue = it
+                                hexError = false
+                            },
                         )
                         Row(
                             modifier = Modifier.weight(0.9f),
@@ -1207,7 +1353,9 @@ private fun CustomColorPickerDialog(
                 } else {
                     ColorPreviewSaveRow(
                         currentArgb = currentArgb,
-                        hexText = hexText,
+                        hexInput = hexInput,
+                        hexError = hexError,
+                        onHexInputChange = onHexInputChange,
                         savedCount = savedColors.size,
                         onSaveColor = onSaveColor,
                     )
@@ -1220,6 +1368,7 @@ private fun CustomColorPickerDialog(
                         onChange = { s, v ->
                             saturation = s
                             value = v
+                            hexError = false
                         },
                     )
                     ColorHueBar(
@@ -1227,19 +1376,16 @@ private fun CustomColorPickerDialog(
                         hueColors = hueColors,
                         height = 24.dp,
                         modifier = Modifier.fillMaxWidth(),
-                        onHueChange = { hue = it },
+                        onHueChange = {
+                            hue = it
+                            hexError = false
+                        },
                     )
                     SavedColorsSection(
                         pinnedColors = pinnedColors,
                         savedColors = savedColors,
                         currentArgb = currentArgb,
-                        onSelectSavedColor = { saved ->
-                            val hsv = FloatArray(3)
-                            AndroidColor.colorToHSV(saved, hsv)
-                            hue = hsv[0]
-                            saturation = hsv[1]
-                            value = hsv[2]
-                        },
+                        onSelectSavedColor = applyArgb,
                         onRemoveSavedColor = onRemoveSavedColor,
                     )
                     Row(
@@ -1260,14 +1406,48 @@ private fun CustomColorPickerDialog(
 @Composable
 private fun ColorPreviewSaveRow(
     currentArgb: Int,
-    hexText: String,
+    hexInput: String,
+    hexError: Boolean,
+    onHexInputChange: (String) -> Unit,
     savedCount: Int,
     onSaveColor: (Int) -> Unit,
     hexAbove: Boolean = false,
 ) {
+    val clipboard = LocalClipboardManager.current
+    val hexField: @Composable (Modifier) -> Unit = { fieldModifier ->
+        OutlinedTextField(
+            value = hexInput,
+            onValueChange = onHexInputChange,
+            label = { Text("Hex") },
+            placeholder = { Text("#RRGGBB") },
+            singleLine = true,
+            isError = hexError,
+            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            shape = RoundedCornerShape(12.dp),
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        val pasted = clipboard.getText()?.text?.trim().orEmpty()
+                        if (pasted.isNotEmpty()) {
+                            onHexInputChange(pasted)
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentPaste,
+                        contentDescription = "Paste hex color",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            },
+            modifier = fieldModifier,
+        )
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (hexAbove) {
-            Text(text = hexText, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            hexField(Modifier.fillMaxWidth())
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1282,12 +1462,12 @@ private fun ColorPreviewSaveRow(
                         .background(Color(currentArgb)),
             )
             if (!hexAbove) {
-                Text(text = hexText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1)
+                hexField(Modifier.weight(1f))
             } else {
                 Spacer(Modifier.weight(1f))
             }
             OutlinedButton(onClick = { onSaveColor(currentArgb) }) {
-                androidx.compose.material3.Icon(
+                Icon(
                     Icons.Default.Add,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
@@ -1297,6 +1477,24 @@ private fun ColorPreviewSaveRow(
             }
         }
     }
+}
+
+/**
+ * Parses a hex color string (`#RGB`, `RGB`, `#RRGGBB`, `RRGGBB`, `#AARRGGBB`, `AARRGGBB`)
+ * into an opaque ARGB int, or returns null when the input is invalid.
+ */
+internal fun parseHexColorOrNull(raw: String): Int? {
+    val cleaned = raw.trim().removePrefix("#").uppercase()
+    val rgbHex =
+        when (cleaned.length) {
+            3 -> buildString { cleaned.forEach { append(it).append(it) } }
+            6 -> cleaned
+            8 -> cleaned.substring(2)
+            else -> return null
+        }
+    if (!rgbHex.all { it in '0'..'9' || it in 'A'..'F' }) return null
+    val rgb = rgbHex.toLongOrNull(16) ?: return null
+    return (0xFF000000L or rgb).toInt()
 }
 
 @Composable

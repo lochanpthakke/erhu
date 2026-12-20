@@ -64,6 +64,7 @@ class ThemeViewModel
         val customAppBgColor = themeRepository.customAppBgColor
         val overrideAppBgEnabled = themeRepository.overrideAppBgEnabled
         val overrideNowPlayingBgEnabled = themeRepository.overrideNowPlayingBgEnabled
+        val customColorPresets = themeRepository.customColorPresets
         val customFontsFolderUri = themeRepository.customFontsFolderUri
         val customFontsFolderPath = themeRepository.customFontsFolderPath
         val customPrimaryFontName = themeRepository.customPrimaryFontName
@@ -145,6 +146,17 @@ class ThemeViewModel
         fun setOverrideNowPlayingBgEnabled(enabled: Boolean) {
             viewModelScope.launch { themeRepository.setOverrideNowPlayingBgEnabled(enabled) }
         }
+
+        suspend fun saveCustomColorPreset(name: String) = themeRepository.saveCustomColorPreset(name)
+
+        suspend fun applyCustomColorPreset(presetId: String) = themeRepository.applyCustomColorPreset(presetId)
+
+        suspend fun renameCustomColorPreset(
+            presetId: String,
+            name: String,
+        ) = themeRepository.renameCustomColorPreset(presetId, name)
+
+        suspend fun deleteCustomColorPreset(presetId: String) = themeRepository.deleteCustomColorPreset(presetId)
 
         fun setCustomFontsFolder(uri: String, path: String) {
             viewModelScope.launch { themeRepository.setCustomFontsFolder(uri, path) }
