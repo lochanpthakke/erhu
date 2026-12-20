@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Radio
@@ -83,6 +84,9 @@ import com.erhu.erhu.core.model.Artist
 import com.erhu.erhu.core.model.Song
 import com.erhu.erhu.feature.library.mix.RadioSeed
 import com.erhu.erhu.core.common.R as CommonR
+
+/** Opens the custom artwork picker dialog for an individual song from any song context menu. */
+val LocalOnCustomArtwork = androidx.compose.runtime.compositionLocalOf<((Song) -> Unit)?> { null }
 
 /** Actions offered for a single song wherever it is listed. */
 @androidx.compose.runtime.Immutable
@@ -577,6 +581,17 @@ internal fun LibrarySongRow(
                             actions.onAddToPlaylist(song)
                         },
                     )
+                    val onCustomArtwork = LocalOnCustomArtwork.current
+                    if (onCustomArtwork != null) {
+                        GlassMenuItem(
+                            icon = Icons.Default.Image,
+                            text = { Text("Add cover") },
+                            onClick = {
+                                menuExpanded = false
+                                onCustomArtwork(song)
+                            },
+                        )
+                    }
                     GlassMenuItem(
                         icon = Icons.Default.AutoFixHigh,
                         text = { Text(stringResource(CommonR.string.song_menu_fix_tags)) },

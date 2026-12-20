@@ -153,8 +153,8 @@ fun RemoteLibrariesScreen(
                             var edits by remember(source.id) { mutableStateOf(viewModel.lyricsEditingEnabled(source.id)) }
                             GroupDivider()
                             GroupToggleRow(
-                                title = "Allow embedded lyrics edits",
-                                summary = "Allow Save to file for MP3s on this share",
+                                title = "Allow file editing",
+                                summary = "Edit lyrics, ID3 tags, artwork, and filenames on this share",
                                 checked = edits,
                                 onCheckedChange = { enabled ->
                                     viewModel.setLyricsEditing(source.id, enabled)

@@ -107,9 +107,13 @@ internal fun Modifier.carouselCardSurface(
             else -> UNFROSTED_ALPHA
         }
     val glassFilm =
-        custom.takeIf { it.enabled }?.let {
-            it.nowPlayingCardColor ?: if (it.glassTintEnabled) it.pillColor else null
-        }
+        custom.takeIf { it.enabled }?.nowPlayingCardColor
+            ?: if (custom.glassTintEnabled) {
+                custom.takeIf { it.enabled }?.pillColor
+                    ?: androidx.compose.material3.MaterialTheme.colorScheme.primary
+            } else {
+                null
+            }
     val effectiveColors =
         if (glassFilm != null) {
             colors.copy(

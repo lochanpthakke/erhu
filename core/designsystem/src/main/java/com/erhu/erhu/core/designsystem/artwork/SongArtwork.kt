@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -68,10 +69,12 @@ fun SongArtwork(
             )
         } else {
             val cacheKey = customArtworkPath ?: song?.uri
+            val revision by ArtworkLoader.revision.collectAsState()
             val bitmap by produceState(
                 initialValue = cacheKey?.let { ArtworkLoader.peekForDisplay(it) },
                 key1 = cacheKey,
                 key2 = sizePx,
+                key3 = revision,
             ) {
                 if (sizePx > 0) {
                     value = song?.let { ArtworkLoader.loadForDisplay(context, it.uri, it.artworkUri, sizePx, customArtworkPath) }

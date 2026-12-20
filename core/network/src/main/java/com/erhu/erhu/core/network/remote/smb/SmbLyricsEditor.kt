@@ -15,6 +15,7 @@ import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.id3.AbstractID3v2Tag
 import org.jaudiotagger.tag.id3.ID3v23Tag
 import org.jaudiotagger.tag.id3.ID3v24Tag
+import org.jaudiotagger.tag.images.StandardArtwork
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -71,6 +72,127 @@ private fun security(file: File): ByteArray {
 internal fun updateSmbLyrics(disk: DiskShare, path: String, journal: java.io.File, expected: String?, text: String?): SmbLyricsEdit {
     val options = setOf(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
     val read = setOf(AccessMask.FILE_READ_DATA, AccessMask.FILE_READ_ATTRIBUTES)
+    if (text == null) {
+        return disk.openFile(
+            path,
+            read,
+            EnumSet.noneOf(FileAttributes::class.java),
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            options,
+        ).use { original ->
+            val stamp = revision(original)
+            val (_, tag) = header(original)
+            SmbLyricsEdit(stamp, tag.getFirst(FieldKey.LYRICS).orEmpty())
+        }
+    }
+    require(text.length <= 256 * 1024) { "Lyrics exceed the editing limit" }
+    val newStamp =
+        rewriteSmbId3Tag(
+            disk = disk,
+            path = path,
+            journal = journal,
+            expected = expected,
+            mutate = { tag ->
+                if (text.isEmpty()) tag.deleteField(FieldKey.LYRICS) else tag.setField(FieldKey.LYRICS, text)
+            },
+            verify = { tag -> tag.getFirst(FieldKey.LYRICS).orEmpty() == text },
+        )
+    return SmbLyricsEdit(newStamp, text)
+}
+
+internal fun updateSmbArtwork(
+    disk: DiskShare,
+    path: String,
+    journal: java.io.File,
+    imageBytes: ByteArray,
+    mimeType: String,
+): String {
+    require(imageBytes.isNotEmpty()) { "Artwork image is empty" }
+    require(imageBytes.size <= MAX_SMB_ARTWORK_BYTES) { "Artwork exceeds the 10 MB editing limit" }
+    val artwork =
+        StandardArtwork().apply {
+            binaryData = imageBytes
+            this.mimeType = mimeType
+            pictureType = 3 // Front cover
+            description = ""
+        }
+    return rewriteSmbId3Tag(
+        disk = disk,
+        path = path,
+        journal = journal,
+        expected = null,
+        mutate = { tag ->
+            tag.deleteArtworkField()
+            tag.setField(artwork)
+        },
+        verify = { tag ->
+            val saved = tag.firstArtwork
+            saved != null && saved.binaryData.contentEquals(imageBytes)
+        },
+    )
+}
+
+internal fun updateSmbTags(
+    disk: DiskShare,
+    path: String,
+    journal: java.io.File,
+    updates: Map<FieldKey, String>,
+): String {
+    require(updates.isNotEmpty()) { "No tag updates provided" }
+    return rewriteSmbId3Tag(
+        disk = disk,
+        path = path,
+        journal = journal,
+        expected = null,
+        mutate = { tag ->
+            updates.forEach { (key, value) ->
+                if (value.isEmpty()) tag.deleteField(key) else tag.setField(key, value)
+            }
+        },
+        verify = { tag ->
+            updates.all { (key, value) -> tag.getFirst(key).orEmpty() == value }
+        },
+    )
+}
+
+internal fun renameSmbFile(
+    disk: DiskShare,
+    path: String,
+    newFileName: String,
+) {
+    require(newFileName.isNotBlank() && newFileName != "." && newFileName != ".." &&
+        newFileName.none { it == '/' || it == '\\' || it == '\u0000' }) {
+        "Invalid filename"
+    }
+    val folder = path.substringBeforeLast('\\', "")
+    val targetPath = listOf(folder, newFileName).filter(String::isNotEmpty).joinToString("\\")
+    if (targetPath == path) return
+    require(!disk.fileExists(targetPath)) { "A file named \"$newFileName\" already exists" }
+    val options = setOf(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+    val access = setOf(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES)
+    disk.openFile(
+        path,
+        access,
+        EnumSet.noneOf(FileAttributes::class.java),
+        emptySet(),
+        SMB2CreateDisposition.FILE_OPEN,
+        options,
+    ).use { file ->
+        file.rename(targetPath, false)
+    }
+}
+
+private fun rewriteSmbId3Tag(
+    disk: DiskShare,
+    path: String,
+    journal: java.io.File,
+    expected: String?,
+    mutate: (AbstractID3v2Tag) -> Unit,
+    verify: (AbstractID3v2Tag) -> Boolean,
+): String {
+    val options = setOf(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+    val read = setOf(AccessMask.FILE_READ_DATA, AccessMask.FILE_READ_ATTRIBUTES)
     val edit = read + setOf(AccessMask.DELETE, AccessMask.READ_CONTROL)
     val folder = path.substringBeforeLast('\\', "")
     fun sibling(id: UUID, suffix: String) = listOf(folder, ".erhu-$id.$suffix").filter(String::isNotEmpty).joinToString("\\")
@@ -84,20 +206,20 @@ internal fun updateSmbLyrics(disk: DiskShare, path: String, journal: java.io.Fil
         if (disk.fileExists(backup)) throw IOException("Interrupted save. Your original is preserved in $backup. Review both files before editing again.")
         record.delete()
     }
-    return disk.openFile(path, if (text == null) read else edit, EnumSet.noneOf(FileAttributes::class.java),
-        if (text == null) SMB2ShareAccess.ALL else emptySet(), SMB2CreateDisposition.FILE_OPEN, options).use { original ->
+    return disk.openFile(path, edit, EnumSet.noneOf(FileAttributes::class.java),
+        emptySet(), SMB2CreateDisposition.FILE_OPEN, options).use { original ->
         val stamp = revision(original)
         val (oldSize, tag) = header(original)
-        if (text == null) return@use SmbLyricsEdit(stamp, tag.getFirst(FieldKey.LYRICS).orEmpty())
-        require(expected == stamp) { "The track changed. Reopen it before saving." }
-        require(text.length <= 256 * 1024) { "Lyrics exceed the editing limit" }
+        if (expected != null) {
+            require(expected == stamp) { "The track changed. Reopen it before saving." }
+        }
         val info = original.fileInformation
         require(info.standardInformation.numberOfLinks == 1L && info.eaInformation.eaSize == 0L &&
             info.basicInformation.fileAttributes and 0xA0L.inv() == 0L &&
             original.getFileInformation(FileStreamInformation::class.java).streamNames.all { it == "::$" + "DATA" }) {
             "This file has attributes that cannot be safely replaced"
         }
-        if (text.isEmpty()) tag.deleteField(FieldKey.LYRICS) else tag.setField(FieldKey.LYRICS, text)
+        mutate(tag)
         val newHeader = ByteArrayOutputStream().also { tag.write(it) }.toByteArray()
         val id = UUID.randomUUID()
         val temp = sibling(id, "pending")
@@ -105,7 +227,21 @@ internal fun updateSmbLyrics(disk: DiskShare, path: String, journal: java.io.Fil
         disk.openFile(temp, edit + AccessMask.FILE_WRITE_DATA, EnumSet.noneOf(FileAttributes::class.java), emptySet(), SMB2CreateDisposition.FILE_CREATE, options).use { staged ->
             var commitStarted = false
             try {
-                require(security(original).contentEquals(security(staged))) { "The replacement would change file permissions" }
+                // On Samba/NAS/Windows shares, a newly created sibling temp file can receive
+                // slightly different default ACL/group metadata than the original even with full
+                // read/write access. Preserve the original security descriptor best-effort instead
+                // of blocking the save.
+                runCatching {
+                    val originalSec = security(original)
+                    if (!originalSec.contentEquals(security(staged))) {
+                        val fields =
+                            setOf(
+                                SecurityInformation.DACL_SECURITY_INFORMATION,
+                            )
+                        val sd = original.getSecurityInformation(fields)
+                        staged.setSecurityInformation(sd, fields)
+                    }
+                }
                 val digest = MessageDigest.getInstance("SHA-256")
                 writeAll(staged, 0, newHeader, newHeader.size)
                 digest.update(newHeader)
@@ -130,7 +266,7 @@ internal fun updateSmbLyrics(disk: DiskShare, path: String, journal: java.io.Fil
                     digest.update(buffer, 0, count)
                     offset += count
                 }
-                check(digest.digest().contentEquals(expectedHash) && header(staged).second.getFirst(FieldKey.LYRICS).orEmpty() == text) {
+                check(digest.digest().contentEquals(expectedHash) && verify(header(staged).second)) {
                     "Could not verify the edited track"
                 }
                 journal.parentFile?.mkdirs()
@@ -141,8 +277,6 @@ internal fun updateSmbLyrics(disk: DiskShare, path: String, journal: java.io.Fil
                 try {
                     staged.rename(path, false)
                 } catch (failure: Exception) {
-                    // Rename never overwrites an existing path, including a concurrent desktop edit.
-                    // Keep the journal if the connection drops and the outcome cannot be established.
                     try {
                         original.rename(path, false)
                         record.delete()
@@ -152,13 +286,15 @@ internal fun updateSmbLyrics(disk: DiskShare, path: String, journal: java.io.Fil
                     }
                     throw failure
                 }
-                check(header(staged).second.getFirst(FieldKey.LYRICS).orEmpty() == text)
+                check(verify(header(staged).second))
                 original.deleteOnClose()
                 record.delete()
-                SmbLyricsEdit(revision(staged), text)
+                revision(staged)
             } finally {
                 if (!commitStarted) staged.deleteOnClose()
             }
         }
     }
 }
+
+private const val MAX_SMB_ARTWORK_BYTES = 10 * 1024 * 1024

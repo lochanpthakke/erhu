@@ -52,15 +52,39 @@ import coil.compose.AsyncImage
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.request.ImageRequest
+import com.erhu.erhu.core.common.artwork.ArtworkLoader
 import com.erhu.erhu.core.database.repository.CustomSongArtworkRepository
 import com.erhu.erhu.core.designsystem.artwork.SongArtwork
 import com.erhu.erhu.core.designsystem.foundation.Radius
 import com.erhu.erhu.core.designsystem.foundation.Spacing
+import com.erhu.erhu.core.model.RemoteProvider
+import com.erhu.erhu.core.model.RemoteRef
 import com.erhu.erhu.core.model.Song
+import com.erhu.erhu.core.network.remote.smb.SmbLibrary
+import dagger.hilt.android.lifecycle.HiltViewModel
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.erhu.erhu.core.common.R as CommonR
+
+@HiltViewModel
+class SmbArtworkViewModel
+    @Inject
+    constructor(
+        private val smbLibrary: SmbLibrary,
+    ) : ViewModel() {
+        suspend fun writeArtwork(
+            streamRef: RemoteRef,
+            artworkRef: RemoteRef?,
+            imageBytes: ByteArray,
+            mimeType: String,
+        ) = withContext(Dispatchers.IO) {
+            smbLibrary.editArtwork(streamRef, artworkRef, imageBytes, mimeType)
+        }
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +96,7 @@ fun CustomArtworkDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val smbArtworkViewModel: SmbArtworkViewModel = hiltViewModel()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
@@ -206,12 +231,24 @@ fun CustomArtworkDialog(
                             isSaving = true
                             scope.launch {
                                 try {
-                                    val stream =
+                                    val streamData =
                                         withContext(Dispatchers.IO) {
-                                            context.contentResolver.openInputStream(uri)
+                                            val mimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
+                                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                                            if (bytes != null) bytes to mimeType else null
                                         }
-                                    if (stream != null) {
-                                        customArtworkRepository.setCustomArtwork(song.id, stream)
+                                    if (streamData != null) {
+                                        val (bytes, mimeType) = streamData
+                                        val streamRef = RemoteRef.parseStream(song.uri)
+                                        if (streamRef?.provider == RemoteProvider.SMB) {
+                                            val artworkRef = RemoteRef.parseArtwork(song.artworkUri)
+                                            smbArtworkViewModel.writeArtwork(streamRef, artworkRef, bytes, mimeType)
+                                        }
+                                        val saved = customArtworkRepository.setCustomArtwork(song.id, bytes.inputStream())
+                                        ArtworkLoader.invalidate(song.uri)
+                                        song.artworkUri?.let(ArtworkLoader::invalidate)
+                                        currentCustomArtworkPath?.let(ArtworkLoader::invalidate)
+                                        ArtworkLoader.invalidate(saved.filePath)
                                         Toast
                                             .makeText(
                                                 context,
@@ -224,8 +261,9 @@ fun CustomArtworkDialog(
                                     Toast
                                         .makeText(
                                             context,
-                                            context.getString(CommonR.string.custom_artwork_error),
-                                            Toast.LENGTH_SHORT,
+                                            e.message?.takeIf { it.isNotBlank() }
+                                                ?: context.getString(CommonR.string.custom_artwork_error),
+                                            Toast.LENGTH_LONG,
                                         ).show()
                                 } finally {
                                     isSaving = false
@@ -249,6 +287,9 @@ fun CustomArtworkDialog(
                         scope.launch {
                             try {
                                 customArtworkRepository.removeCustomArtwork(song.id)
+                                ArtworkLoader.invalidate(song.uri)
+                                song.artworkUri?.let(ArtworkLoader::invalidate)
+                                currentCustomArtworkPath?.let(ArtworkLoader::invalidate)
                                 Toast
                                     .makeText(
                                         context,

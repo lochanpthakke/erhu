@@ -382,11 +382,14 @@ fun LandscapeNowPlayingCard(
             if (cardGlass) {
                 val dark = MaterialTheme.colorScheme.onSurface.luminance() > MaterialTheme.colorScheme.surface.luminance()
                 val customTint =
-                    custom.takeIf { it.enabled }?.let {
-                        it.nowPlayingCardColor ?: if (it.glassTintEnabled) it.pillColor else null
-                    }
+                    custom.takeIf { it.enabled }?.nowPlayingCardColor
+                        ?: if (custom.glassTintEnabled) {
+                            custom.takeIf { it.enabled }?.pillColor ?: MaterialTheme.colorScheme.primary
+                        } else {
+                            null
+                        }
                 val cardTint = customTint ?: if (dark) androidx.compose.ui.graphics.Color.Black else null
-                val cardTintAlpha = if (customTint != null) 0.34f else 0.36f
+                val cardTintAlpha = if (customTint != null) 0.22f else 0.18f
                 Box(
                     modifier =
                         Modifier
@@ -435,6 +438,15 @@ fun LandscapeNowPlayingCard(
                             }.padding(Spacing.md),
                 ) {
                 val totalCardH = maxHeight
+                val cfg = LocalConfiguration.current
+                val maxAspect =
+                    if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
+                        maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
+                            minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
+                    } else {
+                        Float.MAX_VALUE
+                    }
+                val isPassportWide = isFoldableLandscape && maxAspect > 1.12f && maxAspect <= 1.25f
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -442,22 +454,8 @@ fun LandscapeNowPlayingCard(
                 ) {
             BoxWithConstraints(
                 modifier =
-                    if (isFoldableLandscape) {
-                        val cfg = LocalConfiguration.current
-                        val maxAspect =
-                            if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
-                                maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
-                                    minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
-                            } else {
-                                Float.MAX_VALUE
-                            }
-                        val isPassportWide = maxAspect > 1.12f && maxAspect <= 1.25f
-                        val artH =
-                            if (isPassportWide) {
-                                (totalCardH * 0.38f).coerceAtLeast(140.dp)
-                            } else {
-                                (totalCardH * 0.30f).coerceAtLeast(120.dp)
-                            }
+                    if (isFoldableLandscape && !isPassportWide) {
+                        val artH = (totalCardH * 0.30f).coerceAtLeast(120.dp)
                         Modifier.fillMaxWidth().height(artH)
                     } else {
                         Modifier.fillMaxWidth().weight(1f)
@@ -612,7 +610,12 @@ fun LandscapeNowPlayingCard(
                     showControls = true,
                     song = song,
                     onPlayPause = { if (isPlaying) playbackRepository.pause() else playbackRepository.play() },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier =
+                        if (isPassportWide) {
+                            Modifier.fillMaxWidth().height(PASSPORT_WIDE_LYRICS_HEIGHT)
+                        } else {
+                            Modifier.fillMaxWidth().weight(1f)
+                        },
                 )
             }
                 }
@@ -639,6 +642,15 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
     val placeholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
     BoxWithConstraints(modifier = modifier.padding(Spacing.md)) {
         val totalCardH = maxHeight
+        val cfg = LocalConfiguration.current
+        val maxAspect =
+            if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
+                maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
+                    minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
+            } else {
+                Float.MAX_VALUE
+            }
+        val isPassportWide = isFoldableLandscape && maxAspect > 1.12f && maxAspect <= 1.25f
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -646,22 +658,8 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
         ) {
             BoxWithConstraints(
                 modifier =
-                    if (isFoldableLandscape) {
-                        val cfg = LocalConfiguration.current
-                        val maxAspect =
-                            if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
-                                maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
-                                    minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
-                            } else {
-                                Float.MAX_VALUE
-                            }
-                        val isPassportWide = maxAspect > 1.12f && maxAspect <= 1.25f
-                        val artH =
-                            if (isPassportWide) {
-                                (totalCardH * 0.38f).coerceAtLeast(140.dp)
-                            } else {
-                                (totalCardH * 0.30f).coerceAtLeast(120.dp)
-                            }
+                    if (isFoldableLandscape && !isPassportWide) {
+                        val artH = (totalCardH * 0.30f).coerceAtLeast(120.dp)
                         Modifier.fillMaxWidth().height(artH)
                     } else {
                         Modifier.fillMaxWidth().weight(1f)
@@ -725,7 +723,13 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .weight(1f)
+                            .then(
+                                if (isPassportWide) {
+                                    Modifier.height(PASSPORT_WIDE_LYRICS_HEIGHT)
+                                } else {
+                                    Modifier.weight(1f)
+                                },
+                            )
                             .clip(Radius.largeShape)
                             .background(placeholderColor),
                 )
@@ -736,3 +740,4 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
 
 private const val DEFROST_START_SCALE = 0.96f
 private const val DEFROST_BLUR_DP = 10f
+private val PASSPORT_WIDE_LYRICS_HEIGHT = 224.dp

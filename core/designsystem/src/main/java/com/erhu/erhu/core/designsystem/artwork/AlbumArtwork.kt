@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -43,7 +44,8 @@ fun AlbumArtwork(
         contentAlignment = Alignment.Center,
     ) {
         val context = LocalContext.current
-        val bitmap by produceState(initialValue = artworkUri?.let(ArtworkLoader::peek), artworkUri, sizePx) {
+        val revision by ArtworkLoader.revision.collectAsState()
+        val bitmap by produceState(initialValue = artworkUri?.let(ArtworkLoader::peek), artworkUri, sizePx, revision) {
             if (sizePx > 0) {
                 // A cover that fails for now (network, storage not ready at launch) is retried, not left blank.
                 value = artworkUri?.let { ArtworkLoader.loadWithRetry(context, it, it, sizePx) }

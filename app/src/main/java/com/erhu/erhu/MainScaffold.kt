@@ -581,9 +581,11 @@ fun MainScaffold(
                 } else {
                     baseLayoutDirection
                 }
+            val onAddCustomCover = remember { { song: Song -> songForCustomArtwork = song } }
             CompositionLocalProvider(
                 LocalPlayerTransition provides player,
                 LocalVybeEnabled provides vybeEnabled,
+                com.erhu.erhu.feature.library.LocalOnCustomArtwork provides onAddCustomCover,
                 androidx.compose.ui.platform.LocalLayoutDirection provides drawerLayoutDirection,
             ) {
                 ModalNavigationDrawer(
@@ -885,7 +887,12 @@ fun MainScaffold(
                                                             WindowInsets.navigationBars.only(
                                                                 WindowInsetsSides.Start,
                                                             ),
-                                                        ).padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.md),
+                                                        ).padding(
+                                                            start = Spacing.md,
+                                                            top = Spacing.md,
+                                                            end = if (isPassportFold) Spacing.md else 0.dp,
+                                                            bottom = Spacing.md,
+                                                        ),
                                             ) {
                                                 LandscapeNowPlayingCard(
                                                     playbackRepository = playbackRepository,

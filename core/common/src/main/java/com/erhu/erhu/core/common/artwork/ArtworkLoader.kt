@@ -12,6 +12,8 @@ import com.erhu.erhu.core.common.perf.Interactions
 import com.erhu.erhu.core.common.perf.traced
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
@@ -110,6 +112,11 @@ object ArtworkLoader {
     /** Songs known to have no artwork, so lists don't retry them on every bind. */
     private val missCache = LruCache<String, Boolean>(MISS_CACHE_SIZE)
 
+    private val _revision = MutableStateFlow(0L)
+
+    /** Increments whenever cached artwork is invalidated so visible composables reload immediately. */
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     /** Drops cached artwork (and "no artwork" results) for a song whose file changed. */
     fun invalidate(songUri: String) {
         latestBySong.remove(songUri)
@@ -130,6 +137,7 @@ object ArtworkLoader {
             .keys
             .filter { it.startsWith(prefix) }
             .forEach { missCache.remove(it) }
+        _revision.update { it + 1L }
     }
 
     @Suppress("ReturnCount")

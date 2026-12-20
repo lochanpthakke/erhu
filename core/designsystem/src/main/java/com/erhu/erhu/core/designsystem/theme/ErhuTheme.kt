@@ -166,7 +166,6 @@ fun ErhuTheme(
     val effectiveCustomColors =
         if (isDominantTheme) {
             customColors.copy(
-                pillColor = null,
                 iconColor = null,
                 primaryFontColor = null,
                 secondaryFontColor = null,

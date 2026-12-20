@@ -464,16 +464,16 @@ fun ThemeSettingsScreen(
                 val isDominantTheme = currentAppSkin == null && currentAppThemeId == BuiltInThemes.DOMINANT_COLOR_ID
                 val automaticColorNotice = "Option not available when Dominant Color is selected"
                 row {
+                    val glassTintOffBlocksPillColor = effectiveGlassEnabled && !glassTintEnabled
                     CustomColorRow(
                         title = "Pills & Glass Tint",
                         summary =
-                            if (isDominantTheme) {
-                                automaticColorNotice
-                            } else {
-                                "Fill or glass tint for navigation and player pills"
+                            when {
+                                glassTintOffBlocksPillColor -> "Option not available when Glass tint is off"
+                                else -> "Fill or glass tint for navigation and player pills"
                             },
                         colorArgb = customPillColor,
-                        enabled = customColorsEnabled && !isDominantTheme,
+                        enabled = customColorsEnabled && !glassTintOffBlocksPillColor,
                         onClick = { activeColorTarget = CustomColorTarget.PILL },
                     )
                 }
