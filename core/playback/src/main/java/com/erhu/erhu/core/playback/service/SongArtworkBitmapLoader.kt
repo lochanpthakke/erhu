@@ -88,7 +88,8 @@ internal class SongArtworkBitmapLoader(
 
     private fun encode(bitmap: Bitmap): SessionArtwork {
         val bytes = ByteArrayOutputStream().use { stream ->
-            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "Could not encode session artwork" }
+            // JPEG keeps the 512 px Binder IPC payload ~10x smaller than lossless PNG during track skips.
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)) { "Could not encode session artwork" }
             stream.toByteArray()
         }
         return SessionArtwork(bitmap, bytes)

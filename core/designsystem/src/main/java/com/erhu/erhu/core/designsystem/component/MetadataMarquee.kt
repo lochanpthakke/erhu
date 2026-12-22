@@ -34,6 +34,25 @@ fun MetadataSubtitle(
     style: TextStyle,
     color: Color,
 ) {
+    val preferences = LocalTextDisplayPreferences.current
+    if (!preferences.artists && !preferences.albumTitles) {
+        val text =
+            when {
+                artist.isNotBlank() && album.isNotBlank() -> "$artist · $album"
+                artist.isNotBlank() -> artist
+                else -> album
+            }
+        if (text.isNotEmpty()) {
+            Text(
+                text,
+                style = style,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
     Row {
         if (artist.isNotBlank()) {
             Text(

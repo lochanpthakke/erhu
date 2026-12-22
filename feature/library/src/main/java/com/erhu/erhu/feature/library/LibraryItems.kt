@@ -76,7 +76,7 @@ fun TrackRow(
 ) {
     LibraryRow(
         title = song.title,
-        subtitle = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(META_SEPARATOR),
+        subtitle = "",
         subtitleContent = {
             com.erhu.erhu.core.designsystem.component.MetadataSubtitle(song.artist, song.album, TextStyles.listSubtitle, MaterialTheme.colorScheme.onSurfaceVariant)
         },

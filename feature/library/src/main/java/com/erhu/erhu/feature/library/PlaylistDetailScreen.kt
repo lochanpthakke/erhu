@@ -265,29 +265,31 @@ fun PlaylistDetailScreen(
         // Shown once the playlist has loaded (it is never null for long: Room answers within a frame).
         val current = playlist?.takeIf { it.id == playlistId } ?: return@AppScaffold
         val scroll = innerPadding.forScrollingContent(topOverlay = true)
+        val indexedEntries =
+            remember(reorder.entries) {
+                reorder.entries.mapIndexed { index, entry ->
+                    val s = entry.song
+                    Triple(
+                        index to entry,
+                        com.erhu.erhu.core.common.util.SearchNormalizer.index(s.title),
+                        com.erhu.erhu.core.common.util.SearchNormalizer.index(s.artist) to
+                            com.erhu.erhu.core.common.util.SearchNormalizer.index(s.album),
+                    )
+                }
+            }
         val filteredEntries =
-            remember(reorder.entries, isSearching, searchQuery) {
+            remember(indexedEntries, isSearching, searchQuery) {
                 val trimmed = searchQuery.trim()
                 if (!isSearching || trimmed.isEmpty()) {
                     null
                 } else {
                     val prepared = com.erhu.erhu.core.common.util.SearchNormalizer.prepareQuery(trimmed)
-                    reorder.entries.mapIndexedNotNull { index, entry ->
-                        val s = entry.song
+                    indexedEntries.mapNotNull { (indexedEntry, titleIdx, artistAlbumIdx) ->
                         val matched =
-                            com.erhu.erhu.core.common.util.SearchNormalizer.score(
-                                com.erhu.erhu.core.common.util.SearchNormalizer.index(s.title),
-                                prepared,
-                            ) > 0 ||
-                                com.erhu.erhu.core.common.util.SearchNormalizer.score(
-                                    com.erhu.erhu.core.common.util.SearchNormalizer.index(s.artist),
-                                    prepared,
-                                ) > 0 ||
-                                com.erhu.erhu.core.common.util.SearchNormalizer.score(
-                                    com.erhu.erhu.core.common.util.SearchNormalizer.index(s.album),
-                                    prepared,
-                                ) > 0
-                        if (matched) index to entry else null
+                            com.erhu.erhu.core.common.util.SearchNormalizer.score(titleIdx, prepared) > 0 ||
+                                com.erhu.erhu.core.common.util.SearchNormalizer.score(artistAlbumIdx.first, prepared) > 0 ||
+                                com.erhu.erhu.core.common.util.SearchNormalizer.score(artistAlbumIdx.second, prepared) > 0
+                        if (matched) indexedEntry else null
                     }
                 }
             }

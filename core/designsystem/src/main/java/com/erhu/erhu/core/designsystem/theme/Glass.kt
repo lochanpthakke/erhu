@@ -231,10 +231,26 @@ fun Modifier.glassPanel(
     val shadowModifier = Modifier.glassElevation(elevated && !level.floats, shape, glass)
     val floatShadow = Modifier.glassFloatShadow(enabled = level.floats && !bar, shape = shape, color = Color(glass.floatShadow))
     val tracked =
-        if (frost !=
-            null
-        ) {
-            Modifier.onGloballyPositioned { position.offset = if (frost.screenCoordinates) it.positionOnScreen() else it.positionInRoot() }
+        if (frost != null) {
+            LaunchedEffect(frost) {
+                var wasFrozen = frost.frozen
+                snapshotFlow { frost.frozen }.collect { frozen ->
+                    if (wasFrozen && !frozen && position.offset != position.latestOffset) {
+                        position.offset = position.latestOffset
+                    }
+                    wasFrozen = frozen
+                }
+            }
+            Modifier.onGloballyPositioned {
+                val nextOffset = if (frost.screenCoordinates) it.positionOnScreen() else it.positionInRoot()
+                position.latestOffset = nextOffset
+                if (!frost.frozen || !position.hasInitialOffset) {
+                    position.hasInitialOffset = true
+                    if (position.offset != nextOffset) {
+                        position.offset = nextOffset
+                    }
+                }
+            }
         } else {
             Modifier
         }
@@ -472,6 +488,8 @@ internal fun DrawScope.drawFrost(
 @Stable
 internal class GlassPosition {
     var offset by mutableStateOf(Offset.Zero)
+    var latestOffset: Offset = Offset.Zero
+    var hasInitialOffset: Boolean = false
 }
 
 /**

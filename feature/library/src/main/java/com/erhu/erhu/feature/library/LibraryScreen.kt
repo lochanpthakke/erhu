@@ -135,9 +135,6 @@ fun LibraryScreen(
     val isScanning by viewModel.isScanning.collectAsState()
     ReportInteraction(Interactions.LIBRARY) { if (isScanning) "scanning" else null }
     val searchQuery by viewModel.librarySearchQuery.collectAsState()
-    val searchResults by viewModel.librarySearchResults.collectAsState()
-    val searchArtists by viewModel.librarySearchArtists.collectAsState()
-    val searchAlbums by viewModel.librarySearchAlbums.collectAsState()
     val recentSearchItems by viewModel.recentSearchItems.collectAsState()
     val recentAlbums by viewModel.recentAlbums.collectAsState()
     val recentPlaylists by playlistsViewModel.recentPlaylists.collectAsState()
@@ -239,6 +236,9 @@ fun LibraryScreen(
         // Both headers float over the content (no opaque bar), so content scrolls under them.
         val scroll = innerPadding.forScrollingContent(topOverlay = true)
         if (isSearchActive) {
+            val searchResults by viewModel.librarySearchResults.collectAsState()
+            val searchArtists by viewModel.librarySearchArtists.collectAsState()
+            val searchAlbums by viewModel.librarySearchAlbums.collectAsState()
             SearchContent(
                 query = searchQuery,
                 songs = searchResults,

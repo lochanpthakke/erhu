@@ -335,22 +335,28 @@ fun MainScaffold(
         key1 = selectedThemeId,
     ) {
         if (selectedThemeId == BuiltInThemes.DOMINANT_COLOR_ID) {
+            var hasEmitted = false
             snapshotFlow {
                 val song = playbackState.value.currentSong
                 focusedArtworkUri.value ?: song?.artworkUri ?: song?.uri
             }.distinctUntilChanged()
                 .collectLatest { uri ->
+                    // Wait for track-change carousel motion to settle before recomposing the whole app theme.
+                    if (hasEmitted) kotlinx.coroutines.delay(500L)
                     val bitmap = uri?.let { ArtworkLoader.load(context, it, it, 64) }
-                    val colors = DominantColorExtractor.extractColors(bitmap)
                     value =
-                        DominantColorExtractor.createThemeFromColors(
-                            mainColor = colors.primary,
-                            accentColor = colors.accentColor,
-                            isGradient = false,
-                            secondaryAccentColor = colors.secondaryAccentColor,
-                            tertiaryAccentColor = colors.tertiaryAccentColor,
-                            isAchromatic = colors.isAchromatic,
-                        )
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            val colors = DominantColorExtractor.extractColors(bitmap)
+                            DominantColorExtractor.createThemeFromColors(
+                                mainColor = colors.primary,
+                                accentColor = colors.accentColor,
+                                isGradient = false,
+                                secondaryAccentColor = colors.secondaryAccentColor,
+                                tertiaryAccentColor = colors.tertiaryAccentColor,
+                                isAchromatic = colors.isAchromatic,
+                            )
+                        }
+                    hasEmitted = true
                 }
         }
     }
@@ -707,62 +713,18 @@ fun MainScaffold(
                             val landscapeSplit = (isLandscape || isUnfoldedPortrait) && !isOnIntroduction
                             val hasLandscapeSong = landscapeSplit && hasCurrentSong
                             val splitGlowActive = hasLandscapeSong && !com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current.disableLandscapeGlow
-                            val splitGlowColors = rememberLyricsColors(if (hasLandscapeSong) playbackState.value.currentSong else null)
-                            val splitGlowTop = splitGlowColors.cardGradient.firstOrNull() ?: splitGlowColors.surface
-                            val splitGlowBottom = splitGlowColors.cardGradient.lastOrNull() ?: splitGlowColors.accent
-                            val splitBgColor = MaterialTheme.colorScheme.background
                             val splitBackdrop = rememberGlassBackdrop("split")
                             Box(
                                 modifier = Modifier.fillMaxSize().reportScrolling(),
                             ) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxSize()
-                                            .glassBackdropSource(
-                                                backdrop = splitBackdrop,
-                                                enabled = landscapeSplit && !nowPlayingPlainCards,
-                                                ignoreGlobalToggle = true,
-                                            )
-                                            .drawBehind {
-                                                drawRect(splitBgColor)
-                                                if (splitGlowActive) {
-                                                    val spread = size.height * 0.68f
-                                                    drawCircle(
-                                                        brush =
-                                                            androidx.compose.ui.graphics.Brush.radialGradient(
-                                                                colors =
-                                                                    listOf(
-                                                                        splitGlowTop.copy(alpha = 0.92f),
-                                                                        splitGlowTop.copy(alpha = 0.42f),
-                                                                        Color.Transparent,
-                                                                    ),
-                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                                                                radius = spread,
-                                                            ),
-                                                        radius = spread,
-                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                                                    )
-                                                    drawCircle(
-                                                        brush =
-                                                            androidx.compose.ui.graphics.Brush.radialGradient(
-                                                                colors =
-                                                                    listOf(
-                                                                        splitGlowBottom.copy(alpha = 0.86f),
-                                                                        splitGlowBottom.copy(alpha = 0.38f),
-                                                                        Color.Transparent,
-                                                                    ),
-                                                                center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                                                                radius = spread,
-                                                            ),
-                                                        radius = spread,
-                                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                                                    )
-                                                }
-                                            },
+                                SplitGlowBackground(
+                                    splitBackdrop = splitBackdrop,
+                                    backdropEnabled = landscapeSplit && !nowPlayingPlainCards,
+                                    splitGlowActive = splitGlowActive,
+                                    playbackState = playbackState,
                                 )
-                                val playerState by playbackRepository.collectStablePlaybackState()
                                 val nowPlayingContent: @Composable (onExpand: (() -> Unit)?) -> Unit = { onExpand ->
+                                    val playerState by playbackRepository.collectStablePlaybackState()
                                     val isFavorite by libraryViewModel.currentSongIsFavorite.collectAsState()
                                     val hiddenFromMixes by libraryViewModel.hiddenFromMixes.collectAsState()
                                     val currentSongId by libraryViewModel.currentSongId.collectAsState()
@@ -911,7 +873,7 @@ fun MainScaffold(
                                                 ).fillMaxHeight(),
                                     ) {
                                         Scaffold(
-                                    modifier = Modifier.glassBackdropSource(shellBackdrop),
+                                    modifier = Modifier.glassBackdropSource(shellBackdrop, enabled = drawerVisible),
                                     containerColor = if (splitGlowActive) Color.Transparent else MaterialTheme.colorScheme.background,
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     bottomBar = {
@@ -1327,7 +1289,7 @@ fun MainScaffold(
                                 BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
                                 ExpandingPlayer(
                                     state = player,
-                                    song = playerState.currentSong,
+                                    hasSong = hasCurrentSong,
                                 ) {
                                     nowPlayingContent(null)
                                 }
@@ -1746,6 +1708,65 @@ private fun PermissionRequestViewPreview() {
             onOpenSettings = {},
         )
     }
+}
+
+@Composable
+private fun SplitGlowBackground(
+    splitBackdrop: com.erhu.erhu.core.designsystem.theme.GlassBackdrop,
+    backdropEnabled: Boolean,
+    splitGlowActive: Boolean,
+    playbackState: androidx.compose.runtime.State<com.erhu.erhu.core.model.PlaybackState>,
+) {
+    val splitBgColor = MaterialTheme.colorScheme.background
+    val splitGlowColors = if (splitGlowActive) rememberLyricsColors(playbackState.value.currentSong) else null
+    val splitGlowTop = splitGlowColors?.let { it.cardGradient.firstOrNull() ?: it.surface }
+    val splitGlowBottom = splitGlowColors?.let { it.cardGradient.lastOrNull() ?: it.accent }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .glassBackdropSource(
+                    backdrop = splitBackdrop,
+                    enabled = backdropEnabled,
+                    ignoreGlobalToggle = true,
+                )
+                .drawBehind {
+                    drawRect(splitBgColor)
+                    if (splitGlowTop != null && splitGlowBottom != null) {
+                        val spread = size.height * 0.68f
+                        drawCircle(
+                            brush =
+                                androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors =
+                                        listOf(
+                                            splitGlowTop.copy(alpha = 0.92f),
+                                            splitGlowTop.copy(alpha = 0.42f),
+                                            Color.Transparent,
+                                        ),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                                    radius = spread,
+                                ),
+                            radius = spread,
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
+                        )
+                        drawCircle(
+                            brush =
+                                androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors =
+                                        listOf(
+                                            splitGlowBottom.copy(alpha = 0.86f),
+                                            splitGlowBottom.copy(alpha = 0.38f),
+                                            Color.Transparent,
+                                        ),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                                    radius = spread,
+                                ),
+                            radius = spread,
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
+                        )
+                    }
+                },
+    )
 }
 
 @Preview(name = "Choose Scan Location Dialog", showBackground = true)

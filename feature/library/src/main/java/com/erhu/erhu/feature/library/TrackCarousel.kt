@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -113,7 +114,10 @@ internal class TrackCarouselState(
     var anchor by mutableLongStateOf(0L)
         private set
 
-    private var dragging = false
+    private var dragging by mutableStateOf(false)
+
+    /** True while dragging or settling between tracks; flips only at motion boundaries (not per frame). */
+    internal val isMoving: Boolean by derivedStateOf { dragging || position != 0f }
 
     /** Committed swipes whose track change has not arrived yet (+ = next, - = previous). */
     private var pending = 0

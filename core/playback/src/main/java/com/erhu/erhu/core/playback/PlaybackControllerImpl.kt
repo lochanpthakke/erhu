@@ -139,6 +139,9 @@ class PlaybackControllerImpl
         override val playbackState: StateFlow<PlaybackState> = _playbackState.asStateFlow()
 
         private var positionPollJob: Job? = null
+        private var persistJob: Job? = null
+        private var cachedQueueSongIds: List<Long> = emptyList()
+        private var cachedQueueCollectionKeys: List<String> = emptyList()
 
         /** Persisting before the restore finished would overwrite the saved queue with an empty one. */
         private var restoreFinished = false
@@ -203,9 +206,9 @@ class PlaybackControllerImpl
                     if (history.onItemBecameCurrent(mediaItem?.toSongOrNull(), player.isPlaying)) publishHistory()
                     // Markers belong to the entry that was playing: another track never loops on them.
                     abLoop.onEntryChanged(sameEntryRepeated = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
-                    refreshQueueAndCurrent()
+                    refreshCurrentItem()
                     _playbackState.update { it.copy(positionMs = player.currentPosition.coerceAtLeast(0L)) }
-                    persistState()
+                    persistState(immediate = false)
                     transitions?.reevaluate()
                 }
 
@@ -224,13 +227,13 @@ class PlaybackControllerImpl
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                     _playbackState.update { it.copy(shuffleModeEnabled = shuffleModeEnabled) }
                     // The next / previous song follow the play order.
-                    refreshQueueAndCurrent()
+                    refreshCurrentItem()
                     persistState()
                 }
 
                 override fun onRepeatModeChanged(repeatMode: Int) {
                     _playbackState.update { it.copy(repeatMode = repeatMode.toDomainRepeatMode()) }
-                    refreshQueueAndCurrent()
+                    refreshCurrentItem()
                     persistState()
                     transitions?.reevaluate()
                 }
@@ -255,7 +258,18 @@ class PlaybackControllerImpl
                 }
 
                 override fun onEvents(player: Player, events: Player.Events) {
-                    scheduleSmbPrefetch()
+                    if (events.containsAny(
+                            Player.EVENT_PLAYBACK_STATE_CHANGED,
+                            Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                            Player.EVENT_IS_PLAYING_CHANGED,
+                            Player.EVENT_TIMELINE_CHANGED,
+                            Player.EVENT_MEDIA_ITEM_TRANSITION,
+                            Player.EVENT_REPEAT_MODE_CHANGED,
+                            Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                        )
+                    ) {
+                        scheduleSmbPrefetch()
+                    }
                 }
             }
 
@@ -361,8 +375,11 @@ class PlaybackControllerImpl
         }
 
         private fun refreshQueueAndCurrent() {
-            val items = List(player.mediaItemCount) { index -> player.getMediaItemAt(index) }
+            val count = player.mediaItemCount
+            val items = List(count) { index -> player.getMediaItemAt(index) }
             val songs = items.mapNotNull { it.toSongOrNull() }
+            cachedQueueSongIds = items.map { it.mediaId.toLongOrNull() ?: -1L }
+            cachedQueueCollectionKeys = items.map { it.queueOrigin()?.key.orEmpty() }
             val currentIndex = if (songs.isEmpty()) -1 else player.currentMediaItemIndex.coerceIn(0, songs.lastIndex)
             val current = player.currentMediaItem?.toSongOrNull()
             _playbackState.update {
@@ -373,6 +390,40 @@ class PlaybackControllerImpl
                     currentCollection = player.currentMediaItem?.collectionRef(),
                     nextIndex = player.nextMediaItemIndex.takeIf { songs.isNotEmpty() && it in songs.indices } ?: -1,
                     previousIndex = player.previousMediaItemIndex.takeIf { songs.isNotEmpty() && it in songs.indices } ?: -1,
+                    durationMs = resolveDuration(current),
+                    positionMs = if (current == null) 0L else it.positionMs,
+                )
+            }
+            if (current == null) {
+                updateStatus()
+            } else {
+                preloadUpcomingQueueArtwork()
+            }
+        }
+
+        /**
+         * O(1) update when only the active track or play order changed (swipe, skip, repeat, shuffle).
+         * Keeps the existing [PlaybackState.queue] list reference intact so large queues never stall
+         * the main thread with thousands of MediaItem conversions during a track-change animation.
+         */
+        private fun refreshCurrentItem() {
+            val count = player.mediaItemCount
+            val existingQueue = _playbackState.value.queue
+            if (existingQueue.size != count) {
+                refreshQueueAndCurrent()
+                return
+            }
+            val currentIndex = if (existingQueue.isEmpty()) -1 else player.currentMediaItemIndex.coerceIn(0, existingQueue.lastIndex)
+            val current =
+                existingQueue.getOrNull(currentIndex)
+                    ?: player.currentMediaItem?.toSongOrNull()
+            _playbackState.update {
+                it.copy(
+                    currentIndex = currentIndex,
+                    currentSong = current,
+                    currentCollection = player.currentMediaItem?.collectionRef(),
+                    nextIndex = player.nextMediaItemIndex.takeIf { existingQueue.isNotEmpty() && it in existingQueue.indices } ?: -1,
+                    previousIndex = player.previousMediaItemIndex.takeIf { existingQueue.isNotEmpty() && it in existingQueue.indices } ?: -1,
                     durationMs = resolveDuration(current),
                     positionMs = if (current == null) 0L else it.positionMs,
                 )
@@ -520,27 +571,42 @@ class PlaybackControllerImpl
             }
         }
 
-        private fun persistState() {
+        private fun persistState(immediate: Boolean = true) {
             if (!restoreFinished || (restoreFailed && player.mediaItemCount == 0)) return
+            val count = player.mediaItemCount
+            val queueSongIds =
+                if (cachedQueueSongIds.size == count) {
+                    cachedQueueSongIds
+                } else {
+                    List(count) { player.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1L }.also { cachedQueueSongIds = it }
+                }
+            val queueCollectionKeys =
+                if (cachedQueueCollectionKeys.size == count) {
+                    cachedQueueCollectionKeys
+                } else {
+                    List(count) {
+                        player
+                            .getMediaItemAt(it)
+                            .queueOrigin()
+                            ?.key
+                            .orEmpty()
+                    }.also { cachedQueueCollectionKeys = it }
+                }
             val snapshot =
                 PersistedPlaybackState(
-                    queueSongIds = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId.toLongOrNull() ?: -1L },
+                    queueSongIds = queueSongIds,
                     currentIndex = player.currentMediaItemIndex,
                     positionMs = player.currentPosition.coerceAtLeast(0L),
                     shuffleModeEnabled = _playbackState.value.shuffleModeEnabled,
                     repeatMode = player.repeatMode.toDomainRepeatMode(),
-                    queueCollectionKeys =
-                        List(player.mediaItemCount) {
-                            player
-                                .getMediaItemAt(it)
-                                .queueOrigin()
-                                ?.key
-                                .orEmpty()
-                        },
+                    queueCollectionKeys = queueCollectionKeys,
                 )
-            scope.launch {
-                persistence.save(snapshot).onError { logger.w(TAG, "Failed to persist playback state: ${it.message}") }
-            }
+            persistJob?.cancel()
+            persistJob =
+                scope.launch {
+                    if (!immediate) delay(PERSIST_DEBOUNCE_MS)
+                    persistence.save(snapshot).onError { logger.w(TAG, "Failed to persist playback state: ${it.message}") }
+                }
         }
 
         override suspend fun awaitRestored() {
@@ -730,6 +796,7 @@ class PlaybackControllerImpl
 
             /** Persist the position roughly every 5 s while playing. */
             private const val PERSIST_EVERY_N_POLLS = 20
+            private const val PERSIST_DEBOUNCE_MS = 600L
             private const val PRELOAD_ARTWORK_SIZE_PX = 512
 
             /** Record the listening time so far about once a minute while playing. */

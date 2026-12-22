@@ -4,6 +4,7 @@ import com.erhu.erhu.core.designsystem.component.metadataMarquee
 import com.erhu.erhu.core.model.MetadataTextField
 
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -166,20 +168,25 @@ internal fun CarouselCard(
     onOpenAlbum: ((Long) -> Unit)? = null,
     customArtworkPath: String? = null,
     isCustomAnimated: Boolean = false,
+    isCarouselMoving: () -> Boolean = { false },
 ) {
-    // Remembered per song: a new Room flow on every recomposition would restart both queries
-    // (and their invalidation observers) on each frame of a card transition.
-    val artists by if (isCurrent && libraryRepository != null) {
-        remember(libraryRepository, track.id) { libraryRepository.getArtistsForSong(track.id) }
-            .collectAsState(initial = emptyList())
-    } else {
-        remember { mutableStateOf(emptyList()) }
+    // Defer Room navigation-link queries until track-change card motion settles so they never
+    // run SQLite reads or recompose CardMetadata during swipe frames.
+    val artists by produceState<List<Artist>>(initialValue = emptyList(), isCurrent, libraryRepository, track.id) {
+        if (isCurrent && libraryRepository != null) {
+            kotlinx.coroutines.delay(TRACK_CHANGE_SETTLE_MS)
+            libraryRepository.getArtistsForSong(track.id).collect { value = it }
+        } else {
+            value = emptyList()
+        }
     }
-    val albumId by if (isCurrent && libraryRepository != null) {
-        remember(libraryRepository, track.id) { libraryRepository.getAlbumIdForSong(track.id) }
-            .collectAsState(initial = null)
-    } else {
-        remember { mutableStateOf<Long?>(null) }
+    val albumId by produceState<Long?>(initialValue = null, isCurrent, libraryRepository, track.id) {
+        if (isCurrent && libraryRepository != null) {
+            kotlinx.coroutines.delay(TRACK_CHANGE_SETTLE_MS)
+            libraryRepository.getAlbumIdForSong(track.id).collect { value = it }
+        } else {
+            value = null
+        }
     }
 
     BoxWithConstraints(contentAlignment = Alignment.Center) {
@@ -189,139 +196,119 @@ internal fun CarouselCard(
             minOf(maxWidth * CARD_WIDTH_FRACTION - CARD_PADDING * 2, maxHeight - metadataHeight - CARD_PADDING * 2)
                 .coerceAtLeast(MIN_ART_SIDE)
         val colors = rememberLyricsColors(track)
-        if (isCurrent) {
-            val inset = with(LocalDensity.current) { CARD_PADDING.toPx() }
-            val embeddedBoundsReporter = LocalEmbeddedMiniArtworkBounds.current
-            Box(
-                modifier =
-                    Modifier
-                        .width(artSide + CARD_PADDING * 2)
-                        .onSizeChanged {
-                            if (transition != null) {
-                                val newSize = Size(it.width.toFloat(), it.height.toFloat())
-                                if (transition.cardSize != newSize) {
-                                    transition.cardSize = newSize
-                                }
-                                if (transition.cardArtworkInset != inset) {
-                                    transition.cardArtworkInset = inset
-                                }
-                            }
-                        },
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                alpha =
-                                    if (transition != null) {
-                                        ((transition.fraction - CARD_FADE_START) / CARD_FADE_SPAN).coerceIn(0f, 1f)
-                                    } else {
-                                        1f
-                                    }
-                            }.carouselCardSurface(colors, CARD_SHAPE, infoTop = CARD_PADDING + artSide)
-                            .clip(CARD_SHAPE)
-                            .padding(CARD_PADDING),
-                ) {
-                    Spacer(modifier = Modifier.size(artSide))
-                    LyricsSurfaceTheme(colors) {
-                        CardMetadata(
-                            track = track,
-                            showAlbum = showAlbum,
-                            favorite = { FavoriteButton(isFavorite, track.id, onToggleFavorite) },
-                            modifier = Modifier.height(metadataHeight),
-                            artists = artists,
-                            albumId = albumId,
-                            onOpenArtist = onOpenArtist,
-                            onOpenAlbum = onOpenAlbum,
-                        )
-                    }
-                }
-
-                Box(
-                    modifier =
-                        Modifier
-                            .padding(top = CARD_PADDING)
-                            .size(artSide)
-                            .onGloballyPositioned { coordinates ->
-                                val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
-                                if (bounds.width > 0f) {
-                                    if (transition != null && transition.measuredCardArtworkBounds != bounds) {
-                                        // Where the artwork really is, also when the page has scrolled it partly or fully
-                                        // off screen: boundsInRoot() clips to what is visible, so a close from the lyrics
-                                        // started the artwork from a cut-off box, or from its old resting place.
-                                        transition.measuredCardArtworkBounds = bounds
-                                    } else if (transition == null && embeddedBoundsReporter != null) {
-                                        embeddedBoundsReporter(bounds)
-                                    }
-                                }
-                            },
-                ) {
-                    HeroAnimatedArtwork(
-                        song = track,
-                        isCurrent = true,
-                        isPlaying = isPlaying,
-                        libraryRepository = libraryRepository,
-                        animatedArtworkRepository = animatedArtworkRepository,
-                        coverVideo = coverVideo,
-                        customArtworkPath = customArtworkPath,
-                        isCustomAnimated = isCustomAnimated,
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .playerArtworkTravel(transition),
-                    )
-                }
+        val inset = with(LocalDensity.current) { CARD_PADDING.toPx() }
+        val embeddedBoundsReporter = LocalEmbeddedMiniArtworkBounds.current
+        val playTrackLabel = stringResource(R.string.player_cd_play_track)
+        val selectInteraction = remember { MutableInteractionSource() }
+        val select =
+            if (isCurrent || !selectable) {
+                Modifier
+            } else {
+                Modifier.clickable(
+                    interactionSource = selectInteraction,
+                    indication = null,
+                    onClickLabel = playTrackLabel,
+                    onClick = onSelect,
+                )
             }
-        } else {
-            val playTrackLabel = stringResource(R.string.player_cd_play_track)
-            val selectInteraction = remember { MutableInteractionSource() }
-            val select =
-                if (!selectable) {
-                    Modifier
-                } else {
-                    Modifier.clickable(
-                        interactionSource = selectInteraction,
-                        indication = null,
-                        onClickLabel = playTrackLabel,
-                        onClick = onSelect,
-                    )
-                }
+        // Single unified tree across current and neighbour roles so TrackCarousel's song key
+        // preserves the card's glassPanel, shadow, artwork, and metadata across every track handoff.
+        Box(
+            modifier =
+                Modifier
+                    .width(artSide + CARD_PADDING * 2)
+                    .then(select)
+                    .onSizeChanged {
+                        if (isCurrent && transition != null) {
+                            val newSize = Size(it.width.toFloat(), it.height.toFloat())
+                            if (transition.cardSize != newSize) {
+                                transition.cardSize = newSize
+                            }
+                            if (transition.cardArtworkInset != inset) {
+                                transition.cardArtworkInset = inset
+                            }
+                        }
+                    },
+            contentAlignment = Alignment.TopCenter,
+        ) {
             Column(
                 modifier =
                     Modifier
-                        .width(artSide + CARD_PADDING * 2)
-                        .carouselCardSurface(colors, CARD_SHAPE, infoTop = CARD_PADDING + artSide)
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            alpha =
+                                if (isCurrent && transition != null) {
+                                    ((transition.fraction - CARD_FADE_START) / CARD_FADE_SPAN).coerceIn(0f, 1f)
+                                } else {
+                                    1f
+                                }
+                        }.carouselCardSurface(colors, CARD_SHAPE, infoTop = CARD_PADDING + artSide)
                         .clip(CARD_SHAPE)
-                        .then(select)
-                        .drawWithContent {
-                            drawContent()
-                            val dim = abs(distance()).coerceAtMost(1f) * SIDE_CARD_DIM
-                            if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
-                        }.padding(CARD_PADDING),
+                        .padding(CARD_PADDING),
             ) {
-                HeroAnimatedArtwork(
-                    song = track,
-                    isCurrent = false,
-                    isPlaying = isPlaying,
-                    libraryRepository = libraryRepository,
-                    animatedArtworkRepository = animatedArtworkRepository,
-                    coverVideo = coverVideo,
-                    modifier =
-                        Modifier
-                            .size(artSide)
-                            .clip(Radius.largeShape),
-                )
+                Spacer(modifier = Modifier.size(artSide))
                 LyricsSurfaceTheme(colors) {
                     CardMetadata(
                         track = track,
                         showAlbum = showAlbum,
-                        favorite = null,
+                        favorite = if (isCurrent) ({ FavoriteButton(isFavorite, track.id, onToggleFavorite) }) else null,
                         modifier = Modifier.height(metadataHeight),
+                        artists = artists,
+                        albumId = albumId,
+                        onOpenArtist = if (isCurrent) onOpenArtist else null,
+                        onOpenAlbum = if (isCurrent) onOpenAlbum else null,
                     )
                 }
             }
+
+            Box(
+                modifier =
+                    Modifier
+                        .padding(top = CARD_PADDING)
+                        .size(artSide)
+                        .onGloballyPositioned { coordinates ->
+                            if (!isCurrent || isCarouselMoving()) return@onGloballyPositioned
+                            val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
+                            if (bounds.width > 0f) {
+                                if (transition != null && transition.measuredCardArtworkBounds != bounds) {
+                                    // Where the artwork really is, also when the page has scrolled it partly or fully
+                                    // off screen: boundsInRoot() clips to what is visible, so a close from the lyrics
+                                    // started the artwork from a cut-off box, or from its old resting place.
+                                    transition.measuredCardArtworkBounds = bounds
+                                } else if (transition == null && embeddedBoundsReporter != null) {
+                                    embeddedBoundsReporter(bounds)
+                                }
+                            }
+                        },
+            ) {
+                HeroAnimatedArtwork(
+                    song = track,
+                    isCurrent = isCurrent,
+                    isPlaying = isPlaying,
+                    libraryRepository = libraryRepository,
+                    animatedArtworkRepository = animatedArtworkRepository,
+                    coverVideo = coverVideo,
+                    customArtworkPath = customArtworkPath,
+                    isCustomAnimated = isCustomAnimated,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .playerArtworkTravel(if (isCurrent) transition else null),
+                )
+            }
+
+            // Neighbour dim overlay as its own graphicsLayer sibling so distance changes never
+            // invalidate the card's glassPanel / shadow / artwork RenderNodes during a swipe.
+            Box(
+                modifier =
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = if (isCurrent) 0f else abs(distance()).coerceAtMost(1f) * SIDE_CARD_DIM
+                            shape = CARD_SHAPE
+                            clip = true
+                        }.background(Color.Black),
+            )
         }
     }
 }
@@ -715,9 +702,11 @@ internal fun HeroAnimatedArtwork(
         SongArtwork(song = song, contentDescription = description, modifier = modifier)
         return
     }
-    // Remembered: the card recomposes during the player's motion; a new flow each time would resubscribe.
-    val albumId by remember(libraryRepository, song.id) { libraryRepository.getAlbumIdForSong(song.id) }
-        .collectAsState(initial = null)
+    // Deferred until track-change card motion settles so animated-cover Room queries don't compete with swipes.
+    val albumId by produceState<Long?>(initialValue = null, libraryRepository, song.id) {
+        kotlinx.coroutines.delay(TRACK_CHANGE_SETTLE_MS)
+        libraryRepository.getAlbumIdForSong(song.id).collect { value = it }
+    }
     val transition = LocalPlayerTransition.current
     val visible by remember(transition) {
         derivedStateOf { transition == null || transition.fraction > 0f }

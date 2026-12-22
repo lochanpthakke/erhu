@@ -370,12 +370,11 @@ fun NowPlayingScreen(
     // The artwork backdrop is what the glass controls frost.
     // Already a strong blur of the artwork: the glass over it needs no blur of its own.
     val artworkBackdrop = rememberGlassBackdrop("nowPlayingArtwork", preBlurred = true)
-    LaunchedEffect(transition, artworkBackdrop) {
-        if (transition != null) {
-            snapshotFlow { transition.fraction > 0f && transition.fraction < 1f }
-                .distinctUntilChanged()
-                .collect { moving -> artworkBackdrop.frozen = moving }
-        }
+    LaunchedEffect(transition, carousel, artworkBackdrop) {
+        snapshotFlow {
+            (transition != null && transition.fraction > 0f && transition.fraction < 1f) || carousel.isMoving
+        }.distinctUntilChanged()
+            .collect { moving -> artworkBackdrop.frozen = moving }
     }
     // The lyrics surfaces take their colours from the playing song's artwork (cached per artwork).
     // Applied once a skip's card motion has settled, so the colour fade never shares its frames.
@@ -632,6 +631,7 @@ fun NowPlayingScreen(
                                         onOpenAlbum = onOpenAlbum,
                                         customArtworkPath = if (isCurrent) customArtworkPath else null,
                                         isCustomAnimated = if (isCurrent) isCustomAnimated else false,
+                                        isCarouselMoving = { carousel.isMoving },
                                     )
                                 }
 
@@ -692,17 +692,17 @@ fun NowPlayingScreen(
                                     }
                                 }
                             }
-                            LyricsPanel(
+                            PortraitLyricsPanel(
                                 songId = song.id,
-                                lookupEnabled = pageScroll.value > 0 && (transition == null || transition.isSettledOpen),
-                                lyrics = lyrics.value,
+                                pageScroll = pageScroll,
+                                transition = transition,
+                                lyrics = lyrics,
                                 position = position,
                                 isPlaying = isPlaying,
                                 actions = lyricsActions,
                                 colors = lyricsColors,
                                 onSeek = { playbackRepository.seekTo(it) },
                                 onExpand = { lyricsExpanded = true },
-                                showControls = true,
                                 song = song,
                                 onPlayPause = ::playPause,
                                 modifier =
@@ -780,6 +780,44 @@ fun NowPlayingScreen(
             )
         }
     }
+}
+
+/** Isolates [lyrics] state reads so async lyrics loads do not recompose NowPlayingScreen or TrackCarousel. */
+@Composable
+@Suppress("LongParameterList")
+private fun PortraitLyricsPanel(
+    songId: Long,
+    pageScroll: androidx.compose.foundation.ScrollState,
+    transition: PlayerTransitionState?,
+    lyrics: State<SongLyrics?>,
+    position: State<Long>,
+    isPlaying: Boolean,
+    actions: LyricsActions?,
+    colors: LyricsColors,
+    onSeek: (Long) -> Unit,
+    onExpand: () -> Unit,
+    song: Song,
+    onPlayPause: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lookupEnabled by remember(pageScroll, transition) {
+        derivedStateOf { pageScroll.value > 0 && (transition == null || transition.isSettledOpen) }
+    }
+    LyricsPanel(
+        songId = songId,
+        lookupEnabled = lookupEnabled,
+        lyrics = lyrics.value,
+        position = position,
+        isPlaying = isPlaying,
+        actions = actions,
+        colors = colors,
+        onSeek = onSeek,
+        onExpand = onExpand,
+        showControls = true,
+        song = song,
+        onPlayPause = onPlayPause,
+        modifier = modifier,
+    )
 }
 
 /**

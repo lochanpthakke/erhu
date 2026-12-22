@@ -96,38 +96,40 @@ fun ErhuTheme(
     val shapes = themeManifest.shapes
 
     val baseColorScheme =
-        if (themeManifest.isDark) {
-            darkColorScheme(
-                primary = colors.getPrimaryColor(),
-                onPrimary = colors.getOnPrimaryColor(),
-                primaryContainer = colors.getPrimaryContainerColor(),
-                onPrimaryContainer = colors.getOnPrimaryContainerColor(),
-                secondary = colors.getSecondaryColor(),
-                onSecondary = colors.getOnSecondaryColor(),
-                background = colors.getBackgroundColor(),
-                onBackground = colors.getOnBackgroundColor(),
-                surface = colors.getSurfaceColor(),
-                onSurface = colors.getOnSurfaceColor(),
-                surfaceVariant = colors.getSurfaceVariantColor(),
-                onSurfaceVariant = colors.getOnSurfaceVariantColor(),
-                outline = colors.getOutlineColor(),
-            )
-        } else {
-            lightColorScheme(
-                primary = colors.getPrimaryColor(),
-                onPrimary = colors.getOnPrimaryColor(),
-                primaryContainer = colors.getPrimaryContainerColor(),
-                onPrimaryContainer = colors.getOnPrimaryContainerColor(),
-                secondary = colors.getSecondaryColor(),
-                onSecondary = colors.getOnSecondaryColor(),
-                background = colors.getBackgroundColor(),
-                onBackground = colors.getOnBackgroundColor(),
-                surface = colors.getSurfaceColor(),
-                onSurface = colors.getOnSurfaceColor(),
-                surfaceVariant = colors.getSurfaceVariantColor(),
-                onSurfaceVariant = colors.getOnSurfaceVariantColor(),
-                outline = colors.getOutlineColor(),
-            )
+        remember(themeManifest) {
+            if (themeManifest.isDark) {
+                darkColorScheme(
+                    primary = colors.getPrimaryColor(),
+                    onPrimary = colors.getOnPrimaryColor(),
+                    primaryContainer = colors.getPrimaryContainerColor(),
+                    onPrimaryContainer = colors.getOnPrimaryContainerColor(),
+                    secondary = colors.getSecondaryColor(),
+                    onSecondary = colors.getOnSecondaryColor(),
+                    background = colors.getBackgroundColor(),
+                    onBackground = colors.getOnBackgroundColor(),
+                    surface = colors.getSurfaceColor(),
+                    onSurface = colors.getOnSurfaceColor(),
+                    surfaceVariant = colors.getSurfaceVariantColor(),
+                    onSurfaceVariant = colors.getOnSurfaceVariantColor(),
+                    outline = colors.getOutlineColor(),
+                )
+            } else {
+                lightColorScheme(
+                    primary = colors.getPrimaryColor(),
+                    onPrimary = colors.getOnPrimaryColor(),
+                    primaryContainer = colors.getPrimaryContainerColor(),
+                    onPrimaryContainer = colors.getOnPrimaryContainerColor(),
+                    secondary = colors.getSecondaryColor(),
+                    onSecondary = colors.getOnSecondaryColor(),
+                    background = colors.getBackgroundColor(),
+                    onBackground = colors.getOnBackgroundColor(),
+                    surface = colors.getSurfaceColor(),
+                    onSurface = colors.getOnSurfaceColor(),
+                    surfaceVariant = colors.getSurfaceVariantColor(),
+                    onSurfaceVariant = colors.getOnSurfaceVariantColor(),
+                    outline = colors.getOutlineColor(),
+                )
+            }
         }
 
     // Glass is a material on top of the theme, not part of it: with the Glass
@@ -208,14 +210,19 @@ fun ErhuTheme(
                 )
             }
         }
-    val colorScheme = if (glass != null) customBaseColorScheme.withGlassContainers(glass) else customBaseColorScheme
+    val colorScheme =
+        remember(customBaseColorScheme, glass) {
+            if (glass != null) customBaseColorScheme.withGlassContainers(glass) else customBaseColorScheme
+        }
 
     val materialShapes =
-        Shapes(
-            small = RoundedCornerShape(shapes.buttonCornerRadiusDp.dp),
-            medium = RoundedCornerShape(shapes.cardCornerRadiusDp.dp),
-            large = RoundedCornerShape(shapes.sheetCornerRadiusDp.dp),
-        )
+        remember(shapes) {
+            Shapes(
+                small = RoundedCornerShape(shapes.buttonCornerRadiusDp.dp),
+                medium = RoundedCornerShape(shapes.cardCornerRadiusDp.dp),
+                large = RoundedCornerShape(shapes.sheetCornerRadiusDp.dp),
+            )
+        }
     val customTypography =
         remember(primaryFontFamily, secondaryFontFamily) {
             buildCustomTypography(primaryFontFamily, secondaryFontFamily)

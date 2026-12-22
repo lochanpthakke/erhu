@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import com.erhu.erhu.core.designsystem.component.LocalBottomChromeHeight
-import com.erhu.erhu.core.model.Song
 import com.erhu.erhu.feature.library.LocalPlayerTransition
 import com.erhu.erhu.feature.library.PlayerTransitionState
 import kotlinx.coroutines.delay
@@ -41,7 +40,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ExpandingPlayer(
     state: PlayerTransitionState,
-    song: Song?,
+    hasSong: Boolean,
     fadeOnly: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -56,7 +55,6 @@ fun ExpandingPlayer(
     // moves content that already exists, instead of building the whole screen (and
     // decoding its artwork) in the first frame of the motion.
     var warm by remember { mutableStateOf(false) }
-    val hasSong = song != null
     LaunchedEffect(hasSong) {
         if (hasSong) {
             delay(WARM_UP_DELAY_MS)
