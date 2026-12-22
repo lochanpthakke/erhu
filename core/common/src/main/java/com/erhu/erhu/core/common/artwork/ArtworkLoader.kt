@@ -76,7 +76,15 @@ object ArtworkLoader {
     private val latestDisplayBySong = LruCache<String, Bitmap>(LATEST_CACHE_ENTRIES)
 
     /** Like [peek], preferring a display copy. */
-    fun peekForDisplay(songUri: String): Bitmap? = latestDisplayBySong.get(songUri) ?: peek(songUri)
+    fun peekForDisplay(
+        songUri: String,
+        albumArtUri: String? = null,
+    ): Bitmap? {
+        val remoteKey = albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) }
+        return remoteKey?.let { latestDisplayBySong.get(it) }
+            ?: latestDisplayBySong.get(songUri)
+            ?: peek(songUri, albumArtUri)
+    }
 
     /**
      * [load], as a hardware bitmap for on-screen artwork. Its pixels cannot be read or drawn on a
@@ -90,10 +98,11 @@ object ArtworkLoader {
         sizePx: Int,
         customArtworkPath: String? = null,
     ): Bitmap? {
-        val cacheKeySource = customArtworkPath ?: songUri
+        val cacheKeySource = customArtworkPath ?: albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) } ?: songUri
         val key = "$cacheKeySource@$sizePx"
         displayCache.get(key)?.let {
             latestDisplayBySong.put(cacheKeySource, it)
+            if (cacheKeySource != songUri && songUri.isNotBlank()) latestDisplayBySong.put(songUri, it)
             return it
         }
         val bitmap =
@@ -106,6 +115,7 @@ object ArtworkLoader {
             }
         displayCache.put(key, shown)
         latestDisplayBySong.put(cacheKeySource, shown)
+        if (cacheKeySource != songUri && songUri.isNotBlank()) latestDisplayBySong.put(songUri, shown)
         return shown
     }
 

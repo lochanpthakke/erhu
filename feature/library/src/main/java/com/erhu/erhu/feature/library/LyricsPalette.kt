@@ -464,23 +464,27 @@ data class LyricsColors(
 fun rememberLyricsColors(
     song: Song?,
     changeDelayMs: Long = 0L,
+    delayInitialMiss: Boolean = false,
 ): LyricsColors {
     val context = LocalContext.current
     val key = song?.let { it.artworkUri ?: it.uri }
     val initialKey = remember { key }
-    val palette by produceState(initialValue = remember { key?.let(LyricsPaletteCache::get) ?: LyricsPalette.FALLBACK }, key) {
+    val initialCached = remember { key?.let(LyricsPaletteCache::get) }
+    val palette by produceState(initialValue = initialCached ?: LyricsPalette.FALLBACK, key) {
         if (key == null) {
             value = LyricsPalette.FALLBACK
             return@produceState
         }
+        val cached = LyricsPaletteCache.get(key)
         val derived =
-            LyricsPaletteCache.get(key) ?: withContext(Dispatchers.Default) {
+            cached ?: withContext(Dispatchers.Default) {
                 val bitmap = ArtworkLoader.load(context, song.uri, song.artworkUri, SAMPLE_PX)
                 bitmap?.let { paletteOf(it) } ?: LyricsPalette.FALLBACK
             }.also { LyricsPaletteCache.put(key, it) }
         // The cross-fade recomposes every colour consumer on each frame: hold it until a
         // track change's own motion has finished (rapid skips cancel the pending fade).
-        if (key != initialKey && changeDelayMs > 0) delay(changeDelayMs)
+        val shouldDelay = changeDelayMs > 0 && (key != initialKey || (delayInitialMiss && initialCached == null))
+        if (shouldDelay) delay(changeDelayMs)
         value = derived
     }
     val spec = tween<Color>(Motion.HERO, easing = Motion.Standard)

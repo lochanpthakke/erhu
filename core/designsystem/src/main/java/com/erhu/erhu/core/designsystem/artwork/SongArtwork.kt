@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -27,6 +28,7 @@ import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.request.ImageRequest
 import com.erhu.erhu.core.model.Song
+import kotlinx.coroutines.flow.first
 import java.io.File
 
 /**
@@ -41,6 +43,7 @@ fun SongArtwork(
     contentDescription: String? = null,
     customArtworkPath: String? = null,
     isAnimated: Boolean = false,
+    deferUpdateWhile: (() -> Boolean)? = null,
 ) {
     var sizePx by remember { mutableIntStateOf(0) }
     Box(
@@ -71,13 +74,19 @@ fun SongArtwork(
             val cacheKey = customArtworkPath ?: song?.uri
             val revision by ArtworkLoader.revision.collectAsState()
             val bitmap by produceState(
-                initialValue = cacheKey?.let { ArtworkLoader.peekForDisplay(it) },
+                initialValue = cacheKey?.let { ArtworkLoader.peekForDisplay(it, song?.artworkUri) },
                 key1 = cacheKey,
                 key2 = sizePx,
                 key3 = revision,
             ) {
                 if (sizePx > 0) {
-                    value = song?.let { ArtworkLoader.loadForDisplay(context, it.uri, it.artworkUri, sizePx, customArtworkPath) }
+                    val loaded = song?.let { ArtworkLoader.loadForDisplay(context, it.uri, it.artworkUri, sizePx, customArtworkPath) }
+                    if (loaded != value) {
+                        if (deferUpdateWhile?.invoke() == true) {
+                            snapshotFlow { !deferUpdateWhile() }.first { it }
+                        }
+                        value = loaded
+                    }
                 }
             }
             val loaded = bitmap

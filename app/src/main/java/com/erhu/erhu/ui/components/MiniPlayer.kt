@@ -86,6 +86,7 @@ import com.erhu.erhu.core.playback.repository.PlaybackRepository
 import com.erhu.erhu.feature.library.AnimatedTrack
 import com.erhu.erhu.feature.library.LocalPlayerTransition
 import com.erhu.erhu.feature.library.SwapIcon
+import com.erhu.erhu.feature.library.collectPlaybackDuration
 import com.erhu.erhu.feature.library.collectPlaybackPosition
 import com.erhu.erhu.feature.library.collectStablePlaybackState
 import com.erhu.erhu.feature.library.playerDrag
@@ -105,8 +106,9 @@ fun MiniPlayer(
     // recomposing the mini player.
     val playbackState by playbackRepository.collectStablePlaybackState()
     val position = playbackRepository.collectPlaybackPosition()
+    val duration by playbackRepository.collectPlaybackDuration()
     val song = playbackState.currentSong ?: return
-    val durationMs = playbackState.durationMs
+    val durationMs = if (duration > 0L) duration else song.durationMs
 
     val isPlaying =
         playbackState.status == PlaybackStatus.PLAYING ||
@@ -318,9 +320,10 @@ fun LandscapeNowPlayingCard(
 ) {
     val playbackState by playbackRepository.collectStablePlaybackState()
     val position = playbackRepository.collectPlaybackPosition()
+    val duration by playbackRepository.collectPlaybackDuration()
     val song = playbackState.currentSong
     val hasSong = song != null
-    val durationMs = playbackState.durationMs
+    val durationMs = if (duration > 0L) duration else song?.durationMs ?: 0L
     val isPlaying =
         playbackState.status == PlaybackStatus.PLAYING ||
             playbackState.status == PlaybackStatus.BUFFERING

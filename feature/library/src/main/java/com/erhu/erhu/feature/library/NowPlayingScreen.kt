@@ -195,6 +195,7 @@ fun NowPlayingScreen(
     // rest of this screen does not recompose four times per second.
     val playbackState by playbackRepository.collectStablePlaybackState()
     val position = playbackRepository.collectPlaybackPosition()
+    val duration = playbackRepository.collectPlaybackDuration()
     val song = playbackState.currentSong
     val isPlaying =
         playbackState.status == PlaybackStatus.PLAYING ||
@@ -370,6 +371,16 @@ fun NowPlayingScreen(
     // The artwork backdrop is what the glass controls frost.
     // Already a strong blur of the artwork: the glass over it needs no blur of its own.
     val artworkBackdrop = rememberGlassBackdrop("nowPlayingArtwork", preBlurred = true)
+    androidx.compose.runtime.DisposableEffect(carousel, transition, artworkBackdrop) {
+        val syncFrozen: (Boolean) -> Unit = { carouselMoving ->
+            val transitionMoving = transition != null && transition.fraction > 0f && transition.fraction < 1f
+            artworkBackdrop.frozen = transitionMoving || carouselMoving
+        }
+        carousel.onMovingChanged = syncFrozen
+        onDispose {
+            if (carousel.onMovingChanged === syncFrozen) carousel.onMovingChanged = null
+        }
+    }
     LaunchedEffect(transition, carousel, artworkBackdrop) {
         snapshotFlow {
             (transition != null && transition.fraction > 0f && transition.fraction < 1f) || carousel.isMoving
@@ -497,8 +508,6 @@ fun NowPlayingScreen(
                 if (song == null) {
                     EmptyState(message = stringResource(R.string.player_empty_message))
                 } else if (isLandscape) {
-                    val totalDurationMs =
-                        (if (playbackState.durationMs > 0) playbackState.durationMs else song.durationMs).coerceAtLeast(1L)
                     val artists by if (libraryRepository != null) {
                         remember(libraryRepository, song.id) {
                             libraryRepository.getArtistsForSong(song.id)
@@ -531,7 +540,7 @@ fun NowPlayingScreen(
                         playbackState = playbackState,
                         playbackRepository = playbackRepository,
                         position = position,
-                        totalDurationMs = totalDurationMs,
+                        duration = duration,
                         extras = extras,
                         queueLabel = queueLabel,
                         isPlaying = isPlaying,
@@ -569,9 +578,6 @@ fun NowPlayingScreen(
                     )
                     BackHandler(enabled = landscapeLyrics.isOpen) { scope.launch { landscapeLyrics.collapse() } }
                 } else {
-                    val totalDurationMs =
-                        (if (playbackState.durationMs > 0) playbackState.durationMs else song.durationMs).coerceAtLeast(1L)
-
                     // One scrolling page: the first screen is the card carousel, progress and controls,
                     // with the lyrics heading just showing at the bottom; the lyrics follow below.
                     CompositionLocalProvider(LocalCollapsingTitle provides collapsingTitle) {
@@ -649,7 +655,8 @@ fun NowPlayingScreen(
                                     ) {
                                         PlaybackProgress(
                                             position = position,
-                                            totalDurationMs = totalDurationMs,
+                                            duration = duration,
+                                            fallbackDurationMs = song.durationMs,
                                             extras = extras,
                                             loop = playbackState.abLoop,
                                             queueLabel =
@@ -828,7 +835,8 @@ private fun PortraitLyricsPanel(
 @Suppress("LongParameterList")
 private fun PlaybackProgress(
     position: State<Long>,
-    totalDurationMs: Long,
+    duration: State<Long>,
+    fallbackDurationMs: Long,
     extras: PlayerExtrasViewModel,
     loop: AbLoopState?,
     queueLabel: String?,
@@ -841,6 +849,7 @@ private fun PlaybackProgress(
     disableGlow: Boolean = false,
     fontSizeBoostSp: Float = 0f,
 ) {
+    val totalDurationMs = (if (duration.value > 0L) duration.value else fallbackDurationMs).coerceAtLeast(1L)
     // Bookmarks load independently on track changes. Only the progress area needs to
     // recompose when they arrive; the artwork/gesture region stays undisturbed.
     val bookmarks by extras.bookmarks.collectAsState()
@@ -955,7 +964,7 @@ private fun NowPlayingLandscapeContent(
     playbackState: PlaybackState,
     playbackRepository: PlaybackRepository,
     position: State<Long>,
-    totalDurationMs: Long,
+    duration: State<Long>,
     extras: PlayerExtrasViewModel,
     queueLabel: String?,
     isPlaying: Boolean,
@@ -1076,7 +1085,8 @@ private fun NowPlayingLandscapeContent(
                 ) {
                     PlaybackProgress(
                         position = position,
-                        totalDurationMs = totalDurationMs,
+                        duration = duration,
+                        fallbackDurationMs = song.durationMs,
                         extras = extras,
                         loop = playbackState.abLoop,
                         queueLabel = queueLabel,

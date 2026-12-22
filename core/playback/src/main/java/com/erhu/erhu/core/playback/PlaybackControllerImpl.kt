@@ -443,15 +443,31 @@ class PlaybackControllerImpl
             val current = state.currentSong ?: return
             val next = state.nextSong
             val prev = state.previousSong
+            // Prewarm the card two steps ahead so the peeking neighbour on the next single skip is
+            // already decoded and uploaded as a hardware bitmap on Frame 0.
+            val nextAfter =
+                state.nextIndex
+                    .takeIf { it >= 0 }
+                    ?.let { nextIdx ->
+                        val timeline = player.currentTimeline
+                        val repeatMode = if (player.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
+                        timeline.getNextWindowIndex(nextIdx, repeatMode, player.shuffleModeEnabled)
+                    }?.takeIf { it != C.INDEX_UNSET && it in state.queue.indices }
+                    ?.let { state.queue[it] }
 
             preloadJob =
                 scope.launch(dispatcherProvider.io) {
+                    // Wait for track-change carousel motion to settle so preloading never competes with a swipe.
+                    delay(PRELOAD_ARTWORK_DELAY_MS)
                     ArtworkLoader.load(context, current.uri, current.artworkUri, PRELOAD_ARTWORK_SIZE_PX)
                     if (next != null) {
-                        ArtworkLoader.load(context, next.uri, next.artworkUri, PRELOAD_ARTWORK_SIZE_PX)
+                        ArtworkLoader.loadForDisplay(context, next.uri, next.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
+                    }
+                    if (nextAfter != null && nextAfter.uri != next?.uri) {
+                        ArtworkLoader.loadForDisplay(context, nextAfter.uri, nextAfter.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
                     }
                     if (prev != null) {
-                        ArtworkLoader.load(context, prev.uri, prev.artworkUri, PRELOAD_ARTWORK_SIZE_PX)
+                        ArtworkLoader.loadForDisplay(context, prev.uri, prev.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
                     }
                 }
         }
@@ -797,7 +813,9 @@ class PlaybackControllerImpl
             /** Persist the position roughly every 5 s while playing. */
             private const val PERSIST_EVERY_N_POLLS = 20
             private const val PERSIST_DEBOUNCE_MS = 600L
+            private const val PRELOAD_ARTWORK_DELAY_MS = 600L
             private const val PRELOAD_ARTWORK_SIZE_PX = 512
+            private const val PRELOAD_DISPLAY_ARTWORK_SIZE_PX = 768
 
             /** Record the listening time so far about once a minute while playing. */
             private const val LISTENING_CHECKPOINT_POLLS = 240

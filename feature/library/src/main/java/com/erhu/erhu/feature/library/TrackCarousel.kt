@@ -62,7 +62,7 @@ private const val EDGE_RESISTANCE = 0.25f
 private const val TRACK_SETTLE_STIFFNESS = 240f
 
 /** About how long a track change's card motion takes to settle with [TRACK_SETTLE_STIFFNESS]. */
-internal const val TRACK_CHANGE_SETTLE_MS = 500L
+internal const val TRACK_CHANGE_SETTLE_MS = 600L
 
 /** sqrt([TRACK_SETTLE_STIFFNESS]): the fastest release that still approaches the destination monotonically. */
 private const val TRACK_SETTLE_MAX_RATE = 15f
@@ -89,7 +89,7 @@ private const val TRACK_CHANGE_TIMEOUT_MS = 1_000L
 internal class TrackCarouselState(
     private val scope: CoroutineScope,
 ) {
-    val offset = Animatable(0f)
+    val offset = Animatable(0f, visibilityThreshold = 0.5f)
 
     /** Page shifts applied when the current track changed (see the class doc). */
     private var base = 0f
@@ -119,6 +119,9 @@ internal class TrackCarouselState(
     /** True while dragging or settling between tracks; flips only at motion boundaries (not per frame). */
     internal val isMoving: Boolean by derivedStateOf { dragging || position != 0f }
 
+    /** Synchronous notification at motion start/end so backdrop freezing takes effect on Frame 0. */
+    internal var onMovingChanged: ((Boolean) -> Unit)? = null
+
     /** Committed swipes whose track change has not arrived yet (+ = next, - = previous). */
     private var pending = 0
     private var settle: Job? = null
@@ -127,6 +130,7 @@ internal class TrackCarouselState(
 
     internal fun startDrag() {
         dragging = true
+        onMovingChanged?.invoke(true)
         settle?.cancel()
         Interactions.put(Interactions.TRACK, "swipe")
     }
@@ -221,6 +225,7 @@ internal class TrackCarouselState(
         val absolute = target - base
         val start = position - base
         settleTarget = absolute
+        if (start != absolute) onMovingChanged?.invoke(true)
         settle =
             scope.launch {
                 offset.snapTo(start)
@@ -231,7 +236,11 @@ internal class TrackCarouselState(
                 ) {
                     position = value + base
                 }
-                if (!dragging) Interactions.put(Interactions.TRACK, null)
+                if (!dragging) {
+                    position = offset.value + base
+                    onMovingChanged?.invoke(false)
+                    Interactions.put(Interactions.TRACK, null)
+                }
             }
     }
 
@@ -361,7 +370,13 @@ internal fun TrackCarousel(
                                 .zIndex(if (inFront) 1f else 0f)
                                 .graphicsLayer {
                                     val reveal = transition?.let { playerNeighbourReveal(it.fraction) } ?: 1f
-                                    depthCard(distance() * reveal, reduceMotion, stack(), hideLeft)
+                                    depthCard(
+                                        distance() * reveal,
+                                        reduceMotion,
+                                        stack(),
+                                        hideLeft,
+                                        keepOffscreen = transition == null || transition.isSettledOpen,
+                                    )
                                     if (slot != 0) alpha *= reveal
                                 }
                                 // One page is the distance between two cards: the cards follow the finger one to one.
@@ -418,6 +433,7 @@ private fun GraphicsLayerScope.depthCard(
     reduceMotion: Boolean,
     stack: Float,
     hideLeft: Boolean,
+    keepOffscreen: Boolean = false,
 ) {
     val away = abs(distance)
     val near = away.coerceAtMost(1f)
@@ -437,7 +453,9 @@ private fun GraphicsLayerScope.depthCard(
     // Under a perspective turn the GPU cannot clip the card's rounded shapes itself: Skia rasterizes
     // every clip as a mask on the CPU and uploads it, each frame the card moves (about 12 masks,
     // 6 ms per frame). Drawn flat into its own layer first, the turned card is one textured quad.
-    compositingStrategy = if (rotationY != 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    // Keeping the settled center card offscreen avoids a 4 MB GPU texture allocation & full card
+    // rasterization stall on Frame 1 of a single swipe from rest.
+    compositingStrategy = if (rotationY != 0f || keepOffscreen) CompositingStrategy.Offscreen else CompositingStrategy.Auto
     val vanish = (1f - (away - 1f).coerceAtLeast(0f) / (VANISH_DISTANCE - 1f)).coerceIn(0f, 1f)
     val gathered = if (hideLeft) (stack * (-distance).coerceIn(0f, 1f) * STACKED_HIDE_RATE).coerceAtMost(1f) else 0f
     alpha = vanish * (1f - gathered)

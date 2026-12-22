@@ -342,7 +342,7 @@ fun MainScaffold(
             }.distinctUntilChanged()
                 .collectLatest { uri ->
                     // Wait for track-change carousel motion to settle before recomposing the whole app theme.
-                    if (hasEmitted) kotlinx.coroutines.delay(500L)
+                    if (hasEmitted) kotlinx.coroutines.delay(600L)
                     val bitmap = uri?.let { ArtworkLoader.load(context, it, it, 64) }
                     value =
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {

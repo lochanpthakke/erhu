@@ -195,7 +195,7 @@ internal fun CarouselCard(
         val artSide =
             minOf(maxWidth * CARD_WIDTH_FRACTION - CARD_PADDING * 2, maxHeight - metadataHeight - CARD_PADDING * 2)
                 .coerceAtLeast(MIN_ART_SIDE)
-        val colors = rememberLyricsColors(track)
+        val colors = rememberLyricsColors(track, changeDelayMs = TRACK_CHANGE_SETTLE_MS, delayInitialMiss = true)
         val inset = with(LocalDensity.current) { CARD_PADDING.toPx() }
         val embeddedBoundsReporter = LocalEmbeddedMiniArtworkBounds.current
         val playTrackLabel = stringResource(R.string.player_cd_play_track)
@@ -290,6 +290,7 @@ internal fun CarouselCard(
                     coverVideo = coverVideo,
                     customArtworkPath = customArtworkPath,
                     isCustomAnimated = isCustomAnimated,
+                    deferArtworkWhile = if (!isCurrent) isCarouselMoving else null,
                     modifier =
                         Modifier
                             .fillMaxSize()
@@ -681,6 +682,7 @@ internal fun HeroAnimatedArtwork(
     coverVideo: CoverVideoHost? = null,
     customArtworkPath: String? = null,
     isCustomAnimated: Boolean = false,
+    deferArtworkWhile: (() -> Boolean)? = null,
 ) {
     val description =
         if (isCurrent) {
@@ -694,12 +696,18 @@ internal fun HeroAnimatedArtwork(
             contentDescription = description,
             customArtworkPath = customArtworkPath,
             isAnimated = isCustomAnimated,
+            deferUpdateWhile = deferArtworkWhile,
             modifier = modifier,
         )
         return
     }
     if (!isCurrent || animatedArtworkRepository == null || libraryRepository == null) {
-        SongArtwork(song = song, contentDescription = description, modifier = modifier)
+        SongArtwork(
+            song = song,
+            contentDescription = description,
+            deferUpdateWhile = deferArtworkWhile,
+            modifier = modifier,
+        )
         return
     }
     // Deferred until track-change card motion settles so animated-cover Room queries don't compete with swipes.
