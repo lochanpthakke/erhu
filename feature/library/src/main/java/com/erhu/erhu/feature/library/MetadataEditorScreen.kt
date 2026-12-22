@@ -293,7 +293,7 @@ fun MetadataEditorScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = SEARCH_RESULTS_MAX_HEIGHT)) {
-                                items(searchArtists) { artist ->
+                                items(searchArtists, key = { "artist_${it.id}" }) { artist ->
                                     ArtistSquareRow(
                                         artist = artist,
                                         locale = locale,
@@ -304,7 +304,7 @@ fun MetadataEditorScreen(
                                         },
                                     )
                                 }
-                                items(searchAlbums) { album ->
+                                items(searchAlbums, key = { "album_${it.id}" }) { album ->
                                     AlbumSquareRow(
                                         album = album,
                                         onAdd = {
@@ -314,7 +314,7 @@ fun MetadataEditorScreen(
                                         },
                                     )
                                 }
-                                items(searchResults) { song ->
+                                items(searchResults, key = { "song_${it.id}" }) { song ->
                                     TrackRow(
                                         song = song,
                                         onAdd = {
@@ -1483,16 +1483,11 @@ private fun ArtistSquareRow(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(ArtworkSize.compact)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = THUMB_TINT_ALPHA)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                }
+                com.erhu.erhu.core.designsystem.artwork.ArtistArtwork(
+                    artworkUri = artist.artworkUri,
+                    artistName = artist.name,
+                    modifier = Modifier.size(ArtworkSize.compact),
+                )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -1546,20 +1541,10 @@ private fun AlbumSquareRow(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(ArtworkSize.compact)
-                            .clip(Radius.smallShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = THUMB_TINT_ALPHA)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                com.erhu.erhu.core.designsystem.artwork.AlbumArtwork(
+                    artworkUri = album.artworkUri,
+                    modifier = Modifier.size(ArtworkSize.compact).clip(Radius.smallShape),
+                )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -1604,22 +1589,32 @@ private fun TrackRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
-                    text = song.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.erhu.erhu.core.designsystem.artwork.SongArtwork(
+                    song = song,
+                    modifier = Modifier.size(ArtworkSize.compact).clip(Radius.smallShape),
                 )
-                Text(
-                    text = stringResource(CommonR.string.repair_item_subtitle, song.artist, song.album),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
+                        text = song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(CommonR.string.repair_item_subtitle, song.artist, song.album),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             IconButton(onClick = onAdd) {
                 Icon(

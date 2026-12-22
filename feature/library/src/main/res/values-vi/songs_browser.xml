@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Bài hát</string>
+    <string name="songs_browser_genre">Thể loại</string>
+    <string name="songs_browser_mood">Tâm trạng</string>
+    <string name="songs_browser_all_genres">Tất cả thể loại</string>
+    <string name="songs_browser_untagged">Chưa gắn thẻ</string>
+    <string name="songs_browser_all_moods">Tất cả tâm trạng</string>
+    <string name="songs_browser_title_asc">Tiêu đề · A–Z</string>
+    <string name="songs_browser_title_desc">Tiêu đề · Z–A</string>
+    <string name="songs_browser_added">Mới thêm gần đây</string>
+    <string name="songs_browser_played">Nghe gần đây</string>
+    <string name="songs_browser_artist">Nghệ sĩ · A–Z</string>
+    <string name="songs_browser_album">Album · A–Z</string>
+    <string name="songs_browser_most_played">Nghe nhiều nhất</string>
+    <string name="songs_browser_chill">Thư giãn</string>
+    <string name="songs_browser_high_energy">Năng lượng cao</string>
+    <string name="songs_browser_late_night">Đêm khuya</string>
+    <string name="songs_browser_feel_good">Vui vẻ</string>
+    <string name="songs_browser_party">Tiệc tùng</string>
+    <string name="songs_browser_love">Nhạc tình yêu</string>
+    <string name="songs_browser_sad">Buồn &amp; sâu lắng</string>
+    <string name="songs_browser_dark">U tối</string>
+    <string name="songs_browser_focus">Tập trung</string>
+    <string name="songs_browser_throwback">Hoài niệm</string>
+    <string name="songs_browser_sort">Sắp xếp bài hát</string>
+    <string name="songs_browser_search">Tìm kiếm bài hát</string>
+    <string name="songs_browser_clear">Xóa bộ lọc</string>
+    <string name="songs_browser_no_matches">Không có bài hát nào khớp với bộ lọc.</string>
+    <string name="songs_browser_empty">Chưa có bài hát nào trong thư viện.</string>
+    <string name="songs_browser_error">Không thể tải bài hát hoặc bộ lọc đã lưu.</string>
+    <string name="songs_browser_retry">Thử lại</string>
+    <string name="songs_browser_save_error">Không thể lưu lựa chọn hoặc đọc ngày thêm. Vui lòng thử lại.</string>
+</resources>

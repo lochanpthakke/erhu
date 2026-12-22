@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">整理と修復のツール</string>
+    <string name="onboarding_tools_summary">アプリのサイドバーから利用できます。</string>
+    <string name="onboarding_artwork_summary">アルバムアートやアーティスト写真を探し、確認してから適用できます。</string>
+    <string name="onboarding_tags_summary">不完全なタグを修復し、音楽ファイルを更新する前に候補を確認できます。</string>
+    <string name="onboarding_builder_summary">タグをもとに音楽をフォルダ整理します。適用前に移動内容を確認できます。</string>
+    <string name="onboarding_lyrics_queue_title">歌詞とキュー</string>
+    <string name="onboarding_lyrics_queue_summary">聴きながら歌詞を追い、次に再生する曲をキューで並べ替えられます。</string>
+    <string name="onboarding_sound_title">イコライザーとトランジションスタジオ</string>
+    <string name="onboarding_sound_summary">イコライザーで音質を調整し、トランジションスタジオでプレイリストの曲間を滑らかに仕上げます。</string>
+    <string name="onboarding_navigation_widgets_title">ナビゲーションクイックアクセス</string>
+    <string name="onboarding_home_preview">ホーム</string>
+    <string name="onboarding_welcome_summary">再生中画面とホームを体験しましょう。スワイプやジェスチャーで音楽をすばやく操作できます。</string>
+    <string name="onboarding_preview_pending">%1$s のプレビュー</string>
+    <string name="onboarding_slide_position">プレビュー %1$d / %2$d を表示</string>
+    <string name="onboarding_music_access">音楽へのアクセス</string>
+    <string name="onboarding_gradient_widget">グラデーションウィジェット</string>
+</resources>

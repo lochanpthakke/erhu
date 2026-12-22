@@ -232,7 +232,8 @@ fun ArtworkManagerScreen(
                 value = searchQuery,
                 onValueChange = {
                     searchQuery = it
-                    viewModel.searchLocalLibrary(it)
+                    val scope = if (selectedTab == 0) UtilitySearchScope.ALBUMS_ONLY else UtilitySearchScope.ARTISTS_ONLY
+                    viewModel.searchLocalLibrary(it, scope)
                 },
                 placeholder =
                     stringResource(
@@ -957,8 +958,7 @@ private fun ArtworkScanRow(
 private fun SearchResultRow(
     title: String,
     subtitle: String,
-    icon: ImageVector,
-    thumbShape: androidx.compose.ui.graphics.Shape,
+    artwork: @Composable () -> Unit,
     addDescription: String,
     enabled: Boolean,
     onAdd: () -> Unit,
@@ -967,7 +967,7 @@ private fun SearchResultRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowThumb(icon = icon, shape = thumbShape)
+        artwork()
         Spacer(modifier = Modifier.width(Spacing.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1001,8 +1001,12 @@ private fun AlbumSearchCard(
     SearchResultRow(
         title = album.title,
         subtitle = album.artist,
-        icon = Icons.Default.MusicNote,
-        thumbShape = MaterialTheme.shapes.small,
+        artwork = {
+            com.erhu.erhu.core.designsystem.artwork.AlbumArtwork(
+                artworkUri = album.artworkUri,
+                modifier = Modifier.size(com.erhu.erhu.core.designsystem.foundation.ArtworkSize.compact).clip(MaterialTheme.shapes.small),
+            )
+        },
         addDescription = stringResource(R.string.artwork_cd_fetch, album.title),
         enabled = enabled,
         onAdd = onAdd,
@@ -1024,8 +1028,13 @@ private fun ArtistSearchCard(
                 artist.songCount,
                 LocaleFormatters.formatInteger(artist.songCount, locale),
             ),
-        icon = Icons.Default.Person,
-        thumbShape = CircleShape,
+        artwork = {
+            com.erhu.erhu.core.designsystem.artwork.ArtistArtwork(
+                artworkUri = artist.artworkUri,
+                artistName = artist.name,
+                modifier = Modifier.size(com.erhu.erhu.core.designsystem.foundation.ArtworkSize.compact),
+            )
+        },
         addDescription = stringResource(R.string.artwork_cd_fetch, artist.name),
         enabled = enabled,
         onAdd = onAdd,

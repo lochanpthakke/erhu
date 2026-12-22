@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Texto desplazable</string>
+    <string name="settings_marquee_song_titles">Desplazar títulos de canciones</string>
+    <string name="settings_marquee_album_titles">Desplazar títulos de álbumes</string>
+    <string name="settings_marquee_artists">Desplazar nombres de artistas</string>
+    <string name="settings_lyrics_title">Letras</string>
+    <string name="settings_auto_download_lyrics">Descargar todas las letras automáticamente</string>
+    <string name="settings_auto_download_lyrics_summary">Descarga y guarda las letras al reproducir. Si está desactivado, solo se descargan al abrir la vista de letras.</string>
+</resources>

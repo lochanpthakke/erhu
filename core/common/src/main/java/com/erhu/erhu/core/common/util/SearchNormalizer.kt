@@ -4,6 +4,68 @@ import java.text.Normalizer
 import java.util.Locale
 
 object SearchNormalizer {
+    private val COMBINING_MARKS = Regex("\\p{M}")
+    private val NON_ALNUM = Regex("[^a-z0-9]")
+    private val NON_ALNUM_OR_SPACE = Regex("[^a-z0-9\\s]")
+    private val MULTI_SPACE = Regex("\\s+")
+
+    /** Pre-normalized query built once per search input instead of once per library item. */
+    data class PreparedQuery(
+        val rawLower: String,
+        val normalized: String,
+        val tokens: List<String>,
+    ) {
+        val isEmpty: Boolean get() = rawLower.isEmpty()
+    }
+
+    /** Pre-normalized fields for a library item, computed once when the catalog updates. */
+    data class IndexedText(
+        val rawLower: String,
+        val normalized: String,
+        val words: String,
+    )
+
+    fun prepareQuery(query: String): PreparedQuery {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return PreparedQuery("", "", emptyList())
+        val rawLower = trimmed.lowercase(Locale.ROOT)
+        val normalized = normalize(trimmed)
+        val tokens = normalizeWords(trimmed).split(' ').filter { it.isNotEmpty() }
+        return PreparedQuery(rawLower, normalized, tokens)
+    }
+
+    fun index(text: String): IndexedText {
+        if (text.isBlank()) return IndexedText("", "", "")
+        return IndexedText(
+            rawLower = text.lowercase(Locale.ROOT),
+            normalized = normalize(text),
+            words = normalizeWords(text),
+        )
+    }
+
+    /**
+     * Match score against a pre-indexed field:
+     * 2 = prefix match (highest priority), 1 = substring/token match, 0 = no match.
+     */
+    fun score(
+        target: IndexedText,
+        query: PreparedQuery,
+    ): Int {
+        if (query.isEmpty || target.rawLower.isEmpty()) return 0
+        if (target.rawLower.startsWith(query.rawLower)) return 2
+        if (target.rawLower.contains(query.rawLower)) return 1
+        if (query.normalized.isNotEmpty() && target.normalized.isNotEmpty()) {
+            if (target.normalized.startsWith(query.normalized)) return 2
+            if (target.normalized.contains(query.normalized) || query.normalized.contains(target.normalized)) return 1
+        }
+        if (query.tokens.isNotEmpty() &&
+            query.tokens.all { token -> target.words.contains(token) || target.normalized.contains(token) }
+        ) {
+            return 1
+        }
+        return 0
+    }
+
     /**
      * Normalizes text for search matching by translating leetspeak symbols, stripping
      * diacritics/accents, and removing punctuation.
@@ -19,8 +81,8 @@ object SearchNormalizer {
                 .replace("0", "o")
                 .replace("&", "and")
         val decomposed = Normalizer.normalize(leetspeak.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-        val accentFree = decomposed.replace(Regex("\\p{M}"), "")
-        return accentFree.replace(Regex("[^a-z0-9]"), "")
+        val accentFree = COMBINING_MARKS.replace(decomposed, "")
+        return NON_ALNUM.replace(accentFree, "")
     }
 
     /**
@@ -37,8 +99,8 @@ object SearchNormalizer {
                 .replace("0", "o")
                 .replace("&", "and")
         val decomposed = Normalizer.normalize(leetspeak.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-        val accentFree = decomposed.replace(Regex("\\p{M}"), "")
-        return accentFree.replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+        val accentFree = COMBINING_MARKS.replace(decomposed, "")
+        return MULTI_SPACE.replace(NON_ALNUM_OR_SPACE.replace(accentFree, " "), " ").trim()
     }
 
     /**
@@ -54,7 +116,11 @@ object SearchNormalizer {
 
         val normTarget = normalize(target)
         val normQuery = normalize(query)
-        if (normTarget.contains(normQuery) || normQuery.contains(normTarget)) return true
+        if (normTarget.isNotEmpty() && normQuery.isNotEmpty() &&
+            (normTarget.contains(normQuery) || normQuery.contains(normTarget))
+        ) {
+            return true
+        }
 
         val wordsTarget = normalizeWords(target)
         val wordsQuery = normalizeWords(query)

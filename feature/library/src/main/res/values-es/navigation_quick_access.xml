@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Acceso rápido de navegación</string>
+    <string name="navigation_quick_access_description">Inicio permanece primero. Toca hasta tres accesos directos más en el orden que quieras. Toca de nuevo para quitar uno.</string>
+    <string name="navigation_quick_access_preview">Vista previa</string>
+</resources>

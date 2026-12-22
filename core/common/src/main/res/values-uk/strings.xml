@@ -523,7 +523,7 @@
     <string name="update_install_settings_unavailable">Налаштування встановлення Android недоступні на цьому пристрої.</string>
     <string name="update_panel_title">Перевірка оновлень</string>
     <string name="update_current_version">Поточна версія: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (включно з бета) · Щомісячна автоперевірка</string>
+    <string name="update_release_channel">GitHub Releases · Щомісячна автоперевірка</string>
     <string name="update_checking_github">Перевірка GitHub…</string>
     <string name="update_up_to_date">У вас найновіша версія.</string>
     <string name="update_new_version">Нова версія: %1$s</string>

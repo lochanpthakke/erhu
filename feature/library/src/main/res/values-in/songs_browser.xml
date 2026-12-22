@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Lagu</string>
+    <string name="songs_browser_genre">Genre</string>
+    <string name="songs_browser_mood">Suasana</string>
+    <string name="songs_browser_all_genres">Semua genre</string>
+    <string name="songs_browser_untagged">Tanpa tag</string>
+    <string name="songs_browser_all_moods">Semua suasana</string>
+    <string name="songs_browser_title_asc">Judul · A–Z</string>
+    <string name="songs_browser_title_desc">Judul · Z–A</string>
+    <string name="songs_browser_added">Baru ditambahkan</string>
+    <string name="songs_browser_played">Baru diputar</string>
+    <string name="songs_browser_artist">Artis · A–Z</string>
+    <string name="songs_browser_album">Album · A–Z</string>
+    <string name="songs_browser_most_played">Paling sering diputar</string>
+    <string name="songs_browser_chill">Santai</string>
+    <string name="songs_browser_high_energy">Penuh energi</string>
+    <string name="songs_browser_late_night">Larut malam</string>
+    <string name="songs_browser_feel_good">Ceria</string>
+    <string name="songs_browser_party">Pesta</string>
+    <string name="songs_browser_love">Lagu cinta</string>
+    <string name="songs_browser_sad">Sedih &amp; reflektif</string>
+    <string name="songs_browser_dark">Gelap</string>
+    <string name="songs_browser_focus">Fokus</string>
+    <string name="songs_browser_throwback">Nostalgia</string>
+    <string name="songs_browser_sort">Urutkan lagu</string>
+    <string name="songs_browser_search">Cari lagu</string>
+    <string name="songs_browser_clear">Hapus filter</string>
+    <string name="songs_browser_no_matches">Tidak ada lagu yang cocok dengan filter Anda.</string>
+    <string name="songs_browser_empty">Belum ada lagu di perpustakaan Anda.</string>
+    <string name="songs_browser_error">Gagal memuat lagu atau filter tersimpan.</string>
+    <string name="songs_browser_retry">Coba lagi</string>
+    <string name="songs_browser_save_error">Gagal menyimpan pilihan atau membaca tanggal ditambahkan. Silakan coba lagi.</string>
+</resources>

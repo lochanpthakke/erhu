@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,10 +47,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.erhu.erhu.feature.library.LyricsActions
 import com.erhu.erhu.feature.library.LyricsPanel
 import com.erhu.erhu.feature.library.SongLyrics
@@ -438,15 +436,7 @@ fun LandscapeNowPlayingCard(
                             }.padding(Spacing.md),
                 ) {
                 val totalCardH = maxHeight
-                val cfg = LocalConfiguration.current
-                val maxAspect =
-                    if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
-                        maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
-                            minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
-                    } else {
-                        Float.MAX_VALUE
-                    }
-                val isPassportWide = isFoldableLandscape && maxAspect > 1.12f && maxAspect <= 1.25f
+                val isPassportWide = isPassportWideWindow(isFoldableLandscape)
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -642,15 +632,7 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
     val placeholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = shimmerAlpha)
     BoxWithConstraints(modifier = modifier.padding(Spacing.md)) {
         val totalCardH = maxHeight
-        val cfg = LocalConfiguration.current
-        val maxAspect =
-            if (cfg.screenWidthDp > 0 && cfg.screenHeightDp > 0) {
-                maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() /
-                    minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
-            } else {
-                Float.MAX_VALUE
-            }
-        val isPassportWide = isFoldableLandscape && maxAspect > 1.12f && maxAspect <= 1.25f
+        val isPassportWide = isPassportWideWindow(isFoldableLandscape)
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -738,6 +720,21 @@ private fun LandscapeCardSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun isPassportWideWindow(isFoldableLandscape: Boolean): Boolean {
+    if (!isFoldableLandscape) return false
+    val container = LocalWindowInfo.current.containerSize
+    val maxAspect =
+        if (container.width > 0 && container.height > 0) {
+            maxOf(container.width, container.height).toFloat() /
+                minOf(container.width, container.height).toFloat()
+        } else {
+            Float.MAX_VALUE
+        }
+    return maxAspect > 1.12f && maxAspect <= 1.25f
+}
+
 private const val DEFROST_START_SCALE = 0.96f
 private const val DEFROST_BLUR_DP = 10f
 private val PASSPORT_WIDE_LYRICS_HEIGHT = 224.dp
+    

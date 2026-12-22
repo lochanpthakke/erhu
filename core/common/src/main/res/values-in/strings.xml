@@ -511,7 +511,7 @@
     <string name="update_install_settings_unavailable">Setelan instalasi Android tidak tersedia di perangkat ini.</string>
     <string name="update_panel_title">Pemeriksa Pembaruan Aplikasi</string>
     <string name="update_current_version">Versi Saat Ini: %1$s (%2$s)</string>
-    <string name="update_release_channel">Rilis GitHub (termasuk beta) · Pemeriksaan otomatis bulanan</string>
+    <string name="update_release_channel">Rilis GitHub · Pemeriksaan otomatis bulanan</string>
     <string name="update_checking_github">Memeriksa GitHub…</string>
     <string name="update_up_to_date">Anda menggunakan versi terbaru.</string>
     <string name="update_new_version">Versi baru: %1$s</string>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Vybe modelini indir</string>
+    <string name="vybe_download_explanation">Erhu doğru modeli GitHub\'dan indirir (144 MB). Öneriler cihazınızda kalır. Google Gemma Kullanım Koşulları geçerlidir.</string>
+    <string name="vybe_download_installing">Vybe modeli doğrulanıyor ve yükleniyor…</string>
+    <string name="vybe_download_waiting">Ağ bekleniyor veya indirme yeniden deneniyor…</string>
+    <string name="vybe_download_progress">Vybe indiriliyor: %1$s / 144,3 MB</string>
+    <string name="vybe_download_storage_error">Vybe\'ı yüklemek için yeterli alan yok. En az 400 MB yer açıp tekrar deneyin. İndirilen kısım korunur.</string>
+    <string name="vybe_download_network_error">Model indirmesi kesildi. Bağlantınızı kontrol edip tekrar deneyin; indirilen veriler yeniden kullanılır.</string>
+    <string name="vybe_download_invalid_error">Model doğrulanan sürümle eşleşmedi. Tekrar indirmeyi deneyin.</string>
+    <string name="vybe_download_missing_error">Tam Vybe modeli bu sürümde mevcut değil. Daha sonra tekrar deneyin veya Erhu\'yu güncelleyin.</string>
+    <string name="vybe_download_install_error">Model yüklenemedi. Lütfen tekrar deneyin.</string>
+</resources>

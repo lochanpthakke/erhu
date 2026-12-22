@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">İyileştirme ve onarım araçları</string>
+    <string name="onboarding_tools_summary">Uygulamanın kenar çubuğunda bulabilirsiniz.</string>
+    <string name="onboarding_artwork_summary">Albüm kapakları ve sanatçı fotoğrafları bulun, seçimlerinizi inceleyip uygulayın.</string>
+    <string name="onboarding_tags_summary">Eksik etiketleri onarın ve müzik dosyalarınızı güncellemeden önce eşleşmeleri inceleyin.</string>
+    <string name="onboarding_builder_summary">Müziğinizi etiketlerine göre klasörlere ayırın. Önerilen taşımaları uygulamadan önce inceleyin.</string>
+    <string name="onboarding_lyrics_queue_title">Şarkı sözleri ve kuyruk</string>
+    <string name="onboarding_lyrics_queue_summary">Dinlerken şarkı sözlerini takip edin ve kuyrukta sıradaki parçaları düzenleyin.</string>
+    <string name="onboarding_sound_title">Ekolayzer ve Geçiş Stüdyosu</string>
+    <string name="onboarding_sound_summary">Ekolayzer ile sesinizi şekillendirin. Çalma listesi geçişlerini ince ayarlamak için Geçiş Stüdyosu\'nu kullanın.</string>
+    <string name="onboarding_navigation_widgets_title">Hızlı gezinme erişimi</string>
+    <string name="onboarding_home_preview">Ana Sayfa</string>
+    <string name="onboarding_welcome_summary">Şimdi Çalınıyor ve Ana Sayfa\'yı keşfedin. Müziğinizde kaydırın ve pratik hareketleri deneyin.</string>
+    <string name="onboarding_preview_pending">%1$s önizlemesi</string>
+    <string name="onboarding_slide_position">%2$d önizlemeden %1$d. göster</string>
+    <string name="onboarding_music_access">Müzik erişimi</string>
+    <string name="onboarding_gradient_widget">Gradyan widget</string>
+</resources>

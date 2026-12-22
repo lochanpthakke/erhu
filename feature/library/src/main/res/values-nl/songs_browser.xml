@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Nummers</string>
+    <string name="songs_browser_genre">Genre</string>
+    <string name="songs_browser_mood">Sfeer</string>
+    <string name="songs_browser_all_genres">Alle genres</string>
+    <string name="songs_browser_untagged">Zonder tag</string>
+    <string name="songs_browser_all_moods">Alle sferen</string>
+    <string name="songs_browser_title_asc">Titel · A–Z</string>
+    <string name="songs_browser_title_desc">Titel · Z–A</string>
+    <string name="songs_browser_added">Recent toegevoegd</string>
+    <string name="songs_browser_played">Recent afgespeeld</string>
+    <string name="songs_browser_artist">Artiest · A–Z</string>
+    <string name="songs_browser_album">Album · A–Z</string>
+    <string name="songs_browser_most_played">Meest afgespeeld</string>
+    <string name="songs_browser_chill">Chill</string>
+    <string name="songs_browser_high_energy">Energiek</string>
+    <string name="songs_browser_late_night">Laat op de avond</string>
+    <string name="songs_browser_feel_good">Feel-good</string>
+    <string name="songs_browser_party">Feest</string>
+    <string name="songs_browser_love">Liefdesliedjes</string>
+    <string name="songs_browser_sad">Droevig &amp; reflectief</string>
+    <string name="songs_browser_dark">Donker</string>
+    <string name="songs_browser_focus">Focus</string>
+    <string name="songs_browser_throwback">Nostalgie</string>
+    <string name="songs_browser_sort">Nummers sorteren</string>
+    <string name="songs_browser_search">Nummers zoeken</string>
+    <string name="songs_browser_clear">Filters wissen</string>
+    <string name="songs_browser_no_matches">Geen nummers voldoen aan je filters.</string>
+    <string name="songs_browser_empty">Nog geen nummers in je bibliotheek.</string>
+    <string name="songs_browser_error">Kan nummers of opgeslagen filters niet laden.</string>
+    <string name="songs_browser_retry">Opnieuw proberen</string>
+    <string name="songs_browser_save_error">Kan selectie niet opslaan of toevoegdatum niet lezen. Probeer het opnieuw.</string>
+</resources>

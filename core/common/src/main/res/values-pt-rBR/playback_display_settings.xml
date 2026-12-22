@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Texto rolante</string>
+    <string name="settings_marquee_song_titles">Rolar títulos das músicas</string>
+    <string name="settings_marquee_album_titles">Rolar títulos dos álbuns</string>
+    <string name="settings_marquee_artists">Rolar nomes dos artistas</string>
+    <string name="settings_lyrics_title">Letras</string>
+    <string name="settings_auto_download_lyrics">Baixar todas as letras automaticamente</string>
+    <string name="settings_auto_download_lyrics_summary">Baixa e salva letras conforme as músicas tocam. Quando desativado, baixa apenas ao abrir a tela de letras.</string>
+</resources>

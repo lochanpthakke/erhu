@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">ข้อความเลื่อน</string>
+    <string name="settings_marquee_song_titles">เลื่อนชื่อเพลง</string>
+    <string name="settings_marquee_album_titles">เลื่อนชื่ออัลบั้ม</string>
+    <string name="settings_marquee_artists">เลื่อนชื่อศิลปิน</string>
+    <string name="settings_lyrics_title">เนื้อเพลง</string>
+    <string name="settings_auto_download_lyrics">ดาวน์โหลดเนื้อเพลงทั้งหมดอัตโนมัติ</string>
+    <string name="settings_auto_download_lyrics_summary">ดาวน์โหลดและบันทึกเนื้อเพลงขณะเล่นเพลง หากปิดไว้ จะดาวน์โหลดเมื่อเปิดดูเนื้อเพลงเท่านั้น</string>
+</resources>

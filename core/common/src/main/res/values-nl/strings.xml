@@ -515,7 +515,7 @@
     <string name="update_install_settings_unavailable">Android-installatie-instellingen zijn niet beschikbaar op dit apparaat.</string>
     <string name="update_panel_title">App-updatecontrole</string>
     <string name="update_current_version">Huidige versie: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (inclusief bèta) · Maandelijkse automatische controle</string>
+    <string name="update_release_channel">GitHub Releases · Maandelijkse automatische controle</string>
     <string name="update_checking_github">Controleren op GitHub…</string>
     <string name="update_up_to_date">Je gebruikt de nieuwste versie.</string>
     <string name="update_new_version">Nieuwe versie: %1$s</string>

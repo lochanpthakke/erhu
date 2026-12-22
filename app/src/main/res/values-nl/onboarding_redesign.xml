@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Hulpmiddelen om te verfijnen en repareren</string>
+    <string name="onboarding_tools_summary">Je vindt ze in de zijbalk van de app.</string>
+    <string name="onboarding_artwork_summary">Vind albumhoezen en artiestfoto\'s, bekijk je keuzes en pas ze toe.</string>
+    <string name="onboarding_tags_summary">Repareer onvolledige tags en controleer resultaten voordat je muziekbestanden bijwerkt.</string>
+    <string name="onboarding_builder_summary">Orden je muziek in mappen op basis van tags. Controleer voorgestelde verplaatsingen eerst.</string>
+    <string name="onboarding_lyrics_queue_title">Songteksten en wachtrij</string>
+    <string name="onboarding_lyrics_queue_summary">Volg de songtekst tijdens het luisteren en bepaal wat er hierna speelt in je wachtrij.</string>
+    <string name="onboarding_sound_title">Equalizer en Overgangsstudio</string>
+    <string name="onboarding_sound_summary">Vorm je geluid met de equalizer. Gebruik de Overgangsstudio om nummers vloeiend in elkaar over te laten lopen.</string>
+    <string name="onboarding_navigation_widgets_title">Snelle navigatie</string>
+    <string name="onboarding_home_preview">Start</string>
+    <string name="onboarding_welcome_summary">Verken Nu speelt en Start. Veeg door je muziek en ontdek de gebaren die alles binnen handbereik houden.</string>
+    <string name="onboarding_preview_pending">Voorbeeld van %1$s</string>
+    <string name="onboarding_slide_position">Voorbeeld %1$d van %2$d tonen</string>
+    <string name="onboarding_music_access">Toegang tot muziek</string>
+    <string name="onboarding_gradient_widget">Verloopwidget</string>
+</resources>

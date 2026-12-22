@@ -94,12 +94,13 @@ internal class PlaybackQueue(
         val count = player.mediaItemCount
         if (count <= 1) return
         val current = player.currentMediaItemIndex.coerceIn(0, count - 1)
-        val currentItem = player.getMediaItemAt(current)
-
         val items = List(count) { player.getMediaItemAt(it) }
         val restShuffled = items.filterIndexed { index, _ -> index != current }.shuffled()
 
-        val shuffledQueue = listOf(currentItem) + restShuffled
-        player.setMediaItems(shuffledQueue, 0, player.currentPosition)
+        // Keep the active media item untouched so shuffling never interrupts or rebuffers playback.
+        if (current > 0) {
+            player.moveMediaItem(current, 0)
+        }
+        player.replaceMediaItems(1, count, restShuffled)
     }
 }

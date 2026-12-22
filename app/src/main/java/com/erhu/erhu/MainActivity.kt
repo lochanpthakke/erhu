@@ -22,7 +22,6 @@ import com.erhu.erhu.core.playback.service.PlaybackServiceConnector
 import com.erhu.erhu.feature.library.MetadataRepairOperation
 import com.erhu.erhu.feature.library.service.MetadataRepairService
 import com.erhu.erhu.perf.FrameDiagnostics
-import com.erhu.erhu.ui.theme.ErhuTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -89,10 +88,8 @@ class MainActivity : AppCompatActivity() {
                     controller.show(WindowInsetsCompat.Type.statusBars())
                 }
             }
-            ErhuTheme {
-                com.erhu.erhu.onboarding
-                    .AppEntry()
-            }
+            com.erhu.erhu.onboarding
+                .AppEntry()
         }
     }
 }

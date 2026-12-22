@@ -35,7 +35,7 @@ class ThemeRepositoryImpl
         private val dataStore: DataStore<PlaybackStateProto>,
         private val themeImporter: ThemeImporter,
     ) : ThemeRepository {
-        private val scope = CoroutineScope(Dispatchers.IO)
+        private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
         override val textDisplayPreferences = dataStore.data.map { proto ->
             com.erhu.erhu.core.model.TextDisplayPreferences(

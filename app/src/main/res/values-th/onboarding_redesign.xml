@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">เครื่องมือปรับแต่งและซ่อมแซม</string>
+    <string name="onboarding_tools_summary">พบได้ในแถบด้านข้างของแอป</string>
+    <string name="onboarding_artwork_summary">ค้นหาปกอัลบั้มและรูปศิลปิน จากนั้นตรวจสอบและใช้งาน</string>
+    <string name="onboarding_tags_summary">ซ่อมแซมแท็กที่ไม่สมบูรณ์และตรวจสอบผลลัพธ์ก่อนอัปเดตไฟล์เพลง</string>
+    <string name="onboarding_builder_summary">จัดระเบียบเพลงลงโฟลเดอร์ตามแท็ก ตรวจสอบการย้ายไฟล์ก่อนดำเนินการ</string>
+    <string name="onboarding_lyrics_queue_title">เนื้อเพลงและคิวเล่น</string>
+    <string name="onboarding_lyrics_queue_summary">ดูเนื้อเพลงขณะฟัง และจัดลำดับเพลงถัดไปในคิวของคุณ</string>
+    <string name="onboarding_sound_title">อีควอไลเซอร์และสตูดิโอเปลี่ยนผ่าน</string>
+    <string name="onboarding_sound_summary">ปรับแต่งเสียงด้วยอีควอไลเซอร์ และใช้สตูดิโอเปลี่ยนผ่านเพื่อเชื่อมต่อเพลงในเพลย์ลิสต์อย่างลื่นไหล</string>
+    <string name="onboarding_navigation_widgets_title">ทางลัดการนำทางด่วน</string>
+    <string name="onboarding_home_preview">หน้าแรก</string>
+    <string name="onboarding_welcome_summary">สำรวจหน้ากำลังเล่นและหน้าแรก ปัดเพื่อควบคุมเพลงและค้นพบท่าทางที่สะดวก</string>
+    <string name="onboarding_preview_pending">ตัวอย่าง %1$s</string>
+    <string name="onboarding_slide_position">แสดงตัวอย่าง %1$d จาก %2$d</string>
+    <string name="onboarding_music_access">การเข้าถึงเพลง</string>
+    <string name="onboarding_gradient_widget">วิดเจ็ตไล่เฉดสี</string>
+</resources>

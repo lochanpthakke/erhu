@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Titel</string>
+    <string name="songs_browser_genre">Genre</string>
+    <string name="songs_browser_mood">Stimmung</string>
+    <string name="songs_browser_all_genres">Alle Genres</string>
+    <string name="songs_browser_untagged">Ohne Tag</string>
+    <string name="songs_browser_all_moods">Alle Stimmungen</string>
+    <string name="songs_browser_title_asc">Titel · A–Z</string>
+    <string name="songs_browser_title_desc">Titel · Z–A</string>
+    <string name="songs_browser_added">Zuletzt hinzugefügt</string>
+    <string name="songs_browser_played">Zuletzt gespielt</string>
+    <string name="songs_browser_artist">Künstler · A–Z</string>
+    <string name="songs_browser_album">Album · A–Z</string>
+    <string name="songs_browser_most_played">Am häufigsten gespielt</string>
+    <string name="songs_browser_chill">Entspannt</string>
+    <string name="songs_browser_high_energy">Eneriegeladen</string>
+    <string name="songs_browser_late_night">Spätabends</string>
+    <string name="songs_browser_feel_good">Gute Laune</string>
+    <string name="songs_browser_party">Party</string>
+    <string name="songs_browser_love">Liebeslieder</string>
+    <string name="songs_browser_sad">Traurig &amp; nachdenklich</string>
+    <string name="songs_browser_dark">Düster</string>
+    <string name="songs_browser_focus">Fokus</string>
+    <string name="songs_browser_throwback">Nostalgie</string>
+    <string name="songs_browser_sort">Titel sortieren</string>
+    <string name="songs_browser_search">Titel durchsuchen</string>
+    <string name="songs_browser_clear">Filter zurücksetzen</string>
+    <string name="songs_browser_no_matches">Keine Titel entsprechen deinen Filtern.</string>
+    <string name="songs_browser_empty">Noch keine Titel in deiner Mediathek.</string>
+    <string name="songs_browser_error">Titel oder gespeicherte Filter konnten nicht geladen werden.</string>
+    <string name="songs_browser_retry">Erneut versuchen</string>
+    <string name="songs_browser_save_error">Auswahl konnte nicht gespeichert oder Hinzufügedatum nicht gelesen werden. Bitte erneut versuchen.</string>
+</resources>

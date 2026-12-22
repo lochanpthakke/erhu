@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Бегущая строка</string>
+    <string name="settings_marquee_song_titles">Прокручивать названия треков</string>
+    <string name="settings_marquee_album_titles">Прокручивать названия альбомов</string>
+    <string name="settings_marquee_artists">Прокручивать имена исполнителей</string>
+    <string name="settings_lyrics_title">Тексты песен</string>
+    <string name="settings_auto_download_lyrics">Автозагрузка всех текстов</string>
+    <string name="settings_auto_download_lyrics_summary">Загружает и сохраняет тексты во время воспроизведения. Если выключено — только при открытии экрана текста.</string>
+</resources>

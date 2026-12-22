@@ -511,7 +511,7 @@
     <string name="update_install_settings_unavailable">Cài đặt quyền cài đặt ứng dụng của Android không khả dụng trên thiết bị này.</string>
     <string name="update_panel_title">Trình kiểm tra cập nhật ứng dụng</string>
     <string name="update_current_version">Phiên bản hiện tại: %1$s (%2$s)</string>
-    <string name="update_release_channel">Bản phát hành GitHub (bao gồm beta) · Tự động kiểm tra hằng tháng</string>
+    <string name="update_release_channel">Bản phát hành GitHub · Tự động kiểm tra hằng tháng</string>
     <string name="update_checking_github">Đang kiểm tra GitHub…</string>
     <string name="update_up_to_date">Bạn đang dùng phiên bản mới nhất.</string>
     <string name="update_new_version">Phiên bản mới: %1$s</string>

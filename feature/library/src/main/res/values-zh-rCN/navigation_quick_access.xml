@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">导航快捷入口</string>
+    <string name="navigation_quick_access_description">主页固定在首位。按你喜欢的顺序点选最多三个其他快捷入口，再次点击即可取消。</string>
+    <string name="navigation_quick_access_preview">预览</string>
+</resources>

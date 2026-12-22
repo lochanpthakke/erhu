@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Snabbåtkomst för navigering</string>
+    <string name="navigation_quick_access_description">Hem ligger alltid först. Tryck på upp till tre andra genvägar i önskad ordning. Tryck igen för att ta bort.</string>
+    <string name="navigation_quick_access_preview">Förhandsgranskning</string>
+</resources>

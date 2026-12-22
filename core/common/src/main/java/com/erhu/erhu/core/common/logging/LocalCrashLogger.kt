@@ -28,12 +28,27 @@ class LocalCrashLogger(
             val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
             val file = File(crashDir, "crash_$timestamp.log")
 
+            val versionLabel =
+                try {
+                    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                    val code =
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            info.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info.versionCode.toLong()
+                        }
+                    "${info.versionName ?: "unknown"} ($code)"
+                } catch (_: Exception) {
+                    "unknown"
+                }
+
             val report =
                 buildString {
                     appendLine("=== erhu Crash Log ===")
                     appendLine("Timestamp: $timestamp")
                     appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (API ${Build.VERSION.SDK_INT})")
-                    appendLine("App Version: 1.0.0")
+                    appendLine("App Version: $versionLabel")
                     appendLine("------------------------")
                     appendLine(throwable.stackTraceToString())
                 }

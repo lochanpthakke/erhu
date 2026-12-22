@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Acesso rápido de navegação</string>
+    <string name="navigation_quick_access_description">Início fica em primeiro. Toque em até três outros atalhos na ordem desejada. Toque novamente para remover.</string>
+    <string name="navigation_quick_access_preview">Prévia</string>
+</resources>

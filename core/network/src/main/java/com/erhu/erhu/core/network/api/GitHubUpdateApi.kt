@@ -12,8 +12,8 @@ object UpdateRepositoryConfig {
     const val REPOSITORY = "erhu"
     const val RELEASES = "repos/$OWNER/$REPOSITORY/releases"
 
-    // erhu is currently distributed as a beta. Drafts are never eligible.
-    const val INCLUDE_PRERELEASES = true
+    // Stable distribution: prereleases and drafts are never eligible for automatic/manual updates.
+    const val INCLUDE_PRERELEASES = false
 }
 
 interface GitHubUpdateApi {

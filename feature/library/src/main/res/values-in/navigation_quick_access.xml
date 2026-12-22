@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Akses cepat navigasi</string>
+    <string name="navigation_quick_access_description">Beranda tetap di urutan pertama. Ketuk hingga tiga pintasan lain sesuai urutan yang diinginkan. Ketuk lagi untuk menghapus.</string>
+    <string name="navigation_quick_access_preview">Pratinjau</string>
+</resources>

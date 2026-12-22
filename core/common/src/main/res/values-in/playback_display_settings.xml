@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Teks berjalan</string>
+    <string name="settings_marquee_song_titles">Teks berjalan judul lagu</string>
+    <string name="settings_marquee_album_titles">Teks berjalan judul album</string>
+    <string name="settings_marquee_artists">Teks berjalan nama artis</string>
+    <string name="settings_lyrics_title">Lirik</string>
+    <string name="settings_auto_download_lyrics">Unduh otomatis semua lirik</string>
+    <string name="settings_auto_download_lyrics_summary">Unduh dan simpan lirik saat lagu diputar. Jika nonaktif, hanya diunduh saat Anda membuka tampilan lirik.</string>
+</resources>

@@ -33,7 +33,6 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:network"))
     implementation(project(":core:datastore"))
-    implementation(project(":core:datastore-proto"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:playback"))
     implementation(project(":core:sound"))

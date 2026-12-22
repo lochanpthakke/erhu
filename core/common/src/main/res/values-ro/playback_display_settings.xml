@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Text derulant</string>
+    <string name="settings_marquee_song_titles">Derulează titlurile pieselor</string>
+    <string name="settings_marquee_album_titles">Derulează titlurile albumelor</string>
+    <string name="settings_marquee_artists">Derulează numele artiștilor</string>
+    <string name="settings_lyrics_title">Versuri</string>
+    <string name="settings_auto_download_lyrics">Descarcă automat toate versurile</string>
+    <string name="settings_auto_download_lyrics_summary">Descarcă și salvează versurile în timpul redării. Când este oprit, descarcă doar la deschiderea versurilor.</string>
+</resources>

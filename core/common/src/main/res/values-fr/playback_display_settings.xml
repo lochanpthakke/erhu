@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Texte défilant</string>
+    <string name="settings_marquee_song_titles">Faire défiler les titres des morceaux</string>
+    <string name="settings_marquee_album_titles">Faire défiler les titres des albums</string>
+    <string name="settings_marquee_artists">Faire défiler les noms d\'artistes</string>
+    <string name="settings_lyrics_title">Paroles</string>
+    <string name="settings_auto_download_lyrics">Télécharger automatiquement toutes les paroles</string>
+    <string name="settings_auto_download_lyrics_summary">Télécharge et enregistre les paroles pendant la lecture. Désactivé, le téléchargement se fait uniquement à l\'ouverture des paroles.</string>
+</resources>

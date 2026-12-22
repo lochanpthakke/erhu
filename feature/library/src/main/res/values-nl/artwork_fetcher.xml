@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_quick_actions">Snelle acties</string>
+    <string name="artwork_fetch_missing_covers">Ontbrekende hoezen ophalen</string>
+    <string name="artwork_fetch_missing_photos">Ontbrekende artiestfoto\'s ophalen</string>
+    <string name="artwork_fetch_missing_summary">Zoekt items zonder artwork en haalt de eerste overeenkomst op.</string>
+    <string name="artwork_missing_none">Geen ontbrekend artwork gevonden.</string>
+    <string name="artwork_missing_scan_failed">Kan niet scannen op ontbrekend artwork. Probeer het opnieuw.</string>
+    <string name="artwork_lookup_selected">Geselecteerd</string>
+    <string name="artwork_cd_fetch">Artwork ophalen voor %1$s</string>
+</resources>

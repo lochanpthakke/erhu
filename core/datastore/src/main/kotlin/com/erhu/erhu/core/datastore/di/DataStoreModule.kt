@@ -50,6 +50,10 @@ object DataStoreModule {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         return androidx.datastore.core.DataStoreFactory.create(
             serializer = PlaybackStateProtoSerializer,
+            corruptionHandler =
+                androidx.datastore.core.handlers.ReplaceFileCorruptionHandler {
+                    PlaybackStateProto.getDefaultInstance()
+                },
             scope = scope,
             produceFile = { context.dataStoreFile(PLAYBACK_STATE_DATASTORE_FILE_NAME) },
         )

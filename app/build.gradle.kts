@@ -192,7 +192,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Frame diagnostics (perf/FrameDiagnostics.kt): debug builds only.
     debugImplementation(libs.androidx.metrics.performance)
-    implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.glance)
     implementation(libs.androidx.glance.appwidget)
     implementation(project(":core:playback"))

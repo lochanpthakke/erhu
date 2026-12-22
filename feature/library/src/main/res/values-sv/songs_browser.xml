@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Låtar</string>
+    <string name="songs_browser_genre">Genre</string>
+    <string name="songs_browser_mood">Stämning</string>
+    <string name="songs_browser_all_genres">Alla genrer</string>
+    <string name="songs_browser_untagged">Otaggade</string>
+    <string name="songs_browser_all_moods">Alla stämningar</string>
+    <string name="songs_browser_title_asc">Titel · A–Ö</string>
+    <string name="songs_browser_title_desc">Titel · Ö–A</string>
+    <string name="songs_browser_added">Nyligen tillagda</string>
+    <string name="songs_browser_played">Senast spelade</string>
+    <string name="songs_browser_artist">Artist · A–Ö</string>
+    <string name="songs_browser_album">Album · A–Ö</string>
+    <string name="songs_browser_most_played">Mest spelade</string>
+    <string name="songs_browser_chill">Lugnt</string>
+    <string name="songs_browser_high_energy">Hög energi</string>
+    <string name="songs_browser_late_night">Sen kväll</string>
+    <string name="songs_browser_feel_good">Må bra</string>
+    <string name="songs_browser_party">Fest</string>
+    <string name="songs_browser_love">Kärlekslåtar</string>
+    <string name="songs_browser_sad">Sorgsen &amp; eftertänksam</string>
+    <string name="songs_browser_dark">Mörkt</string>
+    <string name="songs_browser_focus">Fokus</string>
+    <string name="songs_browser_throwback">Nostalgi</string>
+    <string name="songs_browser_sort">Sortera låtar</string>
+    <string name="songs_browser_search">Sök låtar</string>
+    <string name="songs_browser_clear">Rensa filter</string>
+    <string name="songs_browser_no_matches">Inga låtar matchar dina filter.</string>
+    <string name="songs_browser_empty">Inga låtar i ditt bibliotek ännu.</string>
+    <string name="songs_browser_error">Kunde inte läsa in låtar eller sparade filter.</string>
+    <string name="songs_browser_retry">Försök igen</string>
+    <string name="songs_browser_save_error">Kunde inte spara valet eller läsa tilläggsdatum. Försök igen.</string>
+</resources>

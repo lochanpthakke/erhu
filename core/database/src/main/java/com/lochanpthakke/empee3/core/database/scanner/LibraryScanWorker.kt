@@ -17,10 +17,8 @@ import com.erhu.erhu.core.database.scanner.JAudioTaggerEnricher
 import com.erhu.erhu.core.database.scanner.MediaStoreScanner
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.erhu.erhu.core.common.R as CommonR
 
 @HiltWorker
@@ -63,7 +61,6 @@ class LibraryScanWorker
         }
 
         @Suppress("TooGenericExceptionCaught")
-        @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
         private suspend fun runScan() {
             val localizedContext = AppLocaleManager.localizedContext(appContext)
             mediaStoreScanner.scanLibrary().collect { progress ->
@@ -89,12 +86,13 @@ class LibraryScanWorker
                 }
             }
 
-            @OptIn(DelicateCoroutinesApi::class)
-            GlobalScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 try {
                     tagEnricher.enrichUnenrichedSongs()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    logger.w(TAG, "Tag enrichment background task failed: ${e.message}", e)
+                    logger.w(TAG, "Tag enrichment task failed: ${e.message}", e)
                 }
             }
         }

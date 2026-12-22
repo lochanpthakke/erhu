@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Rullande text</string>
+    <string name="settings_marquee_song_titles">Rulla låttitlar</string>
+    <string name="settings_marquee_album_titles">Rulla albumtitlar</string>
+    <string name="settings_marquee_artists">Rulla artistnamn</string>
+    <string name="settings_lyrics_title">Låttexter</string>
+    <string name="settings_auto_download_lyrics">Ladda ner alla låttexter automatiskt</string>
+    <string name="settings_auto_download_lyrics_summary">Laddar ner och sparar låttexter under uppspelning. När den är av hämtas de först när du öppnar textvyn.</string>
+</resources>

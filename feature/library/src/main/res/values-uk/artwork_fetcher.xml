@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_quick_actions">Швидкі дії</string>
+    <string name="artwork_fetch_missing_covers">Завантажити відсутні обкладинки</string>
+    <string name="artwork_fetch_missing_photos">Завантажити відсутні фото виконавців</string>
+    <string name="artwork_fetch_missing_summary">Знаходить елементи без зображень і шукає перший збіг.</string>
+    <string name="artwork_missing_none">Відсутніх зображень не знайдено.</string>
+    <string name="artwork_missing_scan_failed">Не вдалося перевірити відсутні зображення. Спробуйте ще раз.</string>
+    <string name="artwork_lookup_selected">Вибрано</string>
+    <string name="artwork_cd_fetch">Знайти зображення для %1$s</string>
+</resources>

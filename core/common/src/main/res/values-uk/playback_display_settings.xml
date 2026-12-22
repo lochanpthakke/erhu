@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Рухомий текст</string>
+    <string name="settings_marquee_song_titles">Прокручувати назви треків</string>
+    <string name="settings_marquee_album_titles">Прокручувати назви альбомів</string>
+    <string name="settings_marquee_artists">Прокручувати імена виконавців</string>
+    <string name="settings_lyrics_title">Тексти пісень</string>
+    <string name="settings_auto_download_lyrics">Автоматично завантажувати всі тексти</string>
+    <string name="settings_auto_download_lyrics_summary">Завантажує та зберігає тексти під час відтворення. Якщо вимкнено — лише при відкритті перегляду тексту.</string>
+</resources>

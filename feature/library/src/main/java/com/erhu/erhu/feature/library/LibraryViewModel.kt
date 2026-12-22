@@ -10,7 +10,6 @@ import com.erhu.erhu.core.common.locale.localizedMessage
 import com.erhu.erhu.core.common.result.AppError
 import com.erhu.erhu.core.common.result.AppResult
 import com.erhu.erhu.core.common.result.getOrDefault
-import com.erhu.erhu.core.database.entity.CustomSongArtworkEntity
 import com.erhu.erhu.core.database.library.ArtistArtworkCache
 import com.erhu.erhu.core.database.repository.AnimatedArtworkRepository
 import com.erhu.erhu.core.database.repository.ArtistArtworkRepository
@@ -23,6 +22,7 @@ import com.erhu.erhu.core.designsystem.artwork.ArtworkLoader
 import com.erhu.erhu.core.model.Album
 import com.erhu.erhu.core.model.Artist
 import com.erhu.erhu.core.model.CollectionRef
+import com.erhu.erhu.core.model.CustomSongArtwork
 import com.erhu.erhu.core.model.MetadataCandidate
 import com.erhu.erhu.core.model.MetadataField
 import com.erhu.erhu.core.model.PersistedRepairBatch
@@ -88,7 +88,37 @@ data class RepairQueueItem(
     val successDetails: com.erhu.erhu.core.model.SuccessDetails? = null,
 )
 
-/** Which library list a tapped song belongs to â€” that list becomes the play queue. */
+enum class UtilitySearchScope {
+    ALL,
+    ALBUMS_ONLY,
+    ARTISTS_ONLY,
+}
+
+private data class IndexedSong(
+    val song: Song,
+    val title: com.erhu.erhu.core.common.util.SearchNormalizer.IndexedText,
+    val artist: com.erhu.erhu.core.common.util.SearchNormalizer.IndexedText,
+    val album: com.erhu.erhu.core.common.util.SearchNormalizer.IndexedText,
+)
+
+private data class IndexedAlbum(
+    val album: Album,
+    val title: com.erhu.erhu.core.common.util.SearchNormalizer.IndexedText,
+    val artist: com.erhu.erhu.core.common.util.SearchNormalizer.IndexedText,
+)
+
+private data class IndexedArtist(
+    val artist: Artist,
+    val name: com.erhu.erhu.core.common.util.SearchNormalizer.IndexedText,
+)
+
+private data class LibrarySearchIndex(
+    val songs: List<IndexedSong> = emptyList(),
+    val albums: List<IndexedAlbum> = emptyList(),
+    val artists: List<IndexedArtist> = emptyList(),
+)
+
+/** Which library list a tapped song belongs to — that list becomes the play queue. */
 enum class SongSource {
     ALL_SONGS,
     FAVORITES,
@@ -210,7 +240,7 @@ class LibraryViewModel
         private val remoteFavorites: com.erhu.erhu.feature.library.remote.RemoteFavorites,
         private val driveLibrarySync: com.erhu.erhu.feature.library.remote.DriveLibrarySync,
     ) : ViewModel() {
-        val allCustomArtwork: StateFlow<Map<Long, CustomSongArtworkEntity>> =
+        val allCustomArtwork: StateFlow<Map<Long, CustomSongArtwork>> =
             customSongArtworkRepository
                 .observeAllCustomArtwork()
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
@@ -335,15 +365,83 @@ class LibraryViewModel
         private val _forceFixTags = MutableStateFlow(false)
         val forceFixTags: StateFlow<Boolean> = _forceFixTags.asStateFlow()
 
-        // Metadata-editor search (tracks + albums + artists to enqueue for repair).
-        private val _searchResults = MutableStateFlow<List<Song>>(emptyList())
-        val searchResults: StateFlow<List<Song>> = _searchResults.asStateFlow()
+        // Pre-normalized in-memory index computed off the main thread whenever the catalog updates.
+        private val searchIndex: StateFlow<LibrarySearchIndex> =
+            combine(
+                libraryRepository.getAllSongs(),
+                libraryRepository.getAllAlbums(),
+                libraryRepository.getAllArtists(),
+            ) { songs, albums, artists ->
+                kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    LibrarySearchIndex(
+                        songs =
+                            songs.map { s ->
+                                IndexedSong(
+                                    song = s,
+                                    title = com.erhu.erhu.core.common.util.SearchNormalizer.index(s.title),
+                                    artist = com.erhu.erhu.core.common.util.SearchNormalizer.index(s.artist),
+                                    album = com.erhu.erhu.core.common.util.SearchNormalizer.index(s.album),
+                                )
+                            },
+                        albums =
+                            albums.map { a ->
+                                IndexedAlbum(
+                                    album = a,
+                                    title = com.erhu.erhu.core.common.util.SearchNormalizer.index(a.title),
+                                    artist = com.erhu.erhu.core.common.util.SearchNormalizer.index(a.artist),
+                                )
+                            },
+                        artists =
+                            artists.map { ar ->
+                                IndexedArtist(
+                                    artist = ar,
+                                    name = com.erhu.erhu.core.common.util.SearchNormalizer.index(ar.name),
+                                )
+                            },
+                    )
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LibrarySearchIndex())
 
-        private val _searchAlbums = MutableStateFlow<List<Album>>(emptyList())
-        val searchAlbums: StateFlow<List<Album>> = _searchAlbums.asStateFlow()
+        // Utility search (Auto Fix Tags + Artwork Fetcher), debounced & auto-cancelling off Main thread.
+        private val _utilitySearch = MutableStateFlow("" to UtilitySearchScope.ALL)
+        private val settledUtilitySearch =
+            _utilitySearch
+                .debounce(SEARCH_DEBOUNCE_MS)
+                .map { (q, scope) -> q.trim() to scope }
+                .distinctUntilChanged()
 
-        private val _searchArtists = MutableStateFlow<List<Artist>>(emptyList())
-        val searchArtists: StateFlow<List<Artist>> = _searchArtists.asStateFlow()
+        val searchResults: StateFlow<List<Song>> =
+            combine(settledUtilitySearch, searchIndex) { (query, scope), index ->
+                if (query.isEmpty() || scope != UtilitySearchScope.ALL) {
+                    emptyList()
+                } else {
+                    kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        filterSongs(index.songs, query, UTILITY_SEARCH_LIMIT)
+                    }
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+        val searchAlbums: StateFlow<List<Album>> =
+            combine(settledUtilitySearch, searchIndex) { (query, scope), index ->
+                if (query.isEmpty() || scope == UtilitySearchScope.ARTISTS_ONLY) {
+                    emptyList()
+                } else {
+                    kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        filterAlbums(index.albums, query, UTILITY_SEARCH_LIMIT)
+                    }
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+        val searchArtists: StateFlow<List<Artist>> =
+            combine(settledUtilitySearch, searchIndex) { (query, scope), index ->
+                if (query.isEmpty() || scope == UtilitySearchScope.ALBUMS_ONLY) {
+                    emptyList()
+                } else {
+                    kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        filterArtists(index.artists, query, UTILITY_SEARCH_LIMIT)
+                    }
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
         val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
@@ -420,38 +518,39 @@ class LibraryViewModel
                 .distinctUntilChanged()
 
         val librarySearchResults: StateFlow<List<Song>> =
-            settledSearchQuery
-                .flatMapLatest { query ->
-                    if (query.isEmpty()) flowOf(emptyList()) else libraryRepository.searchSongs(query)
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+            combine(settledSearchQuery, searchIndex) { query, index ->
+                if (query.isEmpty()) {
+                    emptyList()
+                } else {
+                    kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        filterSongs(index.songs, query, MAIN_SEARCH_SONG_LIMIT)
+                    }
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-        /** Library search: albums whose title or artist matches, from the local album list. */
+        /** Library search: albums whose title or artist matches, from the in-memory index. */
         val librarySearchAlbums: StateFlow<List<Album>> =
-            settledSearchQuery
-                .flatMapLatest { query ->
-                    if (query.isEmpty()) {
-                        flowOf(emptyList())
-                    } else {
-                        libraryRepository.getAllAlbums().map { albums ->
-                            albums
-                                .filter { it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true) }
-                                .take(SEARCH_SECTION_LIMIT)
-                        }
+            combine(settledSearchQuery, searchIndex) { query, index ->
+                if (query.isEmpty()) {
+                    emptyList()
+                } else {
+                    kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        filterAlbums(index.albums, query, SEARCH_SECTION_LIMIT)
                     }
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-        /** Library search: artists whose name matches, from the local artist list. */
+        /** Library search: artists whose name matches, from the in-memory index. */
         val librarySearchArtists: StateFlow<List<Artist>> =
-            settledSearchQuery
-                .flatMapLatest { query ->
-                    if (query.isEmpty()) {
-                        flowOf(emptyList())
-                    } else {
-                        libraryRepository.getAllArtists().map { artists ->
-                            artists.filter { it.name.contains(query, ignoreCase = true) }.take(SEARCH_SECTION_LIMIT)
-                        }
+            combine(settledSearchQuery, searchIndex) { query, index ->
+                if (query.isEmpty()) {
+                    emptyList()
+                } else {
+                    kotlinx.coroutines.withContext(Dispatchers.Default) {
+                        filterArtists(index.artists, query, SEARCH_SECTION_LIMIT)
                     }
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         /**
          * Artist profile artwork (artist id -> artwork uri), strictly loaded from
@@ -1444,32 +1543,82 @@ class LibraryViewModel
             }
         }
 
-        fun searchLocalLibrary(query: String) {
-            if (query.isBlank()) {
-                _searchResults.value = emptyList()
-                _searchAlbums.value = emptyList()
-                _searchArtists.value = emptyList()
-                return
+        fun searchLocalLibrary(
+            query: String,
+            scope: UtilitySearchScope = UtilitySearchScope.ALL,
+        ) {
+            _utilitySearch.value = query to scope
+        }
+
+        private fun filterSongs(
+            songs: List<IndexedSong>,
+            query: String,
+            limit: Int,
+        ): List<Song> {
+            val prepared = com.erhu.erhu.core.common.util.SearchNormalizer.prepareQuery(query)
+            if (prepared.isEmpty) return emptyList()
+            val primary = ArrayList<Song>()
+            val secondary = ArrayList<Song>()
+            for (item in songs) {
+                val titleScore = com.erhu.erhu.core.common.util.SearchNormalizer.score(item.title, prepared)
+                val artistScore = com.erhu.erhu.core.common.util.SearchNormalizer.score(item.artist, prepared)
+                val albumScore = com.erhu.erhu.core.common.util.SearchNormalizer.score(item.album, prepared)
+                val best = maxOf(titleScore, artistScore, albumScore)
+                when {
+                    titleScore == 2 -> primary.add(item.song)
+                    best > 0 -> secondary.add(item.song)
+                }
             }
-            viewModelScope.launch {
-                val songMatches = libraryRepository.searchSongs(query).first()
-                _searchResults.value = songMatches
+            return if (primary.size >= limit) {
+                primary.take(limit)
+            } else {
+                primary + secondary.take(limit - primary.size)
+            }
+        }
 
-                val allAlbums = libraryRepository.getAllAlbums().first()
-                _searchAlbums.value =
-                    allAlbums.filter {
-                        com.erhu.erhu.core.common.util.SearchNormalizer
-                            .matches(it.title, query) ||
-                            com.erhu.erhu.core.common.util.SearchNormalizer
-                                .matches(it.artist, query)
-                    }
+        private fun filterAlbums(
+            albums: List<IndexedAlbum>,
+            query: String,
+            limit: Int,
+        ): List<Album> {
+            val prepared = com.erhu.erhu.core.common.util.SearchNormalizer.prepareQuery(query)
+            if (prepared.isEmpty) return emptyList()
+            val primary = ArrayList<Album>()
+            val secondary = ArrayList<Album>()
+            for (item in albums) {
+                val titleScore = com.erhu.erhu.core.common.util.SearchNormalizer.score(item.title, prepared)
+                val artistScore = com.erhu.erhu.core.common.util.SearchNormalizer.score(item.artist, prepared)
+                when {
+                    titleScore == 2 -> primary.add(item.album)
+                    titleScore > 0 || artistScore > 0 -> secondary.add(item.album)
+                }
+            }
+            return if (primary.size >= limit) {
+                primary.take(limit)
+            } else {
+                primary + secondary.take(limit - primary.size)
+            }
+        }
 
-                val allArtists = libraryRepository.getAllArtists().first()
-                _searchArtists.value =
-                    allArtists.filter {
-                        com.erhu.erhu.core.common.util.SearchNormalizer
-                            .matches(it.name, query)
-                    }
+        private fun filterArtists(
+            artists: List<IndexedArtist>,
+            query: String,
+            limit: Int,
+        ): List<Artist> {
+            val prepared = com.erhu.erhu.core.common.util.SearchNormalizer.prepareQuery(query)
+            if (prepared.isEmpty) return emptyList()
+            val primary = ArrayList<Artist>()
+            val secondary = ArrayList<Artist>()
+            for (item in artists) {
+                when (com.erhu.erhu.core.common.util.SearchNormalizer.score(item.name, prepared)) {
+                    2 -> primary.add(item.artist)
+                    1 -> secondary.add(item.artist)
+                }
+            }
+            return if (primary.size >= limit) {
+                primary.take(limit)
+            } else {
+                primary + secondary.take(limit - primary.size)
             }
         }
 
@@ -2276,8 +2425,10 @@ class LibraryViewModel
             private const val SCAN_TIMEOUT_MS = 15_000L
             const val MIN_THRESHOLD = 0.50f
             const val MAX_THRESHOLD = 0.95f
-            private const val SEARCH_DEBOUNCE_MS = 250L
+            private const val SEARCH_DEBOUNCE_MS = 65L
             private const val SEARCH_SECTION_LIMIT = 12
+            private const val MAIN_SEARCH_SONG_LIMIT = 50
+            private const val UTILITY_SEARCH_LIMIT = 30
             private const val STOP_TIMEOUT_MS = 5_000L
 
             /** New artists from a sync arrive in bursts: look them up once the list settles. */

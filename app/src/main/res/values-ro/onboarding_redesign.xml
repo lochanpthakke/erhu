@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Instrumente pentru finisare și reparare</string>
+    <string name="onboarding_tools_summary">Le găsești în meniul lateral al aplicației.</string>
+    <string name="onboarding_artwork_summary">Găsește coperte de albume și fotografii ale artiștilor, apoi verifică și aplică.</string>
+    <string name="onboarding_tags_summary">Repară etichetele incomplete și verifică potrivirile înainte de a actualiza fișierele.</string>
+    <string name="onboarding_builder_summary">Organizează muzica în foldere după etichete. Verifică mutările propuse înainte de aplicare.</string>
+    <string name="onboarding_lyrics_queue_title">Versuri și coadă</string>
+    <string name="onboarding_lyrics_queue_summary">Urmărește versurile în timp ce asculți și aranjează ce urmează în coadă.</string>
+    <string name="onboarding_sound_title">Egalizator și Studio de tranziții</string>
+    <string name="onboarding_sound_summary">Modelează sunetul cu egalizatorul. Folosește Studioul de tranziții pentru treceri line între piese.</string>
+    <string name="onboarding_navigation_widgets_title">Acces rapid la navigare</string>
+    <string name="onboarding_home_preview">Acasă</string>
+    <string name="onboarding_welcome_summary">Explorează Redare curentă și Acasă. Glisează prin muzică și descoperă gesturile utile.</string>
+    <string name="onboarding_preview_pending">Previzualizare %1$s</string>
+    <string name="onboarding_slide_position">Afișează previzualizarea %1$d din %2$d</string>
+    <string name="onboarding_music_access">Acces la muzică</string>
+    <string name="onboarding_gradient_widget">Widget cu gradient</string>
+</resources>

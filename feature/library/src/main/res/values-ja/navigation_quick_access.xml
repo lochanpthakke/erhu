@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">ナビゲーションクイックアクセス</string>
+    <string name="navigation_quick_access_description">ホームは先頭に固定されます。他に最大3つまで好きな順でタップして追加でき、もう一度タップすると外せます。</string>
+    <string name="navigation_quick_access_preview">プレビュー</string>
+</resources>

@@ -129,7 +129,6 @@ import com.erhu.erhu.core.model.CollectionKind
 import com.erhu.erhu.core.model.Song
 import com.erhu.erhu.feature.library.AddToPlaylistDialog
 import com.erhu.erhu.feature.library.AlbumDetailScreen
-import com.erhu.erhu.feature.library.AnimatedArtworkScreen
 import com.erhu.erhu.feature.library.ArtistDetailScreen
 import com.erhu.erhu.feature.library.ArtworkManagerScreen
 import com.erhu.erhu.feature.library.AudioDetailsViewModel
@@ -175,7 +174,6 @@ import com.erhu.erhu.feature.settings.theme.ThemeRollbackDialog
 import com.erhu.erhu.feature.settings.theme.ThemeViewModel
 import com.erhu.erhu.feature.transfer.WifiTransferScreen
 import com.erhu.erhu.navigation.AlbumDetail
-import com.erhu.erhu.navigation.AnimatedArtworkFetcher
 import com.erhu.erhu.navigation.ArtistDetail
 import com.erhu.erhu.navigation.ArtworkManager
 import com.erhu.erhu.navigation.Equalizer
@@ -682,18 +680,11 @@ fun MainScaffold(
                                             ),
                                     onClick = {
                                         scope.launch { drawerState.close() }
-                                        val onLibraryAlready = currentDestination?.hasRoute(Library::class) == true
-                                        if (destination.route == Library && !onLibraryAlready) {
-                                            // Returning to Library from another top-level tab (e.g. Settings):
-                                            // keep the user's last Library section instead of resetting to Home.
-                                            navController.navigateTopLevel(destination.route)
-                                        } else {
-                                            destination.section?.let { section ->
-                                                librarySection = section
-                                                isLibrarySearchActive = false
-                                            }
-                                            navController.navigateTopLevel(destination.route)
+                                        destination.section?.let { section ->
+                                            librarySection = section
+                                            isLibrarySearchActive = false
                                         }
+                                        navController.navigateTopLevel(destination.route)
                                     },
                                     modifier = Modifier.padding(horizontal = Spacing.md),
                                     colors = itemColors,
@@ -811,7 +802,7 @@ fun MainScaffold(
                                         audioDetails = audioDetailsViewModel,
                                         onOpenEqualizer = {
                                             minimizePlayer()
-                                            navController.navigate(SettingsCategory("audio"))
+                                            navController.navigateTopLevel(Equalizer)
                                         },
                                         onShowMusicInfo = { songForMusicInfo = it },
                                         isHiddenFromMixes = currentSongId in hiddenFromMixes,
@@ -1176,6 +1167,7 @@ fun MainScaffold(
                                                     val builderViewModel = hiltViewModel<LibraryBuilderViewModel>()
                                                     LibraryBuilderScreen(
                                                         viewModel = builderViewModel,
+                                                        onOpenDrawer = openDrawer,
                                                         onNavigateBack = { navController.popBackStack() },
                                                     )
                                                 }
@@ -1189,16 +1181,8 @@ fun MainScaffold(
                                                             navController.navigate(SettingsCategory("metadata"))
                                                         },
                                                         onNavigateToLibrary = {
-                                                            navController.navigate(Library)
+                                                            navController.navigateTopLevel(Library)
                                                         },
-                                                    )
-                                                }
-                                            }
-                                            composable<AnimatedArtworkFetcher> {
-                                                ProvideMotionScope(this) {
-                                                    AnimatedArtworkScreen(
-                                                        viewModel = hiltViewModel(),
-                                                        onOpenDrawer = openDrawer,
                                                     )
                                                 }
                                             }

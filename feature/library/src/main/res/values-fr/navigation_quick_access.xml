@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Accès rapide de navigation</string>
+    <string name="navigation_quick_access_description">L\'accueil reste en premier. Touchez jusqu\'à trois autres raccourcis dans l\'ordre souhaité. Touchez à nouveau pour en retirer un.</string>
+    <string name="navigation_quick_access_preview">Aperçu</string>
+</resources>

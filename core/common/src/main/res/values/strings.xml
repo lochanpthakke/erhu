@@ -516,7 +516,7 @@
     <string name="update_install_settings_unavailable">Android installation settings are unavailable on this device.</string>
     <string name="update_panel_title">App Update Checker</string>
     <string name="update_current_version">Current Version: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (including beta) · Monthly automatic check</string>
+    <string name="update_release_channel">GitHub Releases · Monthly automatic check</string>
     <string name="update_checking_github">Checking GitHub…</string>
     <string name="update_up_to_date">You\'re on the latest version.</string>
     <string name="update_new_version">New version: %1$s</string>

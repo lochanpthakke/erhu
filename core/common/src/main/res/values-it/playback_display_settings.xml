@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Testo scorrevole</string>
+    <string name="settings_marquee_song_titles">Scorri i titoli dei brani</string>
+    <string name="settings_marquee_album_titles">Scorri i titoli degli album</string>
+    <string name="settings_marquee_artists">Scorri i nomi degli artisti</string>
+    <string name="settings_lyrics_title">Testi</string>
+    <string name="settings_auto_download_lyrics">Scarica automaticamente tutti i testi</string>
+    <string name="settings_auto_download_lyrics_summary">Scarica e salva i testi durante la riproduzione. Se disattivato, li scarica solo quando apri la vista testi.</string>
+</resources>

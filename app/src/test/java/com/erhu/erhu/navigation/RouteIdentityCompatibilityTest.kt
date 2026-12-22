@@ -21,7 +21,6 @@ class RouteIdentityCompatibilityTest {
             "MetadataEditor" to MetadataEditor.serializer(),
             "LibraryBuilder" to LibraryBuilder.serializer(),
             "ArtworkManager" to ArtworkManager.serializer(),
-            "AnimatedArtworkFetcher" to AnimatedArtworkFetcher.serializer(),
             "WifiTransfer" to WifiTransfer.serializer(),
             "Settings" to Settings.serializer(),
             "SettingsCategory" to SettingsCategory.serializer(),

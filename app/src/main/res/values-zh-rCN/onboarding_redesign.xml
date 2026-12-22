@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">优化与修复工具</string>
+    <string name="onboarding_tools_summary">在应用的侧边栏中即可找到。</string>
+    <string name="onboarding_artwork_summary">查找专辑封面和艺人照片，预览确认后再应用。</string>
+    <string name="onboarding_tags_summary">修复残缺标签，并在更新音乐文件前核对匹配结果。</string>
+    <string name="onboarding_builder_summary">根据标签将音乐整理到文件夹中，应用前可预览所有移动计划。</string>
+    <string name="onboarding_lyrics_queue_title">歌词与播放队列</string>
+    <string name="onboarding_lyrics_queue_summary">边听边看同步歌词，并自由调整播放队列顺序。</string>
+    <string name="onboarding_sound_title">均衡器与过渡工作室</string>
+    <string name="onboarding_sound_summary">使用均衡器塑造专属音色，用过渡工作室精调歌单曲目间的衔接效果。</string>
+    <string name="onboarding_navigation_widgets_title">导航快捷入口</string>
+    <string name="onboarding_home_preview">主页</string>
+    <string name="onboarding_welcome_summary">探索「正在播放」与「主页」。轻滑浏览音乐，发现让操控更顺手的手势。</string>
+    <string name="onboarding_preview_pending">%1$s 预览</string>
+    <string name="onboarding_slide_position">显示第 %1$d / %2$d 个预览</string>
+    <string name="onboarding_music_access">音乐访问权限</string>
+    <string name="onboarding_gradient_widget">渐变小组件</string>
+</resources>

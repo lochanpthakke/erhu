@@ -60,12 +60,6 @@ object ArtworkManager
 
 typealias ArtworkFetcher = ArtworkManager
 
-@Serializable
-@SerialName("com.lochanpthakke.empee3.navigation.AnimatedArtworkFetcher")
-object AnimatedArtworkFetcher
-
-typealias MotionArtworkManager = AnimatedArtworkFetcher
-
 /** Wi-Fi Transfer: receive music from a computer's browser over the local network. */
 @Serializable
 @SerialName("com.lochanpthakke.empee3.navigation.WifiTransfer")

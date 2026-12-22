@@ -572,16 +572,6 @@ private fun IntroductionContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
-            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xff212426)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(CommonR.string.onboarding_beta_title), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        stringResource(CommonR.string.onboarding_beta_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
         when (page) {
             IntroductionPage.WELCOME -> {

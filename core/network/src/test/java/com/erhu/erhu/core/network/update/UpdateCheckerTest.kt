@@ -34,7 +34,8 @@ class UpdateCheckerTest {
         override fun w(tag: String, message: String, throwable: Throwable?) = Unit
         override fun e(tag: String, message: String, throwable: Throwable?) = Unit
     }
-    private fun repo(api: Api, version: PublishedAppVersion? = null) = UpdateCheckerRepositoryImpl(api, logger, { version }) { 1000L }
+    private fun repo(api: Api, version: PublishedAppVersion? = null, includePrereleases: Boolean = false) =
+        UpdateCheckerRepositoryImpl(api, logger, { version }, includePrereleases = includePrereleases) { 1000L }
 
     @Test fun `numeric ordering prereleases prefixes and build metadata`() {
         fun compare(a: String, b: String) = UpdateVersion.parse(a)!!.compareTo(UpdateVersion.parse(b)!!)
@@ -131,9 +132,9 @@ class UpdateCheckerTest {
         val beta = release.copy(tagName = "v1.0.2-beta.1", prerelease = true, assets = listOf(apk, manifest))
         val api = Api().apply { answer = { Response.success(listOf(beta)) } }
         val old = InstalledAppVersion(installed.packageName,"1.0.3",4,installed.abis)
-        assertEquals(UpdateCheck.UpToDate,(repo(api,PublishedAppVersion(installed.packageName,"1.0.2",3)).checkForUpdates(old) as AppResult.Success).data)
+        assertEquals(UpdateCheck.UpToDate,(repo(api,PublishedAppVersion(installed.packageName,"1.0.2",3),includePrereleases=true).checkForUpdates(old) as AppResult.Success).data)
         api.answer = { Response.success(listOf(beta.copy(tagName="erhu-v1.0.4-beta.1"))) }
-        val available = (repo(api,PublishedAppVersion(installed.packageName,"1.0.4",5)).checkForUpdates(old) as AppResult.Success).data as UpdateCheck.Available
+        val available = (repo(api,PublishedAppVersion(installed.packageName,"1.0.4",5),includePrereleases=true).checkForUpdates(old) as AppResult.Success).data as UpdateCheck.Available
         assertEquals(5L,available.versionCode)
         assertEquals("1.0.4",available.versionName)
     }
@@ -141,9 +142,9 @@ class UpdateCheckerTest {
     @Test fun `stable policy excludes betas and ordering ignores drafts and API result order`() = runBlocking {
         val beta = release.copy(tagName="1.10.0-beta.1",prerelease=true)
         val api = Api().apply{answer={Response.success(listOf(release,beta,release.copy(tagName="99.0.0",draft=true)))}}
-        assertEquals(beta,(repo(api).checkForUpdates(installed) as AppResult.Success).data.let{it as UpdateCheck.Available}.release)
-        val stable = UpdateCheckerRepositoryImpl(api,logger,{null},includePrereleases=false)
-        assertEquals(release,((stable.checkForUpdates(installed) as AppResult.Success).data as UpdateCheck.Available).release)
+        assertEquals(release,(repo(api).checkForUpdates(installed) as AppResult.Success).data.let{it as UpdateCheck.Available}.release)
+        val betaChannel = UpdateCheckerRepositoryImpl(api,logger,{null},includePrereleases=true)
+        assertEquals(beta,((betaChannel.checkForUpdates(installed) as AppResult.Success).data as UpdateCheck.Available).release)
         api.answer={Response.success(emptyList())}
         assertTrue(repo(api).checkForUpdates(installed) is AppResult.Error)
     }

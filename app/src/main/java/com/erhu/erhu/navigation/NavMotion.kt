@@ -15,13 +15,13 @@ import com.erhu.erhu.core.designsystem.foundation.Motion
 
 /** Destinations pushed on top of another screen (they slide in from the end edge). */
 private fun NavDestination.isDetail(): Boolean =
-    hasRoute(AlbumDetail::class) ||
+    hasRoute(Songs::class) ||
+        hasRoute(AlbumDetail::class) ||
         hasRoute(RadioStationDetail::class) ||
         hasRoute(ArtistDetail::class) ||
         hasRoute(PlaylistDetail::class) ||
         hasRoute(SmartPlaylistDetail::class) ||
         hasRoute(SettingsCategory::class) ||
-        hasRoute(LibraryBuilder::class) ||
         hasRoute(RemoteBrowse::class) ||
         hasRoute(DriveBrowse::class)
 

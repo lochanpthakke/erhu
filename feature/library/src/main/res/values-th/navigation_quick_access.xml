@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">ทางลัดการนำทางด่วน</string>
+    <string name="navigation_quick_access_description">หน้าแรกจะอยู่ลำดับแรก แตะเลือกทางลัดอื่นได้สูงสุด 3 รายการตามลำดับที่ต้องการ แตะซ้ำเพื่อเอาออก</string>
+    <string name="navigation_quick_access_preview">ตัวอย่าง</string>
+</resources>

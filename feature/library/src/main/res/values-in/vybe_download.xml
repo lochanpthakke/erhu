@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Unduh model Vybe</string>
+    <string name="vybe_download_explanation">Erhu mengunduh model yang tepat dari GitHub (144 MB). Rekomendasi tetap di perangkat Anda. Ketentuan Penggunaan Google Gemma berlaku.</string>
+    <string name="vybe_download_installing">Memverifikasi dan memasang model Vybe…</string>
+    <string name="vybe_download_waiting">Menunggu jaringan atau mencoba mengunduh ulang…</string>
+    <string name="vybe_download_progress">Mengunduh Vybe: %1$s / 144,3 MB</string>
+    <string name="vybe_download_storage_error">Penyimpanan tidak cukup untuk memasang Vybe. Kosongkan minimal 400 MB lalu coba lagi. Unduhan sebagian tetap disimpan.</string>
+    <string name="vybe_download_network_error">Unduhan model terputus. Periksa koneksi Anda dan coba lagi; data yang sudah diunduh akan digunakan kembali.</string>
+    <string name="vybe_download_invalid_error">Model tidak cocok dengan rilis terverifikasi. Coba unduh lagi.</string>
+    <string name="vybe_download_missing_error">Model Vybe yang tepat tidak tersedia di rilis ini. Coba lagi nanti atau perbarui Erhu.</string>
+    <string name="vybe_download_install_error">Model tidak dapat dipasang. Silakan coba lagi.</string>
+</resources>

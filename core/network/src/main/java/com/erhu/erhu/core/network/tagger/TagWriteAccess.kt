@@ -61,7 +61,9 @@ class TagWriteAccessChecker
             }
             val missing =
                 uris.filter { uri ->
-                    context.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) !=
+                    uri.scheme == "content" &&
+                        uri.authority == MediaStore.AUTHORITY &&
+                        context.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) !=
                         PackageManager.PERMISSION_GRANTED
                 }
             if (missing.isEmpty()) return WriteAuthorization.Granted

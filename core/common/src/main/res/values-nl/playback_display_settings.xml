@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Scrollende tekst</string>
+    <string name="settings_marquee_song_titles">Nummertitels laten scrollen</string>
+    <string name="settings_marquee_album_titles">Albumtitels laten scrollen</string>
+    <string name="settings_marquee_artists">Artiestnamen laten scrollen</string>
+    <string name="settings_lyrics_title">Songteksten</string>
+    <string name="settings_auto_download_lyrics">Alle songteksten automatisch downloaden</string>
+    <string name="settings_auto_download_lyrics_summary">Downloadt en bewaart songteksten tijdens het afspelen. Indien uit, alleen wanneer je de songtekst opent.</string>
+</resources>

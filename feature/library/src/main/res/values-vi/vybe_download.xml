@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Tải mô hình Vybe</string>
+    <string name="vybe_download_explanation">Erhu sẽ tải đúng mô hình từ GitHub (144 MB). Mọi gợi ý đều xử lý ngay trên thiết bị. Áp dụng Điều khoản sử dụng Google Gemma.</string>
+    <string name="vybe_download_installing">Đang xác minh và cài đặt mô hình Vybe…</string>
+    <string name="vybe_download_waiting">Đang chờ mạng hoặc thử tải lại…</string>
+    <string name="vybe_download_progress">Đang tải Vybe: %1$s / 144,3 MB</string>
+    <string name="vybe_download_storage_error">Không đủ dung lượng để cài Vybe. Hãy giải phóng ít nhất 400 MB rồi thử lại. Phần đã tải vẫn được giữ nguyên.</string>
+    <string name="vybe_download_network_error">Quá trình tải mô hình bị gián đoạn. Kiểm tra kết nối và thử lại; dữ liệu đã tải sẽ được tiếp tục.</string>
+    <string name="vybe_download_invalid_error">Mô hình không khớp với bản phát hành đã xác minh. Hãy thử tải lại.</string>
+    <string name="vybe_download_missing_error">Mô hình Vybe tương ứng không có trong bản phát hành này. Hãy thử lại sau hoặc cập nhật Erhu.</string>
+    <string name="vybe_download_install_error">Không thể cài đặt mô hình. Vui lòng thử lại.</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Инструменты для настройки и исправления</string>
+    <string name="onboarding_tools_summary">Они находятся в боковом меню приложения.</string>
+    <string name="onboarding_artwork_summary">Находите обложки альбомов и фото исполнителей, проверяйте и применяйте выбор.</string>
+    <string name="onboarding_tags_summary">Исправляйте неполные теги и проверяйте совпадения перед обновлением файлов.</string>
+    <string name="onboarding_builder_summary">Упорядочивайте музыку по папкам на основе тегов. Проверяйте переносы перед применением.</string>
+    <string name="onboarding_lyrics_queue_title">Тексты и очередь</string>
+    <string name="onboarding_lyrics_queue_summary">Следите за текстом во время прослушивания и управляйте порядком треков в очереди.</string>
+    <string name="onboarding_sound_title">Эквалайзер и Студия переходов</string>
+    <string name="onboarding_sound_summary">Настраивайте звучание с помощью эквалайзера и оттачивайте плавные переходы треков в Студии переходов.</string>
+    <string name="onboarding_navigation_widgets_title">Быстрый доступ навигации</string>
+    <string name="onboarding_home_preview">Главная</string>
+    <string name="onboarding_welcome_summary">Изучите «Сейчас играет» и «Главную». Свайпайте по трекам и используйте удобные жесты.</string>
+    <string name="onboarding_preview_pending">Предпросмотр: %1$s</string>
+    <string name="onboarding_slide_position">Показать предпросмотр %1$d из %2$d</string>
+    <string name="onboarding_music_access">Доступ к музыке</string>
+    <string name="onboarding_gradient_widget">Градиентный виджет</string>
+</resources>

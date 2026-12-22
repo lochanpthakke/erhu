@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Truy cập nhanh điều hướng</string>
+    <string name="navigation_quick_access_description">Trang chủ luôn ở đầu tiên. Chạm tối đa ba lối tắt khác theo thứ tự mong muốn. Chạm lại để bỏ.</string>
+    <string name="navigation_quick_access_preview">Xem trước</string>
+</resources>

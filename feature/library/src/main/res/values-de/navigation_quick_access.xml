@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Navigations-Schnellzugriff</string>
+    <string name="navigation_quick_access_description">Start bleibt zuerst. Tippe bis zu drei weitere Verknüpfungen in deiner gewünschten Reihenfolge an. Erneut tippen entfernt sie.</string>
+    <string name="navigation_quick_access_preview">Vorschau</string>
+</resources>

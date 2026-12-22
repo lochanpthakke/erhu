@@ -162,12 +162,43 @@ class MusicPlaybackService : MediaLibraryService() {
         if (intent?.action != ACTION_WIDGET_PLAY) return super.onStartCommand(intent, flags, startId)
         val session = mediaLibrarySession
         if (session == null || player.mediaItemCount == 0) {
+            // Started via startForegroundService(): satisfy Android's foreground contract before stopping.
+            ensureMinimalForeground()
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
         }
         ensurePlaybackForeground()
         playbackController.play()
         return START_STICKY
+    }
+
+    /** Minimal foreground promotion when a widget play intent arrives after the queue was emptied. */
+    private fun ensureMinimalForeground() {
+        val channel = androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(
+            android.app.NotificationChannel(
+                channel,
+                getString(androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID),
+                android.app.NotificationManager.IMPORTANCE_LOW,
+            ),
+        )
+        val notification =
+            androidx.core.app.NotificationCompat
+                .Builder(this, channel)
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .build()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+                notification,
+                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+        } else {
+            startForeground(androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification)
+        }
     }
 
     /** Promote before requesting audio focus, including cold-start Android Auto commands. */

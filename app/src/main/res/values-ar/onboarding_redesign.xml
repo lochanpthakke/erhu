@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">أدوات للتحسين والإصلاح</string>
+    <string name="onboarding_tools_summary">اعثر عليها في الشريط الجانبي للتطبيق.</string>
+    <string name="onboarding_artwork_summary">ابحث عن أغلفة الألبومات وصور الفنانين، ثم راجع اختياراتك وطبّقها.</string>
+    <string name="onboarding_tags_summary">أصلح الوسوم غير المكتملة وراجع المطابقات قبل تحديث ملفات الموسيقى.</string>
+    <string name="onboarding_builder_summary">نظّم موسيقاك في مجلدات باستخدام وسومها. راجع النقل المقترح قبل تطبيقه.</string>
+    <string name="onboarding_lyrics_queue_title">الكلمات وقائمة الانتظار</string>
+    <string name="onboarding_lyrics_queue_summary">تابع الكلمات أثناء الاستماع، ورتّب ما سيُشغّل تاليًا في قائمة الانتظار.</string>
+    <string name="onboarding_sound_title">المعادل واستوديو الانتقالات</string>
+    <string name="onboarding_sound_summary">اضبط الصوت باستخدام المعادل، واستخدم استوديو الانتقالات لتنعيم الانتقال بين أغاني قوائم التشغيل.</string>
+    <string name="onboarding_navigation_widgets_title">الوصول السريع للتنقل</string>
+    <string name="onboarding_home_preview">الرئيسية</string>
+    <string name="onboarding_welcome_summary">استكشف «قيد التشغيل» و«الرئيسية». اسحب للتنقل في موسيقاك واكتشف الإيماءات التي تبقيها قريبة.</string>
+    <string name="onboarding_preview_pending">معاينة %1$s</string>
+    <string name="onboarding_slide_position">عرض المعاينة %1$d من %2$d</string>
+    <string name="onboarding_music_access">الوصول إلى الموسيقى</string>
+    <string name="onboarding_gradient_widget">أداة متدرجة</string>
+</resources>

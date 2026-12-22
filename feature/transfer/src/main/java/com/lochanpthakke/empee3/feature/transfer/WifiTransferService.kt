@@ -122,7 +122,11 @@ class WifiTransferService : Service() {
     }
 
     private fun notify(notification: Notification) {
-        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+        try {
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Notification permission may have been revoked; keep transfer running cleanly.
+        }
     }
 
     private fun notification(
@@ -173,7 +177,12 @@ class WifiTransferService : Service() {
         fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, WifiTransferService::class.java))
 
         fun stop(context: Context) {
-            context.startService(Intent(context, WifiTransferService::class.java).setAction(ACTION_STOP))
+            val stopIntent = Intent(context, WifiTransferService::class.java).setAction(ACTION_STOP)
+            try {
+                context.startService(stopIntent)
+            } catch (_: IllegalStateException) {
+                context.stopService(Intent(context, WifiTransferService::class.java))
+            }
         }
     }
 }

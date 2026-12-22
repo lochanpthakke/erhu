@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_quick_actions">クイックアクション</string>
+    <string name="artwork_fetch_missing_covers">不足しているカバーを取得</string>
+    <string name="artwork_fetch_missing_photos">不足しているアーティスト写真を取得</string>
+    <string name="artwork_fetch_missing_summary">画像のない項目を見つけ、最初の候補を検索します。</string>
+    <string name="artwork_missing_none">不足しているアートワークは見つかりませんでした。</string>
+    <string name="artwork_missing_scan_failed">不足しているアートワークのスキャンに失敗しました。もう一度お試しください。</string>
+    <string name="artwork_lookup_selected">選択済み</string>
+    <string name="artwork_cd_fetch">%1$s のアートワークを取得</string>
+</resources>

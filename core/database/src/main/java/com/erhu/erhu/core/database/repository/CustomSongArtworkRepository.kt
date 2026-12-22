@@ -2,6 +2,7 @@ package com.erhu.erhu.core.database.repository
 
 import com.erhu.erhu.core.database.dao.CustomSongArtworkDao
 import com.erhu.erhu.core.database.entity.CustomSongArtworkEntity
+import com.erhu.erhu.core.model.CustomSongArtwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -15,16 +16,25 @@ interface CustomSongArtworkRepository {
     suspend fun setCustomArtwork(
         songId: Long,
         inputStream: InputStream,
-    ): CustomSongArtworkEntity
+    ): CustomSongArtwork
 
     suspend fun removeCustomArtwork(songId: Long)
 
-    fun observeCustomArtwork(songId: Long): Flow<CustomSongArtworkEntity?>
+    fun observeCustomArtwork(songId: Long): Flow<CustomSongArtwork?>
 
-    suspend fun getCustomArtwork(songId: Long): CustomSongArtworkEntity?
+    suspend fun getCustomArtwork(songId: Long): CustomSongArtwork?
 
-    fun observeAllCustomArtwork(): Flow<Map<Long, CustomSongArtworkEntity>>
+    fun observeAllCustomArtwork(): Flow<Map<Long, CustomSongArtwork>>
 }
+
+private fun CustomSongArtworkEntity.toDomainModel(): CustomSongArtwork =
+    CustomSongArtwork(
+        songId = songId,
+        filePath = filePath,
+        mimeType = mimeType,
+        isAnimated = isAnimated,
+        updatedAtEpochMs = updatedAtEpochMs,
+    )
 
 @Singleton
 class CustomSongArtworkRepositoryImpl
@@ -37,7 +47,7 @@ class CustomSongArtworkRepositoryImpl
         override suspend fun setCustomArtwork(
             songId: Long,
             inputStream: InputStream,
-        ): CustomSongArtworkEntity =
+        ): CustomSongArtwork =
             withContext(Dispatchers.IO) {
                 val now = timeSource.now()
                 val result = store.save(songId, inputStream, now)
@@ -50,7 +60,7 @@ class CustomSongArtworkRepositoryImpl
                         updatedAtEpochMs = now,
                     )
                 dao.upsert(entity)
-                entity
+                entity.toDomainModel()
             }
 
         override suspend fun removeCustomArtwork(songId: Long) =
@@ -63,11 +73,12 @@ class CustomSongArtworkRepositoryImpl
                 store.deleteExistingForSong(songId)
             }
 
-        override fun observeCustomArtwork(songId: Long): Flow<CustomSongArtworkEntity?> =
-            dao.observeCustomArtwork(songId).distinctUntilChanged()
+        override fun observeCustomArtwork(songId: Long): Flow<CustomSongArtwork?> =
+            dao.observeCustomArtwork(songId).map { it?.toDomainModel() }.distinctUntilChanged()
 
-        override suspend fun getCustomArtwork(songId: Long): CustomSongArtworkEntity? = dao.getCustomArtwork(songId)
+        override suspend fun getCustomArtwork(songId: Long): CustomSongArtwork? =
+            dao.getCustomArtwork(songId)?.toDomainModel()
 
-        override fun observeAllCustomArtwork(): Flow<Map<Long, CustomSongArtworkEntity>> =
-            dao.observeAllCustomArtwork().map { list -> list.associateBy { it.songId } }.distinctUntilChanged()
+        override fun observeAllCustomArtwork(): Flow<Map<Long, CustomSongArtwork>> =
+            dao.observeAllCustomArtwork().map { list -> list.associate { it.songId to it.toDomainModel() } }.distinctUntilChanged()
     }

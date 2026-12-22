@@ -515,7 +515,7 @@
     <string name="update_install_settings_unavailable">Los ajustes de instalación de Android no están disponibles en este dispositivo.</string>
     <string name="update_panel_title">Buscador de actualizaciones de la app</string>
     <string name="update_current_version">Versión actual: %1$s (%2$s)</string>
-    <string name="update_release_channel">Lanzamientos de GitHub (incluida beta) · Comprobación automática mensual</string>
+    <string name="update_release_channel">Lanzamientos de GitHub · Comprobación automática mensual</string>
     <string name="update_checking_github">Consultando GitHub…</string>
     <string name="update_up_to_date">Tienes la última versión.</string>
     <string name="update_new_version">Nueva versión: %1$s</string>

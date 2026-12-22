@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Ferramentas para refinar e reparar</string>
+    <string name="onboarding_tools_summary">Encontre-as na barra lateral do app.</string>
+    <string name="onboarding_artwork_summary">Encontre capas de álbuns e fotos de artistas, revise e aplique suas escolhas.</string>
+    <string name="onboarding_tags_summary">Repare tags incompletas e revise as correspondências antes de atualizar seus arquivos.</string>
+    <string name="onboarding_builder_summary">Organize sua música em pastas usando as tags. Revise as alterações antes de aplicá-las.</string>
+    <string name="onboarding_lyrics_queue_title">Letras e fila</string>
+    <string name="onboarding_lyrics_queue_summary">Acompanhe as letras enquanto ouve e organize o que toca a seguir na fila.</string>
+    <string name="onboarding_sound_title">Equalizador e Estúdio de Transições</string>
+    <string name="onboarding_sound_summary">Molde seu som com o equalizador. Use o Estúdio de Transições para ajustar a passagem entre faixas.</string>
+    <string name="onboarding_navigation_widgets_title">Acesso rápido de navegação</string>
+    <string name="onboarding_home_preview">Início</string>
+    <string name="onboarding_welcome_summary">Explore Tocando Agora e Início. Deslize pela sua música e descubra gestos práticos.</string>
+    <string name="onboarding_preview_pending">Prévia de %1$s</string>
+    <string name="onboarding_slide_position">Mostrar prévia %1$d de %2$d</string>
+    <string name="onboarding_music_access">Acesso à música</string>
+    <string name="onboarding_gradient_widget">Widget gradiente</string>
+</resources>

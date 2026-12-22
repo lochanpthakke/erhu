@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Piese</string>
+    <string name="songs_browser_genre">Gen</string>
+    <string name="songs_browser_mood">Stare</string>
+    <string name="songs_browser_all_genres">Toate genurile</string>
+    <string name="songs_browser_untagged">Fără etichetă</string>
+    <string name="songs_browser_all_moods">Toate stările</string>
+    <string name="songs_browser_title_asc">Titlu · A–Z</string>
+    <string name="songs_browser_title_desc">Titlu · Z–A</string>
+    <string name="songs_browser_added">Adăugate recent</string>
+    <string name="songs_browser_played">Redate recent</string>
+    <string name="songs_browser_artist">Artist · A–Z</string>
+    <string name="songs_browser_album">Album · A–Z</string>
+    <string name="songs_browser_most_played">Cele mai redate</string>
+    <string name="songs_browser_chill">Relaxant</string>
+    <string name="songs_browser_high_energy">Energie ridicată</string>
+    <string name="songs_browser_late_night">Noapte târzie</string>
+    <string name="songs_browser_feel_good">Bine dispus</string>
+    <string name="songs_browser_party">Petrecere</string>
+    <string name="songs_browser_love">De dragoste</string>
+    <string name="songs_browser_sad">Trist și reflexiv</string>
+    <string name="songs_browser_dark">Întunecat</string>
+    <string name="songs_browser_focus">Concentrare</string>
+    <string name="songs_browser_throwback">Nostalgie</string>
+    <string name="songs_browser_sort">Sortează piesele</string>
+    <string name="songs_browser_search">Caută piese</string>
+    <string name="songs_browser_clear">Șterge filtrele</string>
+    <string name="songs_browser_no_matches">Nicio piesă nu corespunde filtrelor.</string>
+    <string name="songs_browser_empty">Încă nu există piese în bibliotecă.</string>
+    <string name="songs_browser_error">Nu s-au putut încărca piesele sau filtrele salvate.</string>
+    <string name="songs_browser_retry">Reîncearcă</string>
+    <string name="songs_browser_save_error">Nu s-a putut salva selecția sau citi data adăugării. Încearcă din nou.</string>
+</resources>

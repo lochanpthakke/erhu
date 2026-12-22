@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Скачать модель Vybe</string>
+    <string name="vybe_download_explanation">Erhu загрузит нужную модель с GitHub (144 МБ). Рекомендации работают локально на устройстве. Действуют условия использования Google Gemma.</string>
+    <string name="vybe_download_installing">Проверка и установка модели Vybe…</string>
+    <string name="vybe_download_waiting">Ожидание сети или повтор загрузки…</string>
+    <string name="vybe_download_progress">Загрузка Vybe: %1$s / 144,3 МБ</string>
+    <string name="vybe_download_storage_error">Недостаточно памяти для установки Vybe. Освободите минимум 400 МБ и повторите попытку. Загруженная часть сохранится.</string>
+    <string name="vybe_download_network_error">Загрузка модели прервана. Проверьте подключение и повторите попытку; скачанная часть будет использована.</string>
+    <string name="vybe_download_invalid_error">Модель не прошла проверку целостности. Попробуйте скачать её снова.</string>
+    <string name="vybe_download_missing_error">Нужная модель Vybe недоступна в этом релизе. Повторите позже или обновите Erhu.</string>
+    <string name="vybe_download_install_error">Не удалось установить модель. Попробуйте ещё раз.</string>
+</resources>

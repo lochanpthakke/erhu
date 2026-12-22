@@ -515,7 +515,7 @@
     <string name="update_install_settings_unavailable">Android yükleme ayarları bu cihazda kullanılamıyor.</string>
     <string name="update_panel_title">Uygulama Güncelleme Denetleyicisi</string>
     <string name="update_current_version">Geçerli Sürüm: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Sürümleri (beta dahil) · Aylık otomatik denetim</string>
+    <string name="update_release_channel">GitHub Sürümleri · Aylık otomatik denetim</string>
     <string name="update_checking_github">GitHub denetleniyor…</string>
     <string name="update_up_to_date">En güncel sürümü kullanıyorsunuz.</string>
     <string name="update_new_version">Yeni sürüm: %1$s</string>

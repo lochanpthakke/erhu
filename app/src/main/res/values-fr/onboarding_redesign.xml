@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Outils pour affiner et réparer</string>
+    <string name="onboarding_tools_summary">Retrouvez-les dans le menu latéral de l\'application.</string>
+    <string name="onboarding_artwork_summary">Trouvez des pochettes d\'albums et photos d\'artistes, vérifiez et appliquez vos choix.</string>
+    <string name="onboarding_tags_summary">Réparez les tags incomplets et vérifiez les correspondances avant de modifier vos fichiers.</string>
+    <string name="onboarding_builder_summary">Organisez votre musique en dossiers selon ses tags. Vérifiez les déplacements avant de les appliquer.</string>
+    <string name="onboarding_lyrics_queue_title">Paroles et file d\'attente</string>
+    <string name="onboarding_lyrics_queue_summary">Suivez les paroles pendant l\'écoute et organisez les prochains titres de votre file.</string>
+    <string name="onboarding_sound_title">Égaliseur et Studio de transitions</string>
+    <string name="onboarding_sound_summary">Façonnez votre son avec l\'égaliseur et affinez les enchaînements de vos playlists dans le Studio de transitions.</string>
+    <string name="onboarding_navigation_widgets_title">Accès rapide de navigation</string>
+    <string name="onboarding_home_preview">Accueil</string>
+    <string name="onboarding_welcome_summary">Explorez Lecture en cours et Accueil. Parcourez votre musique par gestes simples.</string>
+    <string name="onboarding_preview_pending">Aperçu de %1$s</string>
+    <string name="onboarding_slide_position">Afficher l\'aperçu %1$d sur %2$d</string>
+    <string name="onboarding_music_access">Accès à la musique</string>
+    <string name="onboarding_gradient_widget">Widget dégradé</string>
+</resources>

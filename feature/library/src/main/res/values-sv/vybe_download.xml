@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Ladda ner Vybe-modell</string>
+    <string name="vybe_download_explanation">Erhu laddar ner rätt modell från GitHub (144 MB). Rekommendationer stannar på din enhet. Google Gemmas användarvillkor gäller.</string>
+    <string name="vybe_download_installing">Verifierar och installerar Vybe-modellen…</string>
+    <string name="vybe_download_waiting">Väntar på nätverk eller försöker ladda ner igen…</string>
+    <string name="vybe_download_progress">Laddar ner Vybe: %1$s / 144,3 MB</string>
+    <string name="vybe_download_storage_error">Otillräckligt lagringsutrymme för Vybe. Frigör minst 400 MB och försök igen. Din påbörjade nedladdning sparas.</string>
+    <string name="vybe_download_network_error">Nedladdningen av modellen avbröts. Kontrollera anslutningen och försök igen; redan hämtade data återanvänds.</string>
+    <string name="vybe_download_invalid_error">Modellen matchade inte den verifierade versionen. Försök ladda ner den igen.</string>
+    <string name="vybe_download_missing_error">Den exakta Vybe-modellen finns inte i den här versionen. Försök senare eller uppdatera Erhu.</string>
+    <string name="vybe_download_install_error">Modellen kunde inte installeras. Försök igen.</string>
+</resources>

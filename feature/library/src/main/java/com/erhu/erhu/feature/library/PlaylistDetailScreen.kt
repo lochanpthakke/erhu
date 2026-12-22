@@ -1,5 +1,14 @@
 package com.erhu.erhu.feature.library
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +24,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -37,10 +49,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -119,6 +133,19 @@ fun PlaylistDetailScreen(
     val handleEnd = with(density) { (Spacing.screenGutter + ArtworkSize.list).toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var confirmDelete by remember { mutableStateOf(false) }
+    var isSearching by rememberSaveable(playlistId) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(playlistId) { mutableStateOf("") }
+    var pickedCoverUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val coverPicker =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+        ) { uri: android.net.Uri? ->
+            if (uri != null) pickedCoverUri = uri
+        }
+    androidx.activity.compose.BackHandler(enabled = isSearching) {
+        isSearching = false
+        searchQuery = ""
+    }
     var songsForPlaylist by remember { mutableStateOf<List<Song>?>(null) }
     var songForFixTags by remember { mutableStateOf<Song?>(null) }
     var songForViewMetadata by remember { mutableStateOf<Song?>(null) }
@@ -167,18 +194,70 @@ fun PlaylistDetailScreen(
 
     AppScaffold(
         topBar = {
-            OverlayHeader(
-                navigation = TopBarNavigation.Detail(onBack),
-                actions = {
-                    playlist?.takeIf { it.id == playlistId }?.let {
-                        PlaylistMenu(
-                            songs = songs,
-                            onEdit = { showEditor = true },
-                            onDelete = { confirmDelete = true },
+            AnimatedContent(
+                targetState = isSearching,
+                transitionSpec = {
+                    val motion = com.erhu.erhu.core.designsystem.foundation.Motion
+                    if (targetState) {
+                        ContentTransform(
+                            targetContentEnter =
+                                fadeIn(motion.fade(motion.CONTENT)) +
+                                    scaleIn(
+                                        tween(motion.CONTENT, easing = motion.Decelerate),
+                                        initialScale = 0.94f,
+                                        transformOrigin = TransformOrigin(1f, 0.5f),
+                                    ) +
+                                    slideInHorizontally(tween(motion.CONTENT, easing = motion.Decelerate)) { it / 6 },
+                            initialContentExit = fadeOut(motion.fade(motion.MICRO)),
+                            sizeTransform = null,
+                        )
+                    } else {
+                        ContentTransform(
+                            targetContentEnter = fadeIn(motion.fade(motion.CONTENT, delayMillis = motion.MICRO / 2)),
+                            initialContentExit =
+                                fadeOut(motion.fade(motion.MICRO)) +
+                                    scaleOut(
+                                        motion.fade(motion.MICRO),
+                                        targetScale = 0.94f,
+                                        transformOrigin = TransformOrigin(1f, 0.5f),
+                                    ),
+                            sizeTransform = null,
                         )
                     }
                 },
-            )
+                label = "playlistSearchBar",
+            ) { searching ->
+                if (searching) {
+                    SearchHeader(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        onClose = {
+                            isSearching = false
+                            searchQuery = ""
+                        },
+                    )
+                } else {
+                    OverlayHeader(
+                        navigation = TopBarNavigation.Detail(onBack),
+                        actions = {
+                            playlist?.takeIf { it.id == playlistId }?.let {
+                                IconButton(onClick = { isSearching = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = stringResource(R.string.songs_browser_search),
+                                    )
+                                }
+                                PlaylistMenu(
+                                    songs = songs,
+                                    onChangeCover = { coverPicker.launch("image/*") },
+                                    onEdit = { showEditor = true },
+                                    onDelete = { confirmDelete = true },
+                                )
+                            }
+                        },
+                    )
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier,
@@ -186,29 +265,64 @@ fun PlaylistDetailScreen(
         // Shown once the playlist has loaded (it is never null for long: Room answers within a frame).
         val current = playlist?.takeIf { it.id == playlistId } ?: return@AppScaffold
         val scroll = innerPadding.forScrollingContent(topOverlay = true)
+        val filteredEntries =
+            remember(reorder.entries, isSearching, searchQuery) {
+                val trimmed = searchQuery.trim()
+                if (!isSearching || trimmed.isEmpty()) {
+                    null
+                } else {
+                    val prepared = com.erhu.erhu.core.common.util.SearchNormalizer.prepareQuery(trimmed)
+                    reorder.entries.mapIndexedNotNull { index, entry ->
+                        val s = entry.song
+                        val matched =
+                            com.erhu.erhu.core.common.util.SearchNormalizer.score(
+                                com.erhu.erhu.core.common.util.SearchNormalizer.index(s.title),
+                                prepared,
+                            ) > 0 ||
+                                com.erhu.erhu.core.common.util.SearchNormalizer.score(
+                                    com.erhu.erhu.core.common.util.SearchNormalizer.index(s.artist),
+                                    prepared,
+                                ) > 0 ||
+                                com.erhu.erhu.core.common.util.SearchNormalizer.score(
+                                    com.erhu.erhu.core.common.util.SearchNormalizer.index(s.album),
+                                    prepared,
+                                ) > 0
+                        if (matched) index to entry else null
+                    }
+                }
+            }
         Box(Modifier.fillMaxSize().padding(scroll.container)) {
             LazyColumn(
                 state = reorder.listState,
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .playlistReorderGestures(reorder, handleStart, handleEnd, rtl),
+                        .then(
+                            if (filteredEntries == null) {
+                                Modifier.playlistReorderGestures(reorder, handleStart, handleEnd, rtl)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 contentPadding = PaddingValues(top = scroll.contentTop, bottom = Spacing.lg + scroll.contentBottom),
             ) {
-                item(key = "header") {
-                    PlaylistHeader(
-                        playlist = current,
-                        songs = songs,
-                        onPlay = { viewModel.playOpenPlaylist() },
-                        onShuffle = { viewModel.shuffleOpenPlaylist() },
-                    )
-                }
-                item(key = "transitions") {
-                    TransitionStudioRow(CollectionRef.playlist(playlistId), transitionsViewModel, onOpen = {
-                        studioPair = null
-                        showStudio =
-                            true
-                    })
+                if (filteredEntries == null) {
+                    item(key = "header") {
+                        PlaylistHeader(
+                            playlist = current,
+                            songs = songs,
+                            onCoverClick = { coverPicker.launch("image/*") },
+                            onPlay = { viewModel.playOpenPlaylist() },
+                            onShuffle = { viewModel.shuffleOpenPlaylist() },
+                        )
+                    }
+                    item(key = "transitions") {
+                        TransitionStudioRow(CollectionRef.playlist(playlistId), transitionsViewModel, onOpen = {
+                            studioPair = null
+                            showStudio =
+                                true
+                        })
+                    }
                 }
                 if (songs.isEmpty()) {
                     item(key = "empty") {
@@ -216,6 +330,26 @@ fun PlaylistDetailScreen(
                             message = stringResource(CommonR.string.playlist_empty),
                             modifier = Modifier.padding(top = Spacing.xl),
                         )
+                    }
+                } else if (filteredEntries != null) {
+                    if (filteredEntries.isEmpty()) {
+                        item(key = "search_empty") {
+                            EmptyState(
+                                message = stringResource(R.string.songs_browser_no_matches),
+                                modifier = Modifier.padding(top = Spacing.xl),
+                            )
+                        }
+                    } else {
+                        items(filteredEntries, key = { (_, entry) -> entry.position }) { (originalIndex, entry) ->
+                            LibrarySongRow(
+                                song = entry.song,
+                                isCurrent = entry.song.id == currentSongId,
+                                onClick = { viewModel.playOpenPlaylist(originalIndex) },
+                                actions = actions,
+                                onRemoveFromPlaylist = { viewModel.removeSongFromOpenPlaylist(entry.song) },
+                                leadingContent = { PlaylistTrackNumber(reorder, originalIndex) },
+                            )
+                        }
                     }
                 } else {
                     // Permanent entry identities survive reordering, including duplicate songs.
@@ -225,6 +359,17 @@ fun PlaylistDetailScreen(
                 }
             }
             PlaylistDragOverlay(reorder, renderEntry)
+        }
+
+        pickedCoverUri?.let { uri ->
+            SquareCropDialog(
+                imageUri = uri,
+                onDismiss = { pickedCoverUri = null },
+                onCropped = { bytes, _ ->
+                    viewModel.setOpenPlaylistArtwork(bytes)
+                    pickedCoverUri = null
+                },
+            )
         }
 
         if (showEditor) {
@@ -310,6 +455,7 @@ fun PlaylistDetailScreen(
 private fun PlaylistHeader(
     playlist: Playlist,
     songs: List<Song>,
+    onCoverClick: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
 ) {
@@ -327,7 +473,8 @@ private fun PlaylistHeader(
                     .widthIn(max = ArtworkSize.heroMax)
                     .fillMaxWidth(COVER_WIDTH_FRACTION)
                     .aspectRatio(1f)
-                    .clip(Radius.largeShape),
+                    .clip(Radius.largeShape)
+                    .clickable(onClick = onCoverClick),
         )
         Spacer(modifier = Modifier.height(Spacing.lg))
         Text(
@@ -401,6 +548,7 @@ private fun PlaylistActions(
 @Composable
 private fun PlaylistMenu(
     songs: List<Song>,
+    onChangeCover: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -416,6 +564,14 @@ private fun PlaylistMenu(
             albumMotionPilot = true,
         ) {
             com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(songs, "Download playlist") { expanded = false }
+            GlassMenuItem(
+                icon = androidx.compose.material.icons.Icons.Default.Image,
+                text = { Text(stringResource(CommonR.string.playlist_choose_image)) },
+                onClick = {
+                    expanded = false
+                    onChangeCover()
+                },
+            )
             GlassMenuItem(
                 icon = Icons.Default.Edit,
                 text = { Text(stringResource(CommonR.string.playlist_edit)) },

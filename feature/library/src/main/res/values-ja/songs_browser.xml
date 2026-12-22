@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">曲</string>
+    <string name="songs_browser_genre">ジャンル</string>
+    <string name="songs_browser_mood">ムード</string>
+    <string name="songs_browser_all_genres">すべてのジャンル</string>
+    <string name="songs_browser_untagged">タグなし</string>
+    <string name="songs_browser_all_moods">すべてのムード</string>
+    <string name="songs_browser_title_asc">タイトル · A–Z</string>
+    <string name="songs_browser_title_desc">タイトル · Z–A</string>
+    <string name="songs_browser_added">最近追加</string>
+    <string name="songs_browser_played">最近再生</string>
+    <string name="songs_browser_artist">アーティスト · A–Z</string>
+    <string name="songs_browser_album">アルバム · A–Z</string>
+    <string name="songs_browser_most_played">よく再生する曲</string>
+    <string name="songs_browser_chill">チル</string>
+    <string name="songs_browser_high_energy">ハイエナジー</string>
+    <string name="songs_browser_late_night">深夜</string>
+    <string name="songs_browser_feel_good">ハッピー</string>
+    <string name="songs_browser_party">パーティー</string>
+    <string name="songs_browser_love">ラブソング</string>
+    <string name="songs_browser_sad">切ない・内省的</string>
+    <string name="songs_browser_dark">ダーク</string>
+    <string name="songs_browser_focus">集中</string>
+    <string name="songs_browser_throwback">懐メロ</string>
+    <string name="songs_browser_sort">曲を並べ替え</string>
+    <string name="songs_browser_search">曲を検索</string>
+    <string name="songs_browser_clear">フィルターをクリア</string>
+    <string name="songs_browser_no_matches">条件に一致する曲はありません。</string>
+    <string name="songs_browser_empty">ライブラリにまだ曲がありません。</string>
+    <string name="songs_browser_error">曲または保存済みフィルターを読み込めませんでした。</string>
+    <string name="songs_browser_retry">再試行</string>
+    <string name="songs_browser_save_error">選択の保存または追加日時の読み込みができませんでした。もう一度お試しください。</string>
+</resources>

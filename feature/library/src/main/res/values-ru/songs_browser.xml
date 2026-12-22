@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Треки</string>
+    <string name="songs_browser_genre">Жанр</string>
+    <string name="songs_browser_mood">Настроение</string>
+    <string name="songs_browser_all_genres">Все жанры</string>
+    <string name="songs_browser_untagged">Без тега</string>
+    <string name="songs_browser_all_moods">Все настроения</string>
+    <string name="songs_browser_title_asc">Название · А–Я</string>
+    <string name="songs_browser_title_desc">Название · Я–А</string>
+    <string name="songs_browser_added">Недавно добавленные</string>
+    <string name="songs_browser_played">Недавно прослушанные</string>
+    <string name="songs_browser_artist">Исполнитель · А–Я</string>
+    <string name="songs_browser_album">Альбом · А–Я</string>
+    <string name="songs_browser_most_played">Часто слушаемые</string>
+    <string name="songs_browser_chill">Спокойная</string>
+    <string name="songs_browser_high_energy">Энергичная</string>
+    <string name="songs_browser_late_night">Ночная</string>
+    <string name="songs_browser_feel_good">Позитивная</string>
+    <string name="songs_browser_party">Вечеринка</string>
+    <string name="songs_browser_love">О любви</string>
+    <string name="songs_browser_sad">Грустная и задумчивая</string>
+    <string name="songs_browser_dark">Мрачная</string>
+    <string name="songs_browser_focus">Фокус</string>
+    <string name="songs_browser_throwback">Ностальгия</string>
+    <string name="songs_browser_sort">Сортировать треки</string>
+    <string name="songs_browser_search">Поиск треков</string>
+    <string name="songs_browser_clear">Сбросить фильтры</string>
+    <string name="songs_browser_no_matches">Нет треков, соответствующих фильтрам.</string>
+    <string name="songs_browser_empty">В библиотеке пока нет треков.</string>
+    <string name="songs_browser_error">Не удалось загрузить треки или сохранённые фильтры.</string>
+    <string name="songs_browser_retry">Повторить</string>
+    <string name="songs_browser_save_error">Не удалось сохранить выбор или прочитать дату добавления. Попробуйте снова.</string>
+</resources>

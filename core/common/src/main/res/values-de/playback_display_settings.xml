@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Lauftext</string>
+    <string name="settings_marquee_song_titles">Songtitel durchlaufen lassen</string>
+    <string name="settings_marquee_album_titles">Albumtitel durchlaufen lassen</string>
+    <string name="settings_marquee_artists">Künstlernamen durchlaufen lassen</string>
+    <string name="settings_lyrics_title">Songtexte</string>
+    <string name="settings_auto_download_lyrics">Alle Songtexte automatisch herunterladen</string>
+    <string name="settings_auto_download_lyrics_summary">Lädt und speichert Songtexte beim Abspielen. Wenn deaktiviert, werden sie erst beim Öffnen der Textansicht geladen.</string>
+</resources>

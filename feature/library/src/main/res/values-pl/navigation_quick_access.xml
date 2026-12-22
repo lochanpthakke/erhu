@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Szybki dostęp nawigacji</string>
+    <string name="navigation_quick_access_description">Główna zostaje pierwsza. Wybierz maksymalnie trzy inne skróty w wybranej kolejności. Dotknij ponownie, aby usunąć.</string>
+    <string name="navigation_quick_access_preview">Podgląd</string>
+</resources>

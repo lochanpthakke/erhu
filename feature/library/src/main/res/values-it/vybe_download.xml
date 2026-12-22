@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Scarica modello Vybe</string>
+    <string name="vybe_download_explanation">Erhu scarica il modello corretto da GitHub (144 MB). I suggerimenti restano sul dispositivo. Si applicano i Termini di utilizzo di Google Gemma.</string>
+    <string name="vybe_download_installing">Verifica e installazione del modello Vybe…</string>
+    <string name="vybe_download_waiting">In attesa di rete o nuovo tentativo di download…</string>
+    <string name="vybe_download_progress">Download di Vybe: %1$s / 144,3 MB</string>
+    <string name="vybe_download_storage_error">Spazio insufficiente per installare Vybe. Libera almeno 400 MB e riprova. Il download parziale viene conservato.</string>
+    <string name="vybe_download_network_error">Il download del modello è stato interrotto. Controlla la connessione e riprova; i dati già scaricati verranno riutilizzati.</string>
+    <string name="vybe_download_invalid_error">Il modello non corrisponde alla versione verificata. Prova a scaricarlo di nuovo.</string>
+    <string name="vybe_download_missing_error">Il modello Vybe esatto non è disponibile in questa versione. Riprova più tardi o aggiorna Erhu.</string>
+    <string name="vybe_download_install_error">Impossibile installare il modello. Riprova.</string>
+</resources>

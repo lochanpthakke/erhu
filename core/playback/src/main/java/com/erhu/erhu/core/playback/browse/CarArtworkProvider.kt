@@ -71,7 +71,13 @@ class CarArtworkProvider : ContentProvider() {
                                     .observePlaylist(id)
                                     .first()
                                     ?.artworkUri,
-                            )
+                            ) ?: dependencies
+                                .playlists()
+                                .observePlaylistEntries(id)
+                                .first()
+                                .firstOrNull()
+                                ?.song
+                                ?.let { ArtworkLoader.load(app, it.uri, it.artworkUri, ARTWORK_SIZE) }
                         else -> null
                     } ?: throw FileNotFoundException("No artwork")
                 val largest = maxOf(bitmap.width, bitmap.height)

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Pobierz model Vybe</string>
+    <string name="vybe_download_explanation">Erhu pobiera właściwy model z GitHub (144 MB). Rekomendacje pozostają na urządzeniu. Obowiązują Warunki korzystania z Google Gemma.</string>
+    <string name="vybe_download_installing">Weryfikowanie i instalowanie modelu Vybe…</string>
+    <string name="vybe_download_waiting">Oczekiwanie na sieć lub ponawianie pobierania…</string>
+    <string name="vybe_download_progress">Pobieranie Vybe: %1$s / 144,3 MB</string>
+    <string name="vybe_download_storage_error">Za mało miejsca na instalację Vybe. Zwolnij co najmniej 400 MB i spróbuj ponownie. Częściowo pobrane dane zostaną zachowane.</string>
+    <string name="vybe_download_network_error">Pobieranie modelu zostało przerwane. Sprawdź połączenie i spróbuj ponownie; pobrane dane zostaną wznowione.</string>
+    <string name="vybe_download_invalid_error">Model nie zgadza się ze zweryfikowanym wydaniem. Spróbuj pobrać go ponownie.</string>
+    <string name="vybe_download_missing_error">Dokładny model Vybe jest niedostępny w tym wydaniu. Spróbuj później lub zaktualizuj Erhu.</string>
+    <string name="vybe_download_install_error">Nie udało się zainstalować modelu. Spróbuj ponownie.</string>
+</resources>

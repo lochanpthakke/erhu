@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Chữ chạy ngang</string>
+    <string name="settings_marquee_song_titles">Cuộn tên bài hát</string>
+    <string name="settings_marquee_album_titles">Cuộn tên album</string>
+    <string name="settings_marquee_artists">Cuộn tên nghệ sĩ</string>
+    <string name="settings_lyrics_title">Lời bài hát</string>
+    <string name="settings_auto_download_lyrics">Tự động tải tất cả lời bài hát</string>
+    <string name="settings_auto_download_lyrics_summary">Tải và lưu lời khi phát nhạc. Khi tắt, chỉ tải lúc bạn mở khung xem lời bài hát.</string>
+</resources>

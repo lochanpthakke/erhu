@@ -67,6 +67,7 @@ import com.erhu.erhu.core.common.R as CommonR
 @Composable
 fun LibraryBuilderScreen(
     viewModel: LibraryBuilderViewModel,
+    onOpenDrawer: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -89,7 +90,7 @@ fun LibraryBuilderScreen(
     AppScaffold(
         topBar = {
             OverlayHeader(
-                navigation = TopBarNavigation.Detail(onBack = onNavigateBack),
+                navigation = TopBarNavigation.TopLevel(onOpenDrawer = onOpenDrawer),
                 title = stringResource(CommonR.string.builder_title),
                 collapsingTitle = collapsingTitle,
             )

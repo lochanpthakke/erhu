@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">下载 Vybe 模型</string>
+    <string name="vybe_download_explanation">Erhu 将从 GitHub 下载匹配模型（144 MB）。推荐计算完全在本地完成。适用 Google Gemma 使用条款。</string>
+    <string name="vybe_download_installing">正在校验并安装 Vybe 模型…</string>
+    <string name="vybe_download_waiting">正在等待网络或重试下载…</string>
+    <string name="vybe_download_progress">正在下载 Vybe：%1$s / 144.3 MB</string>
+    <string name="vybe_download_storage_error">存储空间不足，无法安装 Vybe。请至少清理 400 MB 空间后重试，已下载部分会被保留。</string>
+    <string name="vybe_download_network_error">模型下载已中断。请检查网络连接后重试，已下载的数据将自动续传。</string>
+    <string name="vybe_download_invalid_error">模型校验未通过，与已验证版本不匹配，请重新下载。</string>
+    <string name="vybe_download_missing_error">此版本中暂不可用匹配的 Vybe 模型。请稍后重试或更新 Erhu。</string>
+    <string name="vybe_download_install_error">无法安装模型，请重试。</string>
+</resources>

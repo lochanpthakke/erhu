@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Быстрый доступ навигации</string>
+    <string name="navigation_quick_access_description">«Главная» всегда первая. Выберите до трёх ярлыков в нужном порядке. Повторное нажатие убирает ярлык.</string>
+    <string name="navigation_quick_access_preview">Предпросмотр</string>
+</resources>

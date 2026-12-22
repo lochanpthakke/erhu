@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">滚动文本</string>
+    <string name="settings_marquee_song_titles">滚动显示歌曲标题</string>
+    <string name="settings_marquee_album_titles">滚动显示专辑标题</string>
+    <string name="settings_marquee_artists">滚动显示艺人名称</string>
+    <string name="settings_lyrics_title">歌词</string>
+    <string name="settings_auto_download_lyrics">自动下载所有歌词</string>
+    <string name="settings_auto_download_lyrics_summary">播放歌曲时自动下载并保存歌词。关闭后，仅在打开歌词界面时下载。</string>
+</resources>

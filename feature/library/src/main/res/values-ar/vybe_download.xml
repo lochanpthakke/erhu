@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">تنزيل نموذج Vybe</string>
+    <string name="vybe_download_explanation">يقوم Erhu بتنزيل النموذج الصحيح من GitHub (144 ميجابايت). تبقى التوصيات على جهازك. تنطبق شروط استخدام Google Gemma.</string>
+    <string name="vybe_download_installing">جارٍ التحقق من نموذج Vybe وتثبيته…</string>
+    <string name="vybe_download_waiting">بانتظار الشبكة أو إعادة محاولة التنزيل…</string>
+    <string name="vybe_download_progress">جارٍ تنزيل Vybe: %1$s / 144.3 ميجابايت</string>
+    <string name="vybe_download_storage_error">المساحة غير كافية لتثبيت Vybe. فرّغ 400 ميجابايت على الأقل ثم أعد المحاولة. سيُحتفظ بالجزء المُنزّل.</string>
+    <string name="vybe_download_network_error">انقطع تنزيل النموذج. تحقق من اتصالك وأعد المحاولة؛ سيتم استكمال ما تم تنزيله.</string>
+    <string name="vybe_download_invalid_error">لم يطابق النموذج الإصدار المُتحقق منه. حاول تنزيله مجددًا.</string>
+    <string name="vybe_download_missing_error">نموذج Vybe المطابق غير متوفر في هذا الإصدار. حاول لاحقًا أو حدّث Erhu.</string>
+    <string name="vybe_download_install_error">تعذر تثبيت النموذج. يرجى المحاولة مرة أخرى.</string>
+</resources>

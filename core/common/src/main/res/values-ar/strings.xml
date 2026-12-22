@@ -531,7 +531,7 @@
     <string name="update_install_settings_unavailable">إعدادات التثبيت في Android غير متوفرة على هذا الجهاز.</string>
     <string name="update_panel_title">مدقق تحديثات التطبيق</string>
     <string name="update_current_version">الإصدار الحالي: %1$s (%2$s)</string>
-    <string name="update_release_channel">إصدارات GitHub (بما في ذلك التجريبية) · فحص تلقائي شهري</string>
+    <string name="update_release_channel">إصدارات GitHub · فحص تلقائي شهري</string>
     <string name="update_checking_github">جارٍ التحقق من GitHub…</string>
     <string name="update_up_to_date">أنت تستخدم أحدث إصدار.</string>
     <string name="update_new_version">إصدار جديد: %1$s</string>

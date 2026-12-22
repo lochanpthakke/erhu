@@ -75,12 +75,16 @@ class DiagnosticsViewModel
         }
 
         fun loadLogs() {
-            _crashLogs.value = crashLogger.getCrashLogs()
+            viewModelScope.launch {
+                _crashLogs.value = withContext(Dispatchers.IO) { crashLogger.getCrashLogs() }
+            }
         }
 
         fun clearLogs() {
-            crashLogger.clearAllLogs()
-            loadLogs()
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { crashLogger.clearAllLogs() }
+                _crashLogs.value = emptyList()
+            }
         }
 
         fun copyLogToClipboard(entry: CrashLogEntry) {
@@ -146,6 +150,7 @@ class DiagnosticsViewModel
         }
 
         fun installerLaunched() {
+            installPending = false
             _launchInstaller.value = null
         }
 

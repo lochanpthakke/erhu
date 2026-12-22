@@ -234,6 +234,15 @@ class LiveCoverViewModel
             }
     }
 
+/** When [cause] (or what caused it) is Apple's rate limit (HTTP 429): minutes remaining, else null. */
+internal fun rateLimitMinutes(cause: Throwable?): Int? {
+    val limit =
+        generateSequence(cause) { it.cause }
+            .filterIsInstance<com.erhu.erhu.core.network.apple.RateLimitException>()
+            .firstOrNull() ?: return null
+    return limit.minutesLeft()
+}
+
 /** What to tell the user when a live cover download failed. */
 private fun liveCoverErrorMessage(
     cause: Throwable?,

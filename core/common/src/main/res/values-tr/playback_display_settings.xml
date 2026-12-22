@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Kayan metin</string>
+    <string name="settings_marquee_song_titles">Şarkı adlarını kaydır</string>
+    <string name="settings_marquee_album_titles">Albüm adlarını kaydır</string>
+    <string name="settings_marquee_artists">Sanatçı adlarını kaydır</string>
+    <string name="settings_lyrics_title">Şarkı sözleri</string>
+    <string name="settings_auto_download_lyrics">Tüm şarkı sözlerini otomatik indir</string>
+    <string name="settings_auto_download_lyrics_summary">Şarkılar çalarken sözleri indirip kaydeder. Kapalıysa yalnızca sözler görünümü açıldığında indirir.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Vybe 모델 다운로드</string>
+    <string name="vybe_download_explanation">Erhu가 GitHub에서 알맞은 모델(144MB)을 다운로드합니다. 추천은 기기 내에서 처리됩니다. Google Gemma 이용약관이 적용됩니다.</string>
+    <string name="vybe_download_installing">Vybe 모델 확인 및 설치 중…</string>
+    <string name="vybe_download_waiting">네트워크 대기 중이거나 다운로드를 다시 시도하는 중…</string>
+    <string name="vybe_download_progress">Vybe 다운로드 중: %1$s / 144.3 MB</string>
+    <string name="vybe_download_storage_error">Vybe를 설치할 저장 공간이 부족합니다. 최소 400MB를 확보한 후 다시 시도하세요. 기존 다운로드 데이터는 유지됩니다.</string>
+    <string name="vybe_download_network_error">모델 다운로드가 중단되었습니다. 연결을 확인하고 다시 시도하세요. 이미 받은 데이터는 이어서 사용됩니다.</string>
+    <string name="vybe_download_invalid_error">모델이 검증된 릴리스와 일치하지 않습니다. 다시 다운로드해 보세요.</string>
+    <string name="vybe_download_missing_error">이 릴리스에서 해당 Vybe 모델을 사용할 수 없습니다. 나중에 다시 시도하거나 Erhu를 업데이트하세요.</string>
+    <string name="vybe_download_install_error">모델을 설치할 수 없습니다. 다시 시도해 주세요.</string>
+</resources>

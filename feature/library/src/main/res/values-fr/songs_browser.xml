@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Morceaux</string>
+    <string name="songs_browser_genre">Genre</string>
+    <string name="songs_browser_mood">Ambiance</string>
+    <string name="songs_browser_all_genres">Tous les genres</string>
+    <string name="songs_browser_untagged">Sans tag</string>
+    <string name="songs_browser_all_moods">Toutes les ambiances</string>
+    <string name="songs_browser_title_asc">Titre · A–Z</string>
+    <string name="songs_browser_title_desc">Titre · Z–A</string>
+    <string name="songs_browser_added">Ajoutés récemment</string>
+    <string name="songs_browser_played">Écoutés récemment</string>
+    <string name="songs_browser_artist">Artiste · A–Z</string>
+    <string name="songs_browser_album">Album · A–Z</string>
+    <string name="songs_browser_most_played">Les plus écoutés</string>
+    <string name="songs_browser_chill">Détente</string>
+    <string name="songs_browser_high_energy">Énergique</string>
+    <string name="songs_browser_late_night">Tard le soir</string>
+    <string name="songs_browser_feel_good">Bonne humeur</string>
+    <string name="songs_browser_party">Fête</string>
+    <string name="songs_browser_love">Chansons d\'amour</string>
+    <string name="songs_browser_sad">Triste et mélancolique</string>
+    <string name="songs_browser_dark">Sombre</string>
+    <string name="songs_browser_focus">Concentration</string>
+    <string name="songs_browser_throwback">Rétro</string>
+    <string name="songs_browser_sort">Trier les morceaux</string>
+    <string name="songs_browser_search">Rechercher des morceaux</string>
+    <string name="songs_browser_clear">Effacer les filtres</string>
+    <string name="songs_browser_no_matches">Aucun morceau ne correspond à vos filtres.</string>
+    <string name="songs_browser_empty">Aucun morceau dans votre bibliothèque pour le moment.</string>
+    <string name="songs_browser_error">Impossible de charger les morceaux ou les filtres enregistrés.</string>
+    <string name="songs_browser_retry">Réessayer</string>
+    <string name="songs_browser_save_error">Impossible d\'enregistrer la sélection ou de lire la date d\'ajout. Veuillez réessayer.</string>
+</resources>

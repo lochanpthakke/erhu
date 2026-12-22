@@ -519,7 +519,7 @@
     <string name="update_install_settings_unavailable">Setările de instalare Android nu sunt disponibile pe acest dispozitiv.</string>
     <string name="update_panel_title">Verificator actualizări aplicație</string>
     <string name="update_current_version">Versiune curentă: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (inclusiv beta) · Verificare automată lunară</string>
+    <string name="update_release_channel">GitHub Releases · Verificare automată lunară</string>
     <string name="update_checking_github">Se verifică GitHub…</string>
     <string name="update_up_to_date">Folosești cea mai recentă versiune.</string>
     <string name="update_new_version">Versiune nouă: %1$s</string>

@@ -43,14 +43,13 @@ class MetadataBatchWorker
             val forceScan = inputData.getBoolean(KEY_FORCE_SCAN, false)
             val pendingRecords = metadataProcessingDao.getRecordsByStatus(ProcessingStatus.PENDING.name).first()
             val pendingPaths = pendingRecords.map { it.filePath }.toSet()
+            if (pendingPaths.isEmpty()) {
+                return Result.success()
+            }
 
             val allSongEntities = songDao.getAllSongs().first()
             val songsToProcess =
-                if (pendingPaths.isNotEmpty()) {
-                    allSongEntities.filter { it.filePath in pendingPaths }.map { it.toDomainModel() }
-                } else {
-                    allSongEntities.map { it.toDomainModel() }
-                }
+                allSongEntities.filter { it.filePath in pendingPaths }.map { it.toDomainModel() }
 
             // Song.uri is a content:// URI; tag I/O needs the real file path.
             val filePathById = allSongEntities.associate { it.id to it.filePath }
@@ -64,12 +63,13 @@ class MetadataBatchWorker
             var failedCount = 0
             var needsReviewCount = 0
 
+            val localizedContext = AppLocaleManager.localizedContext(appContext)
             try {
                 setForeground(
                     createForegroundInfo(
                         processedCount = 0,
                         totalCount = songsToProcess.size,
-                        title = "Starting metadata repair...",
+                        title = localizedContext.getString(CommonR.string.metadata_worker_progress_title),
                     ),
                 )
             } catch (e: Exception) {
@@ -112,12 +112,16 @@ class MetadataBatchWorker
                             createForegroundInfo(
                                 processedCount = processedCount,
                                 totalCount = songsToProcess.size,
-                                title = "Processing: ${song.title}",
+                                title = song.title,
                             ),
                         )
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         // Ignore progress notification updates
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     logger.w(TAG, "Failed processing track ${song.title}: ${e.message}", e)
                     failedCount++
@@ -139,6 +143,8 @@ class MetadataBatchWorker
                             failedCount--
                             successCount++
                         }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         // Retry failed silently
                     }

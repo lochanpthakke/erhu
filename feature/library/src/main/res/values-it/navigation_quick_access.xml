@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Accesso rapido alla navigazione</string>
+    <string name="navigation_quick_access_description">Home resta per prima. Tocca fino ad altre tre scorciatoie nell\'ordine che preferisci. Tocca di nuovo per rimuoverla.</string>
+    <string name="navigation_quick_access_preview">Anteprima</string>
+</resources>

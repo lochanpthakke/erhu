@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Hızlı gezinme erişimi</string>
+    <string name="navigation_quick_access_description">Ana Sayfa ilk sırada kalır. İstediğiniz sırayla en fazla üç kısayol daha seçin. Kaldırmak için tekrar dokunun.</string>
+    <string name="navigation_quick_access_preview">Önizleme</string>
+</resources>

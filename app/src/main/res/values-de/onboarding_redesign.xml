@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Werkzeuge zum Verfeinern und Reparieren</string>
+    <string name="onboarding_tools_summary">Du findest sie in der Seitenleiste der App.</string>
+    <string name="onboarding_artwork_summary">Finde Albumcover und Künstlerfotos, prüfe deine Auswahl und wende sie an.</string>
+    <string name="onboarding_tags_summary">Repariere unvollständige Tags und prüfe Treffer vor dem Aktualisieren deiner Musikdateien.</string>
+    <string name="onboarding_builder_summary">Sortiere deine Musik anhand der Tags in Ordner. Prüfe geplante Verschiebungen vorab.</string>
+    <string name="onboarding_lyrics_queue_title">Songtexte und Warteschlange</string>
+    <string name="onboarding_lyrics_queue_summary">Verfolge die Songtexte beim Hören und ordne, was als Nächstes in deiner Warteschlange läuft.</string>
+    <string name="onboarding_sound_title">Equalizer und Übergangs-Studio</string>
+    <string name="onboarding_sound_summary">Forme deinen Klang mit dem Equalizer. Mit dem Übergangs-Studio feilst du an fließenden Playlist-Übergängen.</string>
+    <string name="onboarding_navigation_widgets_title">Navigations-Schnellzugriff</string>
+    <string name="onboarding_home_preview">Start</string>
+    <string name="onboarding_welcome_summary">Entdecke Aktuelle Wiedergabe und Start. Wische durch deine Musik und nutze Gesten für schnellen Zugriff.</string>
+    <string name="onboarding_preview_pending">%1$s-Vorschau</string>
+    <string name="onboarding_slide_position">Vorschau %1$d von %2$d anzeigen</string>
+    <string name="onboarding_music_access">Musikzugriff</string>
+    <string name="onboarding_gradient_widget">Verlaufs-Widget</string>
+</resources>

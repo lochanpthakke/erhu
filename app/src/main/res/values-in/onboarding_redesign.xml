@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Alat untuk menyempurnakan dan memperbaiki</string>
+    <string name="onboarding_tools_summary">Temukan di bilah samping aplikasi.</string>
+    <string name="onboarding_artwork_summary">Temukan sampul album dan foto artis, lalu tinjau dan terapkan pilihan Anda.</string>
+    <string name="onboarding_tags_summary">Perbaiki tag yang tidak lengkap dan tinjau kecocokan sebelum memperbarui file musik Anda.</string>
+    <string name="onboarding_builder_summary">Atur musik Anda ke dalam folder berdasarkan tag. Tinjau pemindahan sebelum menerapkannya.</string>
+    <string name="onboarding_lyrics_queue_title">Lirik dan antrean</string>
+    <string name="onboarding_lyrics_queue_summary">Ikuti lirik saat mendengarkan, dan atur lagu berikutnya di antrean Anda.</string>
+    <string name="onboarding_sound_title">Equalizer dan Studio Transisi</string>
+    <string name="onboarding_sound_summary">Bentuk suara Anda dengan equalizer. Gunakan Studio Transisi untuk menyempurnakan perpindahan lagu di playlist.</string>
+    <string name="onboarding_navigation_widgets_title">Akses cepat navigasi</string>
+    <string name="onboarding_home_preview">Beranda</string>
+    <string name="onboarding_welcome_summary">Jelajahi Sedang Diputar dan Beranda. Geser musik Anda dan temukan gestur yang memudahkan akses.</string>
+    <string name="onboarding_preview_pending">Pratinjau %1$s</string>
+    <string name="onboarding_slide_position">Tampilkan pratinjau %1$d dari %2$d</string>
+    <string name="onboarding_music_access">Akses musik</string>
+    <string name="onboarding_gradient_widget">Widget gradien</string>
+</resources>

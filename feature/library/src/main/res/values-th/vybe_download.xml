@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">ดาวน์โหลดโมเดล Vybe</string>
+    <string name="vybe_download_explanation">Erhu จะดาวน์โหลดโมเดลที่ถูกต้องจาก GitHub (144 MB) การแนะนำทั้งหมดทำงานบนอุปกรณ์ของคุณ ภายใต้ข้อกำหนดการใช้งาน Google Gemma</string>
+    <string name="vybe_download_installing">กำลังตรวจสอบและติดตั้งโมเดล Vybe…</string>
+    <string name="vybe_download_waiting">กำลังรอเครือข่ายหรือลองดาวน์โหลดใหม่…</string>
+    <string name="vybe_download_progress">กำลังดาวน์โหลด Vybe: %1$s / 144.3 MB</string>
+    <string name="vybe_download_storage_error">พื้นที่เก็บข้อมูลไม่เพียงพอสำหรับติดตั้ง Vybe โปรดเพิ่มพื้นที่ว่างอย่างน้อย 400 MB แล้วลองใหม่ ข้อมูลที่ดาวน์โหลดไว้จะถูกเก็บไว้</string>
+    <string name="vybe_download_network_error">การดาวน์โหลดโมเดลถูกขัดจังหวะ โปรดตรวจสอบการเชื่อมต่อแล้วลองใหม่ ระบบจะใช้ข้อมูลที่ดาวน์โหลดไปแล้วต่อ</string>
+    <string name="vybe_download_invalid_error">โมเดลไม่ตรงกับรุ่นที่ยืนยันแล้ว โปรดลองดาวน์โหลดอีกครั้ง</string>
+    <string name="vybe_download_missing_error">ไม่พบโมเดล Vybe ที่ตรงกันในรุ่นนี้ โปรดลองใหม่ภายหลังหรืออัปเดต Erhu</string>
+    <string name="vybe_download_install_error">ไม่สามารถติดตั้งโมเดลได้ โปรดลองอีกครั้ง</string>
+</resources>

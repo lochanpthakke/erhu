@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">탐색 빠른 접근</string>
+    <string name="navigation_quick_access_description">홈은 첫 번째로 고정됩니다. 원하는 순서대로 최대 3개의 바로가기를 탭해 추가하고, 다시 탭하면 제거됩니다.</string>
+    <string name="navigation_quick_access_preview">미리보기</string>
+</resources>

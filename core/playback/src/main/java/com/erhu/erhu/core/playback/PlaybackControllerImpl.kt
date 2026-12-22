@@ -650,6 +650,7 @@ class PlaybackControllerImpl
                 removals.clear()
                 queue.shuffleFullQueueFromCurrent()
             }
+            persistState()
         }
 
         override fun setRepeatMode(mode: RepeatMode) {

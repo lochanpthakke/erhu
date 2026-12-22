@@ -58,10 +58,15 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient {
-        // Request lines carry query strings: keep API keys out of logcat.
+        // Request lines carry query strings: keep API keys out of logcat, and disable in release builds.
         val logging =
             HttpLoggingInterceptor { message -> HttpLoggingInterceptor.Logger.DEFAULT.log(redactSecrets(message)) }.apply {
-                level = HttpLoggingInterceptor.Level.BASIC
+                level =
+                    if (com.erhu.erhu.core.network.BuildConfig.DEBUG) {
+                        HttpLoggingInterceptor.Level.BASIC
+                    } else {
+                        HttpLoggingInterceptor.Level.NONE
+                    }
             }
         return OkHttpClient
             .Builder()

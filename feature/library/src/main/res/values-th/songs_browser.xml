@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">เพลง</string>
+    <string name="songs_browser_genre">แนวเพลง</string>
+    <string name="songs_browser_mood">อารมณ์เพลง</string>
+    <string name="songs_browser_all_genres">ทุกแนวเพลง</string>
+    <string name="songs_browser_untagged">ไม่มีแท็ก</string>
+    <string name="songs_browser_all_moods">ทุกอารมณ์เพลง</string>
+    <string name="songs_browser_title_asc">ชื่อเพลง · A–Z</string>
+    <string name="songs_browser_title_desc">ชื่อเพลง · Z–A</string>
+    <string name="songs_browser_added">เพิ่มล่าสุด</string>
+    <string name="songs_browser_played">เล่นล่าสุด</string>
+    <string name="songs_browser_artist">ศิลปิน · A–Z</string>
+    <string name="songs_browser_album">อัลบั้ม · A–Z</string>
+    <string name="songs_browser_most_played">เล่นบ่อยที่สุด</string>
+    <string name="songs_browser_chill">ชิลล์</string>
+    <string name="songs_browser_high_energy">พลังสูง</string>
+    <string name="songs_browser_late_night">ยามดึก</string>
+    <string name="songs_browser_feel_good">อารมณ์ดี</string>
+    <string name="songs_browser_party">ปาร์ตี้</string>
+    <string name="songs_browser_love">เพลงรัก</string>
+    <string name="songs_browser_sad">เศร้าและครุ่นคิด</string>
+    <string name="songs_browser_dark">ดาร์ก</string>
+    <string name="songs_browser_focus">โฟกัส</string>
+    <string name="songs_browser_throwback">ย้อนยุค</string>
+    <string name="songs_browser_sort">เรียงลำดับเพลง</string>
+    <string name="songs_browser_search">ค้นหาเพลง</string>
+    <string name="songs_browser_clear">ล้างตัวกรอง</string>
+    <string name="songs_browser_no_matches">ไม่มีเพลงที่ตรงกับตัวกรองของคุณ</string>
+    <string name="songs_browser_empty">ยังไม่มีเพลงในคลังของคุณ</string>
+    <string name="songs_browser_error">ไม่สามารถโหลดเพลงหรือตัวกรองที่บันทึกไว้ได้</string>
+    <string name="songs_browser_retry">ลองอีกครั้ง</string>
+    <string name="songs_browser_save_error">ไม่สามารถบันทึกการเลือกหรืออ่านวันที่เพิ่มได้ โปรดลองอีกครั้ง</string>
+</resources>

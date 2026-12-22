@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">النص المتحرك</string>
+    <string name="settings_marquee_song_titles">تمرير عناوين الأغاني</string>
+    <string name="settings_marquee_album_titles">تمرير عناوين الألبومات</string>
+    <string name="settings_marquee_artists">تمرير أسماء الفنانين</string>
+    <string name="settings_lyrics_title">الكلمات</string>
+    <string name="settings_auto_download_lyrics">تنزيل جميع الكلمات تلقائيًا</string>
+    <string name="settings_auto_download_lyrics_summary">تنزيل الكلمات وحفظها أثناء تشغيل الأغاني. عند الإيقاف، تُنزّل فقط عند فتح عرض الكلمات.</string>
+</resources>

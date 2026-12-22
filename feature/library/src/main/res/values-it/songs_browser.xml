@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Brani</string>
+    <string name="songs_browser_genre">Genere</string>
+    <string name="songs_browser_mood">Atmosfera</string>
+    <string name="songs_browser_all_genres">Tutti i generi</string>
+    <string name="songs_browser_untagged">Senza tag</string>
+    <string name="songs_browser_all_moods">Tutte le atmosfere</string>
+    <string name="songs_browser_title_asc">Titolo · A–Z</string>
+    <string name="songs_browser_title_desc">Titolo · Z–A</string>
+    <string name="songs_browser_added">Aggiunti di recente</string>
+    <string name="songs_browser_played">Riprodotti di recente</string>
+    <string name="songs_browser_artist">Artista · A–Z</string>
+    <string name="songs_browser_album">Album · A–Z</string>
+    <string name="songs_browser_most_played">Più riprodotti</string>
+    <string name="songs_browser_chill">Rilassante</string>
+    <string name="songs_browser_high_energy">Alta energia</string>
+    <string name="songs_browser_late_night">Notturna</string>
+    <string name="songs_browser_feel_good">Buonumore</string>
+    <string name="songs_browser_party">Festa</string>
+    <string name="songs_browser_love">Canzoni d\'amore</string>
+    <string name="songs_browser_sad">Triste e riflessivo</string>
+    <string name="songs_browser_dark">Cupo</string>
+    <string name="songs_browser_focus">Concentrazione</string>
+    <string name="songs_browser_throwback">Nostalgia</string>
+    <string name="songs_browser_sort">Ordina brani</string>
+    <string name="songs_browser_search">Cerca brani</string>
+    <string name="songs_browser_clear">Cancella filtri</string>
+    <string name="songs_browser_no_matches">Nessun brano corrisponde ai filtri.</string>
+    <string name="songs_browser_empty">Nessun brano nella tua libreria.</string>
+    <string name="songs_browser_error">Impossibile caricare i brani o i filtri salvati.</string>
+    <string name="songs_browser_retry">Riprova</string>
+    <string name="songs_browser_save_error">Impossibile salvare la selezione o leggere la data di aggiunta. Riprova.</string>
+</resources>

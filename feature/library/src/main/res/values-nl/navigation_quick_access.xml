@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Snelle navigatie</string>
+    <string name="navigation_quick_access_description">Start blijft eerst. Tik op maximaal drie andere snelkoppelingen in de gewenste volgorde. Tik nogmaals om te verwijderen.</string>
+    <string name="navigation_quick_access_preview">Voorbeeld</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Verktyg för att förfina och reparera</string>
+    <string name="onboarding_tools_summary">Hitta dem i appens sidomeny.</string>
+    <string name="onboarding_artwork_summary">Hitta albumomslag och artistbilder, granska och använd dina val.</string>
+    <string name="onboarding_tags_summary">Reparera ofullständiga taggar och granska träffar innan du uppdaterar musikfilerna.</string>
+    <string name="onboarding_builder_summary">Organisera musiken i mappar utifrån taggar. Granska föreslagna flyttar innan de verkställs.</string>
+    <string name="onboarding_lyrics_queue_title">Låttexter och kö</string>
+    <string name="onboarding_lyrics_queue_summary">Följ låttexten medan du lyssnar och ordna vad som spelas härnäst i kön.</string>
+    <string name="onboarding_sound_title">Equalizer och övergångsstudio</string>
+    <string name="onboarding_sound_summary">Forma ljudet med equalizern. Använd övergångsstudion för att finjustera hur låtar flyter ihop.</string>
+    <string name="onboarding_navigation_widgets_title">Snabbåtkomst för navigering</string>
+    <string name="onboarding_home_preview">Hem</string>
+    <string name="onboarding_welcome_summary">Utforska Spelas nu och Hem. Svep genom din musik och upptäck gester som håller den nära.</string>
+    <string name="onboarding_preview_pending">Förhandsgranskning av %1$s</string>
+    <string name="onboarding_slide_position">Visa förhandsgranskning %1$d av %2$d</string>
+    <string name="onboarding_music_access">Åtkomst till musik</string>
+    <string name="onboarding_gradient_widget">Toningswidget</string>
+</resources>

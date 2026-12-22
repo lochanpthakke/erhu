@@ -142,15 +142,14 @@ fun AnnouncementHost(
     }
     LaunchedEffect(selected?.expiresAt) {
         selected?.let { item ->
-            delay(
-                (
+            val expiresAtMs =
+                runCatching {
                     java.time.Instant
                         .parse(item.expiresAt)
-                        .toEpochMilli() - System.currentTimeMillis()
-                ).coerceAtLeast(0),
-            )
-            now =
-                System.currentTimeMillis()
+                        .toEpochMilli()
+                }.getOrNull() ?: return@LaunchedEffect
+            delay((expiresAtMs - System.currentTimeMillis()).coerceAtLeast(0))
+            now = System.currentTimeMillis()
             selectedId = null
         }
     }

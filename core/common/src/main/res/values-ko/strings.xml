@@ -511,7 +511,7 @@
     <string name="update_install_settings_unavailable">이 기기에서는 Android 설치 설정을 사용할 수 없습니다.</string>
     <string name="update_panel_title">앱 업데이트 확인</string>
     <string name="update_current_version">현재 버전: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (베타 포함) · 매월 자동 확인</string>
+    <string name="update_release_channel">GitHub Releases · 매월 자동 확인</string>
     <string name="update_checking_github">GitHub 확인 중…</string>
     <string name="update_up_to_date">최신 버전을 사용 중입니다.</string>
     <string name="update_new_version">새 버전: %1$s</string>

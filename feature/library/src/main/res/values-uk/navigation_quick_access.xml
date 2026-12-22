@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Швидкий доступ навігації</string>
+    <string name="navigation_quick_access_description">«Головна» залишається першою. Виберіть до трьох інших ярликів у бажаному порядку. Натисніть ще раз, щоб прибрати.</string>
+    <string name="navigation_quick_access_preview">Попередній перегляд</string>
+</resources>

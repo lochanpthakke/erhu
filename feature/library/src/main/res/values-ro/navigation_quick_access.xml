@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">Acces rapid la navigare</string>
+    <string name="navigation_quick_access_description">Acasă rămâne prima. Atinge până la trei alte scurtături în ordinea dorită. Atinge din nou pentru a elimina.</string>
+    <string name="navigation_quick_access_preview">Previzualizare</string>
+</resources>

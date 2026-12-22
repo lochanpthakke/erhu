@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_quick_actions">Thao tác nhanh</string>
+    <string name="artwork_fetch_missing_covers">Tải ảnh bìa bị thiếu</string>
+    <string name="artwork_fetch_missing_photos">Tải ảnh nghệ sĩ bị thiếu</string>
+    <string name="artwork_fetch_missing_summary">Tìm các mục chưa có ảnh và tra cứu kết quả khớp đầu tiên.</string>
+    <string name="artwork_missing_none">Không tìm thấy ảnh nào bị thiếu.</string>
+    <string name="artwork_missing_scan_failed">Không thể quét ảnh bị thiếu. Vui lòng thử lại.</string>
+    <string name="artwork_lookup_selected">Đã chọn</string>
+    <string name="artwork_cd_fetch">Tải ảnh cho %1$s</string>
+</resources>

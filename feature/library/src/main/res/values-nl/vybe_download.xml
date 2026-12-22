@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vybe_download_title">Vybe-model downloaden</string>
+    <string name="vybe_download_explanation">Erhu downloadt het juiste model van GitHub (144 MB). Aanbevelingen blijven op je apparaat. De gebruiksvoorwaarden van Google Gemma zijn van toepassing.</string>
+    <string name="vybe_download_installing">Vybe-model verifiëren en installeren…</string>
+    <string name="vybe_download_waiting">Wachten op netwerk of download opnieuw proberen…</string>
+    <string name="vybe_download_progress">Vybe downloaden: %1$s / 144,3 MB</string>
+    <string name="vybe_download_storage_error">Onvoldoende opslagruimte om Vybe te installeren. Maak minstens 400 MB vrij en probeer opnieuw. Je voortgang blijft bewaard.</string>
+    <string name="vybe_download_network_error">Het downloaden van het model is onderbroken. Controleer je verbinding en probeer opnieuw; gedownloade gegevens worden hergebruikt.</string>
+    <string name="vybe_download_invalid_error">Het model komt niet overeen met de geverifieerde versie. Probeer het opnieuw te downloaden.</string>
+    <string name="vybe_download_missing_error">Het exacte Vybe-model is niet beschikbaar in deze release. Probeer later opnieuw of werk Erhu bij.</string>
+    <string name="vybe_download_install_error">Het model kon niet worden geïnstalleerd. Probeer het opnieuw.</string>
+</resources>

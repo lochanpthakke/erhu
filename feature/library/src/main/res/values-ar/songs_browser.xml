@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">الأغاني</string>
+    <string name="songs_browser_genre">النوع</string>
+    <string name="songs_browser_mood">المزاج</string>
+    <string name="songs_browser_all_genres">كل الأنواع</string>
+    <string name="songs_browser_untagged">بدون وسم</string>
+    <string name="songs_browser_all_moods">كل الأمزجة</string>
+    <string name="songs_browser_title_asc">العنوان · أ–ي</string>
+    <string name="songs_browser_title_desc">العنوان · ي–أ</string>
+    <string name="songs_browser_added">المضافة حديثًا</string>
+    <string name="songs_browser_played">المشغّلة حديثًا</string>
+    <string name="songs_browser_artist">الفنان · أ–ي</string>
+    <string name="songs_browser_album">الألبوم · أ–ي</string>
+    <string name="songs_browser_most_played">الأكثر تشغيلًا</string>
+    <string name="songs_browser_chill">هادئ</string>
+    <string name="songs_browser_high_energy">طاقة عالية</string>
+    <string name="songs_browser_late_night">منتصف الليل</string>
+    <string name="songs_browser_feel_good">مبهج</string>
+    <string name="songs_browser_party">حفلة</string>
+    <string name="songs_browser_love">أغاني حب</string>
+    <string name="songs_browser_sad">حزين وتأملي</string>
+    <string name="songs_browser_dark">داكن</string>
+    <string name="songs_browser_focus">تركيز</string>
+    <string name="songs_browser_throwback">كلاسيكيات قديمة</string>
+    <string name="songs_browser_sort">ترتيب الأغاني</string>
+    <string name="songs_browser_search">البحث في الأغاني</string>
+    <string name="songs_browser_clear">مسح الفلاتر</string>
+    <string name="songs_browser_no_matches">لا توجد أغاني تطابق الفلاتر.</string>
+    <string name="songs_browser_empty">لا توجد أغاني في مكتبتك بعد.</string>
+    <string name="songs_browser_error">تعذر تحميل الأغاني أو الفلاتر المحفوظة.</string>
+    <string name="songs_browser_retry">إعادة المحاولة</string>
+    <string name="songs_browser_save_error">تعذر حفظ التحديد أو قراءة تاريخ الإضافة. يرجى المحاولة مجددًا.</string>
+</resources>

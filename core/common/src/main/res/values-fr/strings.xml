@@ -519,7 +519,7 @@
     <string name="update_install_settings_unavailable">Les paramètres d\'installation Android sont indisponibles sur cet appareil.</string>
     <string name="update_panel_title">Vérificateur de mises à jour</string>
     <string name="update_current_version">Version actuelle : %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (bêtas incluses) · Vérification mensuelle automatique</string>
+    <string name="update_release_channel">GitHub Releases · Vérification mensuelle automatique</string>
     <string name="update_checking_github">Vérification sur GitHub…</string>
     <string name="update_up_to_date">Vous disposez de la dernière version.</string>
     <string name="update_new_version">Nouvelle version : %1$s</string>

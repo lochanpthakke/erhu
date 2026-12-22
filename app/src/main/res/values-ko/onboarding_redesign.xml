@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">정리 및 복구 도구</string>
+    <string name="onboarding_tools_summary">앱 사이드바에서 찾을 수 있습니다.</string>
+    <string name="onboarding_artwork_summary">앨범 커버와 아티스트 사진을 찾아 확인한 뒤 적용하세요.</string>
+    <string name="onboarding_tags_summary">누락된 태그를 복구하고 음악 파일을 업데이트하기 전에 일치 항목을 확인하세요.</string>
+    <string name="onboarding_builder_summary">태그를 기준으로 음악을 폴더별로 정리하고 적용 전에 이동 목록을 확인하세요.</string>
+    <string name="onboarding_lyrics_queue_title">가사 및 재생 대기열</string>
+    <string name="onboarding_lyrics_queue_summary">음악을 들으며 가사를 따라가고 대기열에서 다음 재생 순서를 정리하세요.</string>
+    <string name="onboarding_sound_title">이퀄라이저 및 전환 스튜디오</string>
+    <string name="onboarding_sound_summary">이퀄라이저로 사운드를 다듬고, 전환 스튜디오로 플레이리스트 트랙 간 연결을 미세 조정하세요.</string>
+    <string name="onboarding_navigation_widgets_title">탐색 빠른 접근</string>
+    <string name="onboarding_home_preview">홈</string>
+    <string name="onboarding_welcome_summary">지금 재생 중 화면과 홈을 살펴보세요. 스와이프와 제스처로 음악을 가까이에서 조작할 수 있습니다.</string>
+    <string name="onboarding_preview_pending">%1$s 미리보기</string>
+    <string name="onboarding_slide_position">미리보기 %1$d / %2$d 표시</string>
+    <string name="onboarding_music_access">음악 접근 권한</string>
+    <string name="onboarding_gradient_widget">그라데이션 위젯</string>
+</resources>

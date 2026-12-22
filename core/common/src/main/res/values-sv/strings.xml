@@ -515,7 +515,7 @@
     <string name="update_install_settings_unavailable">Androids installationsinställningar är inte tillgängliga på den här enheten.</string>
     <string name="update_panel_title">Appuppdateringskontroll</string>
     <string name="update_current_version">Nuvarande version: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (inklusive beta) · Automatisk kontroll varje månad</string>
+    <string name="update_release_channel">GitHub Releases · Automatisk kontroll varje månad</string>
     <string name="update_checking_github">Kontrollerar GitHub…</string>
     <string name="update_up_to_date">Du har den senaste versionen.</string>
     <string name="update_new_version">Ny version: %1$s</string>

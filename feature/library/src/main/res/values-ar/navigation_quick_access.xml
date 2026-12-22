@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="navigation_quick_access_title">الوصول السريع للتنقل</string>
+    <string name="navigation_quick_access_description">تبقى «الرئيسية» أولًا. انقر على ما يصل إلى ثلاثة اختصارات أخرى بالترتيب الذي تريده، وانقر مجددًا لإزالة أي اختصار.</string>
+    <string name="navigation_quick_access_preview">معاينة</string>
+</resources>

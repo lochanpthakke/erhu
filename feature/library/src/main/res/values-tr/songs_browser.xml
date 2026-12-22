@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="songs_browser_title">Şarkılar</string>
+    <string name="songs_browser_genre">Tür</string>
+    <string name="songs_browser_mood">Ruh hali</string>
+    <string name="songs_browser_all_genres">Tüm türler</string>
+    <string name="songs_browser_untagged">Etiketsiz</string>
+    <string name="songs_browser_all_moods">Tüm ruh halleri</string>
+    <string name="songs_browser_title_asc">Başlık · A–Z</string>
+    <string name="songs_browser_title_desc">Başlık · Z–A</string>
+    <string name="songs_browser_added">Son eklenenler</string>
+    <string name="songs_browser_played">Son çalınanlar</string>
+    <string name="songs_browser_artist">Sanatçı · A–Z</string>
+    <string name="songs_browser_album">Albüm · A–Z</string>
+    <string name="songs_browser_most_played">En çok çalınanlar</string>
+    <string name="songs_browser_chill">Sakin</string>
+    <string name="songs_browser_high_energy">Yüksek enerji</string>
+    <string name="songs_browser_late_night">Gece yarısı</string>
+    <string name="songs_browser_feel_good">Keyifli</string>
+    <string name="songs_browser_party">Parti</string>
+    <string name="songs_browser_love">Aşk şarkıları</string>
+    <string name="songs_browser_sad">Hüzünlü ve düşünceli</string>
+    <string name="songs_browser_dark">Karanlık</string>
+    <string name="songs_browser_focus">Odaklanma</string>
+    <string name="songs_browser_throwback">Nostalji</string>
+    <string name="songs_browser_sort">Şarkıları sırala</string>
+    <string name="songs_browser_search">Şarkı ara</string>
+    <string name="songs_browser_clear">Filtreleri temizle</string>
+    <string name="songs_browser_no_matches">Filtrelerinize uyan şarkı yok.</string>
+    <string name="songs_browser_empty">Kitaplığınızda henüz şarkı yok.</string>
+    <string name="songs_browser_error">Şarkılar veya kayıtlı filtreler yüklenemedi.</string>
+    <string name="songs_browser_retry">Tekrar dene</string>
+    <string name="songs_browser_save_error">Seçim kaydedilemedi veya eklenme tarihi okunamadı. Lütfen tekrar deneyin.</string>
+</resources>

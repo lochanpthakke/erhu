@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tools_title">Công cụ tinh chỉnh và sửa chữa</string>
+    <string name="onboarding_tools_summary">Tìm thấy trong thanh bên của ứng dụng.</string>
+    <string name="onboarding_artwork_summary">Tìm ảnh bìa album và ảnh nghệ sĩ, sau đó xem lại và áp dụng lựa chọn của bạn.</string>
+    <string name="onboarding_tags_summary">Sửa thẻ bị thiếu và xem lại kết quả khớp trước khi cập nhật tệp nhạc của bạn.</string>
+    <string name="onboarding_builder_summary">Sắp xếp nhạc vào thư mục theo thẻ. Xem lại các thay đổi đề xuất trước khi áp dụng.</string>
+    <string name="onboarding_lyrics_queue_title">Lời bài hát và hàng đợi</string>
+    <string name="onboarding_lyrics_queue_summary">Theo dõi lời bài hát khi nghe và sắp xếp bài phát tiếp theo trong hàng đợi.</string>
+    <string name="onboarding_sound_title">Bộ cân bằng và Studio chuyển tiếp</string>
+    <string name="onboarding_sound_summary">Tinh chỉnh âm thanh bằng bộ cân bằng. Dùng Studio chuyển tiếp để làm mượt phần nối giữa các bài hát.</string>
+    <string name="onboarding_navigation_widgets_title">Truy cập nhanh điều hướng</string>
+    <string name="onboarding_home_preview">Trang chủ</string>
+    <string name="onboarding_welcome_summary">Khám phá Đang phát và Trang chủ. Vuốt qua kho nhạc và trải nghiệm các cử chỉ tiện lợi.</string>
+    <string name="onboarding_preview_pending">Xem trước %1$s</string>
+    <string name="onboarding_slide_position">Hiển thị xem trước %1$d / %2$d</string>
+    <string name="onboarding_music_access">Quyền truy cập nhạc</string>
+    <string name="onboarding_gradient_widget">Tiện ích chuyển sắc</string>
+</resources>

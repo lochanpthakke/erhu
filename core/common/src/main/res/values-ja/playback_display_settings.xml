@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">スクロールテキスト</string>
+    <string name="settings_marquee_song_titles">曲名をスクロール表示</string>
+    <string name="settings_marquee_album_titles">アルバム名をスクロール表示</string>
+    <string name="settings_marquee_artists">アーティスト名をスクロール表示</string>
+    <string name="settings_lyrics_title">歌詞</string>
+    <string name="settings_auto_download_lyrics">歌詞をすべて自動ダウンロード</string>
+    <string name="settings_auto_download_lyrics_summary">再生中に歌詞を自動で取得して保存します。オフの場合は歌詞画面を開いたときのみ取得します。</string>
+</resources>

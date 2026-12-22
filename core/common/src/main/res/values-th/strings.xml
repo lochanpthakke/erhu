@@ -511,7 +511,7 @@
     <string name="update_install_settings_unavailable">การตั้งค่าการติดตั้งของ Android ไม่พร้อมใช้งานบนอุปกรณ์นี้</string>
     <string name="update_panel_title">ตัวตรวจอัปเดตแอป</string>
     <string name="update_current_version">เวอร์ชันปัจจุบัน: %1$s (%2$s)</string>
-    <string name="update_release_channel">GitHub Releases (รวมเบต้า) · ตรวจสอบอัตโนมัติรายเดือน</string>
+    <string name="update_release_channel">GitHub Releases · ตรวจสอบอัตโนมัติรายเดือน</string>
     <string name="update_checking_github">กำลังตรวจสอบ GitHub…</string>
     <string name="update_up_to_date">คุณใช้เวอร์ชันล่าสุดอยู่แล้ว</string>
     <string name="update_new_version">เวอร์ชันใหม่: %1$s</string>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_marquee_title">Przewijany tekst</string>
+    <string name="settings_marquee_song_titles">Przewijaj tytuły utworów</string>
+    <string name="settings_marquee_album_titles">Przewijaj tytuły albumów</string>
+    <string name="settings_marquee_artists">Przewijaj nazwy wykonawców</string>
+    <string name="settings_lyrics_title">Teksty</string>
+    <string name="settings_auto_download_lyrics">Automatycznie pobieraj wszystkie teksty</string>
+    <string name="settings_auto_download_lyrics_summary">Pobiera i zapisuje teksty podczas odtwarzania. Gdy wyłączone, pobiera dopiero po otwarciu widoku tekstu.</string>
+</resources>

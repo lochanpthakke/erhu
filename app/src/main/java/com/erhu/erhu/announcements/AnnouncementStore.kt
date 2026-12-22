@@ -35,7 +35,8 @@ class AnnouncementStore internal constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private val key = stringPreferencesKey("state-v1")
 
-    private fun decode(value: String?) = value?.let { json.decodeFromString<AnnouncementMemory>(it) } ?: AnnouncementMemory()
+    private fun decode(value: String?) =
+        value?.let { runCatching { json.decodeFromString<AnnouncementMemory>(it) }.getOrNull() } ?: AnnouncementMemory()
 
     val data = preferences.data.map { decode(it[key]) }
 
