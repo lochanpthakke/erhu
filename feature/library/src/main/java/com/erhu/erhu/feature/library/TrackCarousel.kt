@@ -375,7 +375,7 @@ internal fun TrackCarousel(
                                         reduceMotion,
                                         stack(),
                                         hideLeft,
-                                        keepOffscreen = transition == null || transition.isSettledOpen,
+                                        keepOffscreen = state.isMoving,
                                     )
                                     if (slot != 0) alpha *= reveal
                                 }

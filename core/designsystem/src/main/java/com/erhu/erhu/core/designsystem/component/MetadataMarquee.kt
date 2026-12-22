@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import com.erhu.erhu.core.model.MetadataTextField
@@ -15,7 +16,11 @@ import com.erhu.erhu.core.model.TextDisplayPreferences
 val LocalTextDisplayPreferences = compositionLocalOf { TextDisplayPreferences() }
 
 @Composable
-fun Modifier.metadataMarquee(field: MetadataTextField): Modifier {
+fun Modifier.metadataMarquee(
+    field: MetadataTextField,
+    active: Boolean = true,
+): Modifier {
+    if (!active) return this
     val preferences = LocalTextDisplayPreferences.current
     val enabled =
         when (field) {
@@ -23,7 +28,9 @@ fun Modifier.metadataMarquee(field: MetadataTextField): Modifier {
             MetadataTextField.ALBUM_TITLE -> preferences.albumTitles
             MetadataTextField.ARTIST -> preferences.artists
         }
-    return if (enabled) basicMarquee(iterations = Int.MAX_VALUE) else this
+    // Isolate marquee draw ticks into their own RenderNode so 60/120 fps text scrolling
+    // never re-records parent glassPanel / shadow / card surfaces.
+    return if (enabled) graphicsLayer().basicMarquee(iterations = Int.MAX_VALUE) else this
 }
 
 /** Each piece has its own viewport so disabling album scrolling does not also stop artists. */

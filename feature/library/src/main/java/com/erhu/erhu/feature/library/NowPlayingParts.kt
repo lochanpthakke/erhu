@@ -257,6 +257,7 @@ internal fun CarouselCard(
                         albumId = albumId,
                         onOpenArtist = if (isCurrent) onOpenArtist else null,
                         onOpenAlbum = if (isCurrent) onOpenAlbum else null,
+                        enableMarquee = isCurrent,
                     )
                 }
             }
@@ -327,6 +328,7 @@ internal fun CardMetadata(
     onOpenAlbum: ((Long) -> Unit)? = null,
     startPadding: Dp = Spacing.xs,
     fontSizeBoostSp: Float = 0f,
+    enableMarquee: Boolean = true,
 ) {
     val boostSp: (androidx.compose.ui.text.TextStyle) -> androidx.compose.ui.text.TextStyle = { style ->
         if (fontSizeBoostSp > 0f) {
@@ -347,7 +349,7 @@ internal fun CardMetadata(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE),
+                modifier = Modifier.metadataMarquee(MetadataTextField.SONG_TITLE, active = enableMarquee),
                 text = track.title,
                 style = titleStyle,
                 fontWeight = FontWeight.Bold,
@@ -378,7 +380,7 @@ internal fun CardMetadata(
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { textLayoutResult = it },
                     modifier =
-                        Modifier.metadataMarquee(com.erhu.erhu.core.model.MetadataTextField.ARTIST).pointerInput(annotatedString) {
+                        Modifier.metadataMarquee(com.erhu.erhu.core.model.MetadataTextField.ARTIST, active = enableMarquee).pointerInput(annotatedString) {
                             detectTapGestures { offset ->
                                 val layout = textLayoutResult ?: return@detectTapGestures
                                 val charOffset = layout.getOffsetForPosition(offset)
@@ -392,7 +394,7 @@ internal fun CardMetadata(
                 )
             } else {
                 Text(
-                    modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
+                    modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST, active = enableMarquee),
                     text = track.artist,
                     style = artistStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -409,7 +411,7 @@ internal fun CardMetadata(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
-                        Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE).then(
+                        Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE, active = enableMarquee).then(
                             if (albumId != null && onOpenAlbum != null) {
                                 Modifier.clickable(
                                     interactionSource = remember { MutableInteractionSource() },
