@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -125,6 +126,8 @@ fun SongsScreen(
             onViewMetadata = { songForViewMetadata = it },
             onDeleteMusic = { songToDelete = it },
         )
+    val selection = rememberMultiSelectState<Long>("songs-browser")
+    LaunchedEffect(state.songs) { selection.retainExisting(state.songs.mapTo(HashSet()) { it.id }) }
     val listState = rememberLazyListState()
     ScrollToTopOnReselect(listState)
     val collapsingTitle = rememberCollapsingTitleState()
@@ -134,7 +137,20 @@ fun SongsScreen(
     LaunchedEffect(state.preferences, state.query) { listState.scrollToItem(0) }
     AppScaffold(
         topBar = {
-            if (isSearchActive) {
+            if (selection.isActive) {
+                val allKeys = state.songs.map { it.id }
+                val selectedSongs = state.songs.filter { selection.isSelected(it.id) }
+                MultiSelectActionHost(
+                    visible = true,
+                    selectedCount = selection.count,
+                    allSelected = allKeys.isNotEmpty() && allKeys.all { selection.isSelected(it) },
+                    onToggleSelectAll = { selection.toggleAll(allKeys) },
+                    selectedSongs = selectedSongs,
+                    libraryViewModel = libraryViewModel,
+                    playlistsViewModel = playlistsViewModel,
+                    onClearSelection = selection::clear,
+                )
+            } else if (isSearchActive) {
                 SearchHeader(state.query, viewModel::setQuery, closeSearch)
             } else {
                 OverlayHeader(
@@ -295,7 +311,21 @@ fun SongsScreen(
                         }
                     else ->
                         itemsIndexed(state.songs, key = { _, song -> song.id }) { index, song ->
-                            LibrarySongRow(song, song.id == currentSongId, { viewModel.play(state.songs, index) }, actions)
+                            LibrarySongRow(
+                                song = song,
+                                isCurrent = song.id == currentSongId,
+                                onClick = {
+                                    if (selection.isActive) {
+                                        selection.toggle(song.id)
+                                    } else {
+                                        viewModel.play(state.songs, index)
+                                    }
+                                },
+                                onLongClick = { selection.enter(song.id) },
+                                selectionMode = selection.isActive,
+                                isSelected = selection.isSelected(song.id),
+                                actions = actions,
+                            )
                         }
                 }
             }

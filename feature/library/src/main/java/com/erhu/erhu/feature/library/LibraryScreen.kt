@@ -5,6 +5,7 @@ package com.erhu.erhu.feature.library
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -21,11 +22,14 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +56,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -197,8 +202,19 @@ fun LibraryScreen(
         }
 
     // Picking a section in the bottom navigation while searching leaves search.
+    val songSelection = rememberMultiSelectState<Long>("library-songs")
+    val albumSelection = rememberMultiSelectState<Long>("library-albums")
+    val artistSelection = rememberMultiSelectState<Long>("library-artists")
+    val clearAllSelections: () -> Unit = {
+        songSelection.clear()
+        albumSelection.clear()
+        artistSelection.clear()
+    }
+    val anySelectionActive = songSelection.isActive || albumSelection.isActive || artistSelection.isActive
+
     var lastSection by rememberSaveable { mutableStateOf(visibleSection) }
-    LaunchedEffect(visibleSection) {
+    LaunchedEffect(visibleSection, shownShelf, isSearchActive) {
+        clearAllSelections()
         if (visibleSection != lastSection) {
             lastSection = visibleSection
             openShelf = null
@@ -206,11 +222,81 @@ fun LibraryScreen(
         }
     }
 
+    val artistCatalogList by viewModel.artistCatalog.collectAsState(initial = emptyList())
+
     // The page title (section or shelf) merges into the header button as the visible list scrolls.
     val collapsingTitle = rememberCollapsingTitleState()
     AppScaffold(
         topBar = {
-            if (isSearchActive) {
+            if (anySelectionActive) {
+                val activePaging = if (shownShelf == LibraryShelf.FAVORITES) favoriteSongs else songs
+                val (selectedCount, allSelected, toggleAll) =
+                    when {
+                        albumSelection.isActive -> {
+                            val keys = albums.itemSnapshotList.items.map { it.id }
+                            Triple(
+                                albumSelection.count,
+                                keys.isNotEmpty() && keys.all { albumSelection.isSelected(it) },
+                                { albumSelection.toggleAll(keys) },
+                            )
+                        }
+                        artistSelection.isActive -> {
+                            val keys = artistCatalogList.map { it.id }
+                            Triple(
+                                artistSelection.count,
+                                keys.isNotEmpty() && keys.all { artistSelection.isSelected(it) },
+                                { artistSelection.toggleAll(keys) },
+                            )
+                        }
+                        else -> {
+                            val keys = activePaging.itemSnapshotList.items.map { it.id }
+                            Triple(
+                                songSelection.count,
+                                keys.isNotEmpty() && keys.all { songSelection.isSelected(it) },
+                                { songSelection.toggleAll(keys) },
+                            )
+                        }
+                    }
+                val selectedDirectSongs =
+                    if (songSelection.isActive) {
+                        activePaging.itemSnapshotList.items.filter { songSelection.isSelected(it.id) }
+                    } else {
+                        emptyList()
+                    }
+                MultiSelectActionHost(
+                    visible = true,
+                    selectedCount = selectedCount,
+                    allSelected = allSelected,
+                    onToggleSelectAll = toggleAll,
+                    selectedSongs = selectedDirectSongs,
+                    libraryViewModel = viewModel,
+                    playlistsViewModel = playlistsViewModel,
+                    onClearSelection = clearAllSelections,
+                    resolveSongs =
+                        when {
+                            albumSelection.isActive -> ({ viewModel.resolveSongsForAlbums(albumSelection.selectedKeys) })
+                            artistSelection.isActive -> ({ viewModel.resolveSongsForArtists(artistSelection.selectedKeys) })
+                            else -> null
+                        },
+                    hasLocalFilesHint = if (albumSelection.isActive || artistSelection.isActive) true else null,
+                    deleteSummaryTitle =
+                        when {
+                            albumSelection.isActive -> (
+                                { trackCount ->
+                                    val n = albumSelection.count
+                                    if (n == 1) "Delete 1 album ($trackCount tracks)?" else "Delete $n albums ($trackCount tracks)?"
+                                }
+                            )
+                            artistSelection.isActive -> (
+                                { trackCount ->
+                                    val n = artistSelection.count
+                                    if (n == 1) "Delete 1 artist ($trackCount tracks)?" else "Delete $n artists ($trackCount tracks)?"
+                                }
+                            )
+                            else -> null
+                        },
+                )
+            } else if (isSearchActive) {
                 SearchHeader(
                     query = searchQuery,
                     onQueryChange = viewModel::setLibrarySearchQuery,
@@ -325,6 +411,7 @@ fun LibraryScreen(
                                     topInset = scroll.contentTop,
                                     bottomInset = scroll.contentBottom,
                                     emptyMessage = emptyMessage,
+                                    songSelection = songSelection,
                                 )
                             }
                             LibrarySection.ALBUMS ->
@@ -335,6 +422,7 @@ fun LibraryScreen(
                                     bottomInset = scroll.contentBottom,
                                     onAlbumClick = onOpenAlbum,
                                     gridState = albumsGridState,
+                                    selection = albumSelection,
                                 )
                             LibrarySection.LIBRARY, LibrarySection.ARTISTS ->
                                 if (activeSection == LibrarySection.LIBRARY && activeShelf == null) {
@@ -373,6 +461,8 @@ fun LibraryScreen(
                                         actions = actions,
                                         topInset = scroll.contentTop,
                                         bottomInset = scroll.contentBottom,
+                                        favoriteSelection = songSelection,
+                                        artistSelection = artistSelection,
                                     )
                                 }
                             LibrarySection.VYBE -> {
@@ -452,6 +542,7 @@ internal fun SongsTab(
     emptyIcon: ImageVector,
     modifier: Modifier = Modifier,
     emptyMessage: String = stringResource(CommonR.string.library_empty_songs_rescan),
+    selection: MultiSelectState<Long>? = null,
 ) {
     if (songs.itemCount == 0) {
         EmptyState(
@@ -475,10 +566,15 @@ internal fun SongsTab(
             ) { index ->
                 val song = songs[index]
                 if (song != null) {
+                    val selecting = selection?.isActive == true
+                    val selected = selection?.isSelected(song.id) == true
                     LibrarySongRow(
                         song = song,
                         isCurrent = song.id == currentSongId,
-                        onClick = { onSongClick(song) },
+                        onClick = { if (selecting) selection?.toggle(song.id) else onSongClick(song) },
+                        onLongClick = selection?.let { { it.enter(song.id) } },
+                        selectionMode = selecting,
+                        isSelected = selected,
                         actions = actions,
                     )
                 }
@@ -498,6 +594,10 @@ internal fun LibrarySongRow(
     showTrackNumber: Boolean = false,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    showReorderHandle: Boolean = false,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOpened by remember { mutableStateOf(false) }
@@ -505,22 +605,47 @@ internal fun LibrarySongRow(
         song = song,
         isCurrent = isCurrent,
         onClick = onClick,
+        onLongClick = onLongClick,
+        isSelected = isSelected,
         modifier = modifier,
         showTrackNumber = showTrackNumber,
         leadingContent = leadingContent,
     ) {
-        // Smaller glyphs inside full-size touch targets: the title stays the strongest element.
-        PressIconButton(onClick = { actions.onToggleFavorite(song) }) {
-            val starSize = if (LocalUseStarFavoriteIcon.current) IconSize.small * 1.15f else IconSize.small
+        if (selectionMode) {
             Icon(
-                imageVector = favoriteIcon(song.isFavorite),
-                contentDescription =
-                    stringResource(
-                        if (song.isFavorite) CommonR.string.song_cd_favorite_remove else CommonR.string.song_cd_favorite_add,
-                    ),
-                tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(starSize).selectionJiggle(song.isFavorite, identity = song.id, expressive = true),
+                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                contentDescription = if (isSelected) "Selected" else "Not selected",
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = Spacing.md).size(22.dp),
             )
+            return@TrackRow
+        }
+        if (showReorderHandle) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DragHandle,
+                    contentDescription = stringResource(CommonR.string.queue_cd_reorder),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(IconSize.small * 1.15f),
+                )
+            }
+        } else {
+            // Smaller glyphs inside full-size touch targets: the title stays the strongest element.
+            PressIconButton(onClick = { actions.onToggleFavorite(song) }) {
+                val starSize = if (LocalUseStarFavoriteIcon.current) IconSize.small * 1.15f else IconSize.small
+                Icon(
+                    imageVector = favoriteIcon(song.isFavorite),
+                    contentDescription =
+                        stringResource(
+                            if (song.isFavorite) CommonR.string.song_cd_favorite_remove else CommonR.string.song_cd_favorite_add,
+                        ),
+                    tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(starSize).selectionJiggle(song.isFavorite, identity = song.id, expressive = true),
+                )
+            }
         }
         GlassMenuAnchor {
             PressIconButton(
@@ -643,6 +768,7 @@ private fun AlbumsTab(
     onAlbumClick: (Album) -> Unit,
     modifier: Modifier = Modifier,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState = rememberLazyGridState(),
+    selection: MultiSelectState<Long>? = null,
 ) {
     if (albums.itemCount == 0) {
         EmptyState(
@@ -683,7 +809,14 @@ private fun AlbumsTab(
                 ) { index ->
                     val album = albums[index]
                     if (album != null) {
-                        AlbumTile(album = album, onClick = { onAlbumClick(album) })
+                        val selecting = selection?.isActive == true
+                        AlbumTile(
+                            album = album,
+                            onClick = { if (selecting) selection?.toggle(album.id) else onAlbumClick(album) },
+                            onLongClick = selection?.let { { it.enter(album.id) } },
+                            selectionMode = selecting,
+                            isSelected = selection?.isSelected(album.id) == true,
+                        )
                     }
                 }
             }
@@ -699,6 +832,7 @@ internal fun ArtistsTab(
     bottomInset: Dp,
     onArtistClick: (Artist) -> Unit,
     modifier: Modifier = Modifier,
+    selection: MultiSelectState<Long>? = null,
 ) {
     val artists by catalog.collectAsState(initial = emptyList())
     if (artists.isEmpty()) {
@@ -736,7 +870,15 @@ internal fun ArtistsTab(
                     ),
             ) {
                 items(artists, key = { it.id }) { artist ->
-                    ArtistTile(artist = artist, artworkUri = artwork[artist.id], onClick = { onArtistClick(artist) })
+                    val selecting = selection?.isActive == true
+                    ArtistTile(
+                        artist = artist,
+                        artworkUri = artwork[artist.id],
+                        onClick = { if (selecting) selection?.toggle(artist.id) else onArtistClick(artist) },
+                        onLongClick = selection?.let { { it.enter(artist.id) } },
+                        selectionMode = selecting,
+                        isSelected = selection?.isSelected(artist.id) == true,
+                    )
                 }
             }
         }

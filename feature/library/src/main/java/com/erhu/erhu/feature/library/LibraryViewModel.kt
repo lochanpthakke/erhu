@@ -1764,6 +1764,245 @@ class LibraryViewModel
             }
         }
 
+        fun enqueueSongsForRepair(songs: List<Song>) {
+            if (_isFixingQueue.value || metadataRepair.awaitingApproval.value) return
+            val localSongs = songs.filterNot { RemoteRef.isStreamUri(it.uri) }
+            if (localSongs.isEmpty()) {
+                _userMessage.value = "No local tracks available for Auto-Fix queue"
+                return
+            }
+            val currentQueue = _repairQueue.value.toMutableList()
+            val existingIds = currentQueue.map { it.song.id }.toSet()
+            val newItems = localSongs.filter { it.id !in existingIds }.map { RepairQueueItem(song = it, status = "PENDING") }
+            if (newItems.isNotEmpty()) {
+                currentQueue.addAll(newItems)
+                _repairQueue.value = currentQueue
+                _userMessage.value =
+                    if (newItems.size == 1) {
+                        "Added 1 song to Auto-Fix queue"
+                    } else {
+                        "Added ${newItems.size} songs to Auto-Fix queue"
+                    }
+            } else {
+                _userMessage.value = "Selected songs are already in Auto-Fix queue"
+            }
+        }
+
+        suspend fun resolveSongsForAlbums(albumIds: Set<Long>): List<Song> {
+            val seen = HashSet<Long>()
+            val result = mutableListOf<Song>()
+            for (albumId in albumIds) {
+                val albumSongs = libraryRepository.getSongsByAlbumId(albumId).first()
+                for (song in albumSongs) {
+                    if (seen.add(song.id)) result.add(song)
+                }
+            }
+            return result
+        }
+
+        suspend fun resolveSongsForArtists(artistIds: Set<Long>): List<Song> {
+            val seen = HashSet<Long>()
+            val result = mutableListOf<Song>()
+            for (artistId in artistIds) {
+                val artistSongs = libraryRepository.getSongsByArtistId(artistId).first()
+                for (song in artistSongs) {
+                    if (seen.add(song.id)) result.add(song)
+                }
+            }
+            return result
+        }
+
+        fun playSelectedSongs(songs: List<Song>) {
+            if (songs.isEmpty()) return
+            playbackRepository.playSongs(songs)
+        }
+
+        fun playNextSongs(songs: List<Song>) {
+            if (songs.isEmpty()) return
+            viewModelScope.launch {
+                // Insert in reverse so the selected list plays in its original order next.
+                songs.asReversed().forEach { playbackRepository.playNext(it) }
+                _userMessage.value =
+                    if (songs.size == 1) {
+                        localized().getString(CommonR.string.library_queue_play_next, songs.first().title)
+                    } else {
+                        "${songs.size} songs will play next"
+                    }
+            }
+        }
+
+        fun addSongsToQueue(songs: List<Song>) {
+            if (songs.isEmpty()) return
+            viewModelScope.launch {
+                songs.forEach { playbackRepository.addToQueue(it) }
+                _userMessage.value =
+                    if (songs.size == 1) {
+                        localized().getString(CommonR.string.library_queue_added, songs.first().title)
+                    } else {
+                        "Added ${songs.size} songs to queue"
+                    }
+            }
+        }
+
+        fun setSongsFavorite(
+            songs: List<Song>,
+            favorite: Boolean,
+        ) {
+            if (songs.isEmpty()) return
+            viewModelScope.launch {
+                var changed = 0
+                for (song in songs) {
+                    if (song.isFavorite == favorite) continue
+                    if (RemoteRef.isStreamUri(song.uri)) {
+                        runCatching { remoteFavorites.toggle(song) }
+                    } else {
+                        libraryRepository.toggleFavorite(song.id)
+                    }
+                    changed++
+                }
+                if (changed > 0) {
+                    _userMessage.value =
+                        if (favorite) {
+                            "Added $changed song(s) to Favorites"
+                        } else {
+                            "Removed $changed song(s) from Favorites"
+                        }
+                }
+            }
+        }
+
+        fun setSongsHiddenFromMixes(
+            songs: List<Song>,
+            hidden: Boolean,
+        ) {
+            if (songs.isEmpty()) return
+            viewModelScope.launch {
+                songs.forEach { smartMixRepository.setHidden(it.id, hidden) }
+                _userMessage.value =
+                    if (hidden) {
+                        "Hidden ${songs.size} song(s) from Smart Playlists"
+                    } else {
+                        "Shown ${songs.size} song(s) in Smart Playlists"
+                    }
+            }
+        }
+
+        internal fun bulkWriteTags(
+            songs: List<Song>,
+            edits: BulkTagEdits,
+        ) {
+            if (!edits.hasChanges) return
+            viewModelScope.launch {
+                val localSongs = songs.filterNot { RemoteRef.isStreamUri(it.uri) }
+                if (localSongs.isEmpty()) {
+                    _userMessage.value = "No local audio files to update"
+                    return@launch
+                }
+                val requests =
+                    localSongs.mapNotNull { song ->
+                        val filePath = libraryRepository.getSongFilePath(song.id) ?: return@mapNotNull null
+                        TagWriteRequest(
+                            contentUri = song.uri,
+                            filePath = filePath,
+                            artist = edits.artist,
+                            album = edits.album,
+                            genre = edits.genre,
+                            year = edits.year,
+                            bpm = edits.bpm,
+                        )
+                    }
+                if (requests.isEmpty()) {
+                    _userMessage.value = "Could not locate local files for selected songs"
+                    return@launch
+                }
+                val context = localized()
+                withWriteAccess(
+                    contentUris = requests.map { it.contentUri },
+                    onGranted = {
+                        var succeeded = 0
+                        var failed = 0
+                        for (request in requests) {
+                            when (metadataRepository.writeTagsToFile(request)) {
+                                is AppResult.Success -> {
+                                    ArtworkLoader.invalidate(request.contentUri)
+                                    succeeded++
+                                }
+                                is AppResult.Error -> failed++
+                            }
+                        }
+                        if (succeeded > 0) {
+                            libraryRepository.requestRescanAfterChange()
+                        }
+                        _userMessage.value =
+                            when {
+                                failed == 0 -> "Updated tags for $succeeded song(s)"
+                                succeeded == 0 -> "Failed to update tags for $failed song(s)"
+                                else -> "Updated tags for $succeeded of ${requests.size} songs ($failed failed)"
+                            }
+                    },
+                    onDenied = { _userMessage.value = context.getString(CommonR.string.library_tags_write_denied) },
+                )
+            }
+        }
+
+        fun deleteSongs(songs: List<Song>) {
+            if (isDeleting || songs.isEmpty()) return
+            viewModelScope.launch {
+                if (!deleteMutex.tryLock()) return@launch
+                isDeleting = true
+                try {
+                    executeBulkSongDeletion(songs)
+                } finally {
+                    isDeleting = false
+                    deleteMutex.unlock()
+                }
+            }
+        }
+
+        @Suppress("TooGenericExceptionCaught")
+        private suspend fun executeBulkSongDeletion(songs: List<Song>) {
+            val context = localized()
+            val localSongs = songs.filterNot { RemoteRef.isStreamUri(it.uri) }
+            if (localSongs.isEmpty()) {
+                _userMessage.value = "No local audio files to delete"
+                return
+            }
+            val uris = localSongs.map { it.uri }
+            withDeleteAccess(
+                contentUris = uris,
+                onGranted = {
+                    val deletedIds = mutableListOf<Long>()
+                    val currentId = playbackRepository.playbackState.value.currentSong?.id
+                    for (song in localSongs) {
+                        try {
+                            appContext.contentResolver.delete(android.net.Uri.parse(song.uri), null, null)
+                        } catch (_: Exception) {
+                        }
+                        val file = song.filePath?.let { java.io.File(it) }
+                        if (file != null && file.exists()) {
+                            file.delete()
+                        }
+                        ArtworkLoader.invalidate(song.uri)
+                        deletedIds.add(song.id)
+                    }
+                    if (currentId != null && currentId in deletedIds) {
+                        playbackRepository.skipNext()
+                    }
+                    libraryRepository.deleteSongsFromDatabase(deletedIds)
+                    libraryRepository.requestRescanAfterChange()
+                    _userMessage.value =
+                        if (deletedIds.size == 1) {
+                            context.getString(CommonR.string.delete_song_success, localSongs.first().title)
+                        } else {
+                            "Deleted ${deletedIds.size} songs"
+                        }
+                },
+                onDenied = {
+                    _userMessage.value = context.getString(CommonR.string.delete_permission_denied)
+                },
+            )
+        }
+
         private val _batchPause = metadataRepair.pause
         val batchPause: StateFlow<BatchPause?> = _batchPause.asStateFlow()
         val metadataSourceOptions: StateFlow<List<MetadataSourceOption>> = MutableStateFlow(metadataSourceOptions()).asStateFlow()

@@ -74,6 +74,7 @@ internal fun HomeFeed(
     topInset: Dp,
     bottomInset: Dp,
     emptyMessage: String = stringResource(CommonR.string.library_empty_songs_device),
+    songSelection: MultiSelectState<Long>? = null,
 ) {
     val mixes = visibleHomeMixes(smartMixes?.mixes.orEmpty(), LocalVybeEnabled.current)
     val songCount = songs.itemCount
@@ -163,10 +164,14 @@ internal fun HomeFeed(
                         // Keep unloaded rows measurable when paging jumps to a distant initial.
                         Spacer(Modifier.height(ArtworkSize.list + Spacing.sm * 2))
                     } else {
+                        val selecting = songSelection?.isActive == true
                         LibrarySongRow(
                             song = song,
                             isCurrent = song.id == currentSongId,
-                            onClick = { onSongClick(song) },
+                            onClick = { if (selecting) songSelection?.toggle(song.id) else onSongClick(song) },
+                            onLongClick = songSelection?.let { { it.enter(song.id) } },
+                            selectionMode = selecting,
+                            isSelected = songSelection?.isSelected(song.id) == true,
                             actions = actions,
                         )
                     }
@@ -313,6 +318,8 @@ internal fun LibraryHub(
     actions: SongActions,
     topInset: Dp,
     bottomInset: Dp,
+    favoriteSelection: MultiSelectState<Long>? = null,
+    artistSelection: MultiSelectState<Long>? = null,
 ) {
     when (shelf) {
         LibraryShelf.PLAYLISTS ->
@@ -334,6 +341,7 @@ internal fun LibraryHub(
                 emptyMessage = stringResource(CommonR.string.library_empty_favorites),
                 onSongClick = onFavoriteClick,
                 actions = actions,
+                selection = favoriteSelection,
             )
         LibraryShelf.ARTISTS ->
             ArtistsTab(
@@ -342,6 +350,7 @@ internal fun LibraryHub(
                 topInset = topInset,
                 bottomInset = bottomInset,
                 onArtistClick = onArtistClick,
+                selection = artistSelection,
             )
     }
 }

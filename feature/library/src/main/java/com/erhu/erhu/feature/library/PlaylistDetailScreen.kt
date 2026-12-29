@@ -61,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.erhu.erhu.core.designsystem.component.AppScaffold
 import com.erhu.erhu.core.designsystem.component.EmptyState
@@ -129,8 +130,9 @@ fun PlaylistDetailScreen(
             viewModel.reorderOpenPlaylist(playlistId, snapshot, from, to)
         }
     val density = LocalDensity.current
-    val handleStart = with(density) { Spacing.screenGutter.toPx() }
-    val handleEnd = with(density) { (Spacing.screenGutter + ArtworkSize.list).toPx() }
+    // Trailing drag handle sits directly before the 48.dp overflow menu button and Spacing.xs end inset.
+    val handleStartFromEnd = with(density) { (Spacing.xs + 48.dp).toPx() }
+    val handleEndFromEnd = with(density) { (Spacing.xs + 96.dp).toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var confirmDelete by remember { mutableStateOf(false) }
     var isSearching by rememberSaveable(playlistId) { mutableStateOf(false) }
@@ -174,15 +176,35 @@ fun PlaylistDetailScreen(
             },
         )
 
+    val selection = rememberMultiSelectState<Int>(playlistId)
+    LaunchedEffect(entries) { selection.retainExisting(entries.mapTo(HashSet()) { it.position }) }
     val renderEntry: @Composable (Int) -> Unit = { index ->
-        val song = reorder.entries[index].song
+        val entry = reorder.entries[index]
+        val song = entry.song
+        val selected = selection.isSelected(entry.position)
         LibrarySongRow(
             song = song,
             isCurrent = song.id == currentSongId,
-            onClick = { if (reorder.motion.index == null) viewModel.playOpenPlaylist(index) },
+            onClick = {
+                when {
+                    selection.isActive -> selection.toggle(entry.position)
+                    reorder.motion.index == null -> viewModel.playOpenPlaylist(index)
+                }
+            },
+            onLongClick = { selection.enter(entry.position) },
             actions = actions,
             onRemoveFromPlaylist = { viewModel.removeSongFromOpenPlaylist(song) },
-            leadingContent = { PlaylistTrackNumber(reorder, index) },
+            selectionMode = selection.isActive,
+            isSelected = selected,
+            showReorderHandle = true,
+            leadingContent = {
+                PlaylistTrackNumber(
+                    state = reorder,
+                    index = index,
+                    selectionMode = selection.isActive,
+                    isSelected = selected,
+                )
+            },
         )
         transitionPairs.getOrNull(index)?.let { pair ->
             CollectionTransitionConnector(pair) {
@@ -194,6 +216,21 @@ fun PlaylistDetailScreen(
 
     AppScaffold(
         topBar = {
+            if (selection.isActive) {
+                val allPositions = entries.map { it.position }
+                val selectedSongs = entries.filter { selection.isSelected(it.position) }.map { it.song }
+                MultiSelectActionHost(
+                    visible = true,
+                    selectedCount = selection.count,
+                    allSelected = allPositions.isNotEmpty() && allPositions.all { selection.isSelected(it) },
+                    onToggleSelectAll = { selection.toggleAll(allPositions) },
+                    selectedSongs = selectedSongs,
+                    libraryViewModel = libraryViewModel,
+                    playlistsViewModel = viewModel,
+                    onClearSelection = selection::clear,
+                    onRemoveFromPlaylist = { picked -> viewModel.removeSongsFromOpenPlaylist(picked) },
+                )
+            } else {
             AnimatedContent(
                 targetState = isSearching,
                 transitionSpec = {
@@ -258,6 +295,7 @@ fun PlaylistDetailScreen(
                     )
                 }
             }
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier,
@@ -300,8 +338,8 @@ fun PlaylistDetailScreen(
                     Modifier
                         .fillMaxSize()
                         .then(
-                            if (filteredEntries == null) {
-                                Modifier.playlistReorderGestures(reorder, handleStart, handleEnd, rtl)
+                            if (filteredEntries == null && !selection.isActive) {
+                                Modifier.playlistReorderGestures(reorder, handleStartFromEnd, handleEndFromEnd, rtl)
                             } else {
                                 Modifier
                             },
@@ -343,13 +381,31 @@ fun PlaylistDetailScreen(
                         }
                     } else {
                         items(filteredEntries, key = { (_, entry) -> entry.position }) { (originalIndex, entry) ->
+                            val selected = selection.isSelected(entry.position)
                             LibrarySongRow(
                                 song = entry.song,
                                 isCurrent = entry.song.id == currentSongId,
-                                onClick = { viewModel.playOpenPlaylist(originalIndex) },
+                                onClick = {
+                                    if (selection.isActive) {
+                                        selection.toggle(entry.position)
+                                    } else {
+                                        viewModel.playOpenPlaylist(originalIndex)
+                                    }
+                                },
+                                onLongClick = { selection.enter(entry.position) },
+                                selectionMode = selection.isActive,
+                                isSelected = selected,
+                                showReorderHandle = true,
                                 actions = actions,
                                 onRemoveFromPlaylist = { viewModel.removeSongFromOpenPlaylist(entry.song) },
-                                leadingContent = { PlaylistTrackNumber(reorder, originalIndex) },
+                                leadingContent = {
+                                    PlaylistTrackNumber(
+                                        state = reorder,
+                                        index = originalIndex,
+                                        selectionMode = selection.isActive,
+                                        isSelected = selected,
+                                    )
+                                },
                             )
                         }
                     }

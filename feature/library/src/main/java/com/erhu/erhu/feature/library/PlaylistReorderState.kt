@@ -1,21 +1,33 @@
 package com.erhu.erhu.feature.library
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -162,17 +174,19 @@ internal fun rememberPlaylistReorderState(
     return state
 }
 
-/** A long press anywhere on a track, or a direct drag on its already revealed leading handle. */
+/** Direct drag on the always-visible trailing handle. Long-press is reserved for multi-select. */
 internal fun Modifier.playlistReorderGestures(
     state: PlaylistReorderState,
-    handleStart: Float,
-    handleEnd: Float,
+    handleStartFromEnd: Float,
+    handleEndFromEnd: Float,
     rtl: Boolean,
 ): Modifier =
-    pointerInput(state, handleStart, handleEnd, rtl) {
+    pointerInput(state, handleStartFromEnd, handleEndFromEnd, rtl) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (state.motion.index != null) return@awaitEachGesture
+            val fromEnd = if (rtl) down.position.x else size.width - down.position.x
+            if (fromEnd !in handleStartFromEnd..handleEndFromEnd) return@awaitEachGesture
             val layout = state.listState.layoutInfo
             val listY = down.position.y + layout.viewportStartOffset
             val item =
@@ -181,15 +195,8 @@ internal fun Modifier.playlistReorderGestures(
                 } ?: return@awaitEachGesture
             val index = state.entries.indexOfFirst { it.position == item.key }
             if (index < 0) return@awaitEachGesture
-            val leadingX = if (rtl) size.width - down.position.x else down.position.x
-            val handle = state.armedPosition == item.key && leadingX in handleStart..handleEnd
             var initialDelta = 0f
-            val start =
-                if (handle) {
-                    awaitPlaylistHandleDrag(down) { initialDelta = it }
-                } else {
-                    awaitLongPressOrCancellation(down.id)
-                }
+            val start = awaitPlaylistHandleDrag(down) { initialDelta = it }
             if (start != null) {
                 state.begin(index, start.position.y + layout.viewportStartOffset)
                 state.motion.drag(index, initialDelta)
@@ -228,14 +235,20 @@ internal fun playlistReorderRowModifier(
 
 @Composable
 internal fun PlaylistTrackNumber(
-    state: PlaylistReorderState,
+    @Suppress("UNUSED_PARAMETER") state: PlaylistReorderState,
     index: Int,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
 ) {
-    val armed = state.armedPosition == state.entries[index].position
     Box(Modifier.size(ArtworkSize.list), contentAlignment = Alignment.Center) {
-        Crossfade(targetState = armed, label = "playlistHandle") { showHandle ->
-            if (showHandle) {
-                Icon(Icons.Default.DragHandle, stringResource(CommonR.string.queue_cd_reorder), tint = MaterialTheme.colorScheme.primary)
+        Crossfade(targetState = selectionMode, label = "playlistTrackNumber") { selecting ->
+            if (selecting) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = if (isSelected) "Selected" else "Not selected",
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
             } else {
                 Text(
                     LocaleFormatters.formatInteger(index + 1),

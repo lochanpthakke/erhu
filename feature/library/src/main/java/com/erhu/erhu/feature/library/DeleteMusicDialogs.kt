@@ -97,3 +97,57 @@ fun DeleteAlbumConfirmationDialog(
         },
     )
 }
+
+
+@Composable
+internal fun BulkDeleteConfirmationDialog(
+    summaryTitle: String,
+    trackCount: Int,
+    skippedRemoteCount: Int = 0,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GlassAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(summaryTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text =
+                        if (trackCount == 1) {
+                            "1 local audio file will be permanently deleted from storage."
+                        } else {
+                            "$trackCount local audio files will be permanently deleted from storage."
+                        },
+                )
+                if (skippedRemoteCount > 0) {
+                    Text(
+                        text = "$skippedRemoteCount remote track(s) will be skipped.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm()
+                    onDismiss()
+                },
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+            ) {
+                Text(stringResource(CommonR.string.action_yes))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(CommonR.string.action_no))
+            }
+        },
+    )
+}

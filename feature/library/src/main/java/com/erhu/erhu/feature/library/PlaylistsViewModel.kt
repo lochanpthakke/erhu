@@ -229,6 +229,23 @@ class PlaylistsViewModel
             }
         }
 
+        fun removeSongsFromOpenPlaylist(songs: List<Song>) {
+            val playlistId = openPlaylistId.value ?: return
+            val distinctIds = songs.map { it.id }.distinct()
+            if (distinctIds.isEmpty()) return
+            viewModelScope.launch {
+                distinctIds.forEach { songId ->
+                    playlistRepository.removeSong(playlistId, songId)
+                }
+                _userMessage.value =
+                    if (distinctIds.size == 1) {
+                        "Removed 1 song from playlist"
+                    } else {
+                        "Removed ${distinctIds.size} songs from playlist"
+                    }
+            }
+        }
+
         fun playOpenPlaylist(startIndex: Int = 0) {
             val entries = openPlaylistEntries.value
             if (entries.isEmpty()) return

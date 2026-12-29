@@ -176,12 +176,33 @@ fun ArtistDetailScreen(
 
     var menuExpanded by remember { mutableStateOf(false) }
 
+    val selection = rememberMultiSelectState<Long>(artistId)
+    val allArtistSongs =
+        remember(detail) {
+            detail?.let { (it.primarySongs + it.featuredSongs + it.unverifiedSongs).distinctBy { s -> s.id } }.orEmpty()
+        }
+    LaunchedEffect(allArtistSongs) { selection.retainExisting(allArtistSongs.mapTo(HashSet()) { it.id }) }
+
     val listState = rememberLazyListState()
     val header = rememberCollapsingHeaderState(listState)
 
     AppScaffold(
         topBar = {
-            OverlayHeader(
+            if (selection.isActive) {
+                val allKeys = allArtistSongs.map { it.id }
+                val selectedSongs = allArtistSongs.filter { selection.isSelected(it.id) }
+                MultiSelectActionHost(
+                    visible = true,
+                    selectedCount = selection.count,
+                    allSelected = allKeys.isNotEmpty() && allKeys.all { selection.isSelected(it) },
+                    onToggleSelectAll = { selection.toggleAll(allKeys) },
+                    selectedSongs = selectedSongs,
+                    libraryViewModel = viewModel,
+                    playlistsViewModel = playlistsViewModel,
+                    onClearSelection = selection::clear,
+                )
+            } else {
+                OverlayHeader(
                 navigation = TopBarNavigation.Detail(onBack),
                 title = detail?.artist?.name,
                 collapsingHeader = header,
@@ -279,6 +300,7 @@ fun ArtistDetailScreen(
                     }
                 },
             )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier,
@@ -384,7 +406,16 @@ fun ArtistDetailScreen(
                             LibrarySongRow(
                                 song = song,
                                 isCurrent = song.id == currentSongId,
-                                onClick = { viewModel.playSongsFromQueue(featuredSongs, index) },
+                                onClick = {
+                                    if (selection.isActive) {
+                                        selection.toggle(song.id)
+                                    } else {
+                                        viewModel.playSongsFromQueue(featuredSongs, index)
+                                    }
+                                },
+                                onLongClick = { selection.enter(song.id) },
+                                selectionMode = selection.isActive,
+                                isSelected = selection.isSelected(song.id),
                                 actions = actions,
                             )
                         }
@@ -408,7 +439,16 @@ fun ArtistDetailScreen(
                             LibrarySongRow(
                                 song = song,
                                 isCurrent = song.id == currentSongId,
-                                onClick = { viewModel.playSongsFromQueue(data.unverifiedSongs, index) },
+                                onClick = {
+                                    if (selection.isActive) {
+                                        selection.toggle(song.id)
+                                    } else {
+                                        viewModel.playSongsFromQueue(data.unverifiedSongs, index)
+                                    }
+                                },
+                                onLongClick = { selection.enter(song.id) },
+                                selectionMode = selection.isActive,
+                                isSelected = selection.isSelected(song.id),
                                 actions = actions,
                             )
                         }
@@ -432,7 +472,16 @@ fun ArtistDetailScreen(
                             LibrarySongRow(
                                 song = song,
                                 isCurrent = song.id == currentSongId,
-                                onClick = { viewModel.playSongsFromQueue(primarySongs, index) },
+                                onClick = {
+                                    if (selection.isActive) {
+                                        selection.toggle(song.id)
+                                    } else {
+                                        viewModel.playSongsFromQueue(primarySongs, index)
+                                    }
+                                },
+                                onLongClick = { selection.enter(song.id) },
+                                selectionMode = selection.isActive,
+                                isSelected = selection.isSelected(song.id),
                                 actions = actions,
                                 showTrackNumber = true,
                             )

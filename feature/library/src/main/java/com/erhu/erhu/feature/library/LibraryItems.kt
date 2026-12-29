@@ -3,9 +3,12 @@ package com.erhu.erhu.feature.library
 import com.erhu.erhu.core.designsystem.component.metadataMarquee
 import com.erhu.erhu.core.model.MetadataTextField
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,9 +26,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -72,6 +82,8 @@ fun TrackRow(
     modifier: Modifier = Modifier,
     showTrackNumber: Boolean = false,
     leadingContent: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    isSelected: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     LibraryRow(
@@ -82,6 +94,8 @@ fun TrackRow(
         },
         isHighlighted = isCurrent,
         onClick = onClick,
+        onLongClick = onLongClick,
+        isSelected = isSelected,
         modifier = modifier,
         leading = {
             if (leadingContent != null) {
@@ -132,26 +146,62 @@ fun ArtistRow(
 }
 
 /** An album tile for the artwork grid: square cover, title, artist. Width comes from the grid. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumTile(
     album: Album,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
 ) {
     // Not clipped to a rounded shape: the corner would cut into the first glyph of
     // the bottom text line. Only the artwork is rounded.
     val interaction = remember { MutableInteractionSource() }
-    Column(modifier = modifier.clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)) {
-        AlbumArtwork(
-            artworkUri = album.artworkUri,
-            contentDescription = null,
+    val haptic = LocalHapticFeedback.current
+    Column(
+        modifier =
+            modifier.combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick =
+                    onLongClick?.let { longClick ->
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            longClick()
+                        }
+                    },
+            ),
+    ) {
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .pressScale(interaction, ARTWORK_PRESSED_SCALE)
-                    .clip(Radius.mediumShape),
-        )
+                    .clip(Radius.mediumShape)
+                    .then(
+                        if (isSelected) {
+                            Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, Radius.mediumShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
+        ) {
+            AlbumArtwork(
+                artworkUri = album.artworkUri,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (selectionMode) {
+                TileSelectionBadge(
+                    isSelected = isSelected,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(Spacing.sm))
         Text(
             modifier = Modifier.metadataMarquee(MetadataTextField.ALBUM_TITLE),
@@ -254,27 +304,63 @@ fun NewPlaylistTile(
  * An artist tile for the artwork grid: a circular artist picture (or a large
  * monogram when there is none), the name, and song / album counts.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ArtistTile(
     artist: Artist,
     artworkUri: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     Column(
-        modifier = modifier.clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick),
+        modifier =
+            modifier.combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick =
+                    onLongClick?.let { longClick ->
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            longClick()
+                        }
+                    },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ArtistArtwork(
-            artworkUri = artworkUri,
-            artistName = artist.name,
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .pressScale(interaction, ARTWORK_PRESSED_SCALE),
-        )
+        ) {
+            ArtistArtwork(
+                artworkUri = artworkUri,
+                artistName = artist.name,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
+            )
+            if (selectionMode) {
+                TileSelectionBadge(
+                    isSelected = isSelected,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(Spacing.sm))
         Text(
             modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST),
@@ -296,6 +382,31 @@ fun ArtistTile(
 }
 
 @Composable
+private fun TileSelectionBadge(
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isSelected) MaterialTheme.colorScheme.surface else Color.Black.copy(alpha = 0.45f),
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun LibraryRow(
     title: String,
     subtitle: String,
@@ -305,17 +416,36 @@ private fun LibraryRow(
     modifier: Modifier = Modifier,
     // Trailing icon buttons carry their own padding, so rows with actions use a small end inset.
     endInset: Dp = Spacing.xs,
+    onLongClick: (() -> Unit)? = null,
+    isSelected: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
     titleField: MetadataTextField = MetadataTextField.SONG_TITLE,
     subtitleContent: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
-                .padding(start = Spacing.screenGutter, end = endInset, top = Spacing.sm, bottom = Spacing.sm),
+                .then(
+                    if (isSelected) {
+                        Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                    } else {
+                        Modifier
+                    },
+                ).combinedClickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClick =
+                        onLongClick?.let { longClick ->
+                            {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                longClick()
+                            }
+                        },
+                ).padding(start = Spacing.screenGutter, end = endInset, top = Spacing.sm, bottom = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.pressScale(interaction, ARTWORK_PRESSED_SCALE)) { leading() }
