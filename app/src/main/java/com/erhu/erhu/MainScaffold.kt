@@ -725,9 +725,13 @@ fun MainScaffold(
                                 )
                                 val nowPlayingContent: @Composable (onExpand: (() -> Unit)?) -> Unit = { onExpand ->
                                     val playerState by playbackRepository.collectStablePlaybackState()
-                                    val isFavorite by libraryViewModel.currentSongIsFavorite.collectAsState()
-                                    val hiddenFromMixes by libraryViewModel.hiddenFromMixes.collectAsState()
-                                    val currentSongId by libraryViewModel.currentSongId.collectAsState()
+                                    val isFavorite = libraryViewModel.currentSongIsFavorite.collectAsState()
+                                    val hiddenFromMixesState = libraryViewModel.hiddenFromMixes.collectAsState()
+                                    val isHiddenFromMixes =
+                                        remember(hiddenFromMixesState, playbackState) {
+                                            derivedStateOf { playbackState.value.currentSong?.id in hiddenFromMixesState.value }
+                                        }
+                                    val currentSongId = playerState.currentSong?.id
                                     val lyrics = libraryViewModel.currentSongLyrics.collectAsState()
                                     val activeCustomArtwork = currentSongId?.let { customArtworkMap[it] }
                                     val currentCollection = playerState.currentCollection
@@ -767,7 +771,7 @@ fun MainScaffold(
                                             navController.navigateTopLevel(Equalizer)
                                         },
                                         onShowMusicInfo = { songForMusicInfo = it },
-                                        isHiddenFromMixes = currentSongId in hiddenFromMixes,
+                                        isHiddenFromMixes = isHiddenFromMixes,
                                         onSetHiddenFromMixes = { song, hidden -> libraryViewModel.setHiddenFromMixes(song.id, hidden) },
                                         onStartRadio = if (vybeEnabled) libraryViewModel::startRadioFromCurrent else null,
                                         radioSongIds =

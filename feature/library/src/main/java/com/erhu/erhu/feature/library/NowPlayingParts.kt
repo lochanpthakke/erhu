@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.erhu.erhu.core.common.R
@@ -153,7 +155,7 @@ internal fun CarouselCard(
     isCurrent: Boolean,
     distance: () -> Float,
     transition: PlayerTransitionState?,
-    isFavorite: Boolean,
+    isFavorite: State<Boolean>,
     onToggleFavorite: () -> Unit,
     onSelect: () -> Unit,
     /** Plays the current card's animated cover (when the album has one). */
@@ -189,129 +191,205 @@ internal fun CarouselCard(
         }
     }
 
-    BoxWithConstraints(contentAlignment = Alignment.Center) {
-        val showAlbum = maxHeight >= ALBUM_LINE_MIN_HEIGHT
-        val metadataHeight = if (showAlbum) METADATA_HEIGHT + ALBUM_LINE_HEIGHT else METADATA_HEIGHT
-        val artSide =
-            minOf(maxWidth * CARD_WIDTH_FRACTION - CARD_PADDING * 2, maxHeight - metadataHeight - CARD_PADDING * 2)
-                .coerceAtLeast(MIN_ART_SIDE)
-        val colors = rememberLyricsColors(track, changeDelayMs = TRACK_CHANGE_SETTLE_MS, delayInitialMiss = true)
-        val inset = with(LocalDensity.current) { CARD_PADDING.toPx() }
-        val embeddedBoundsReporter = LocalEmbeddedMiniArtworkBounds.current
-        val playTrackLabel = stringResource(R.string.player_cd_play_track)
-        val selectInteraction = remember { MutableInteractionSource() }
-        val select =
-            if (isCurrent || !selectable) {
+    val available = LocalCarouselAvailableSize.current
+    if (available != DpSize.Unspecified) {
+        CarouselCardBody(
+            maxWidth = available.width,
+            maxHeight = available.height,
+            track = track,
+            isCurrent = isCurrent,
+            distance = distance,
+            transition = transition,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
+            onSelect = onSelect,
+            isPlaying = isPlaying,
+            libraryRepository = libraryRepository,
+            animatedArtworkRepository = animatedArtworkRepository,
+            coverVideo = coverVideo,
+            selectable = selectable,
+            onOpenArtist = onOpenArtist,
+            onOpenAlbum = onOpenAlbum,
+            customArtworkPath = customArtworkPath,
+            isCustomAnimated = isCustomAnimated,
+            isCarouselMoving = isCarouselMoving,
+            artists = artists,
+            albumId = albumId,
+        )
+    } else {
+        BoxWithConstraints(contentAlignment = Alignment.Center) {
+            CarouselCardBody(
+                maxWidth = maxWidth,
+                maxHeight = maxHeight,
+                track = track,
+                isCurrent = isCurrent,
+                distance = distance,
+                transition = transition,
+                isFavorite = isFavorite,
+                onToggleFavorite = onToggleFavorite,
+                onSelect = onSelect,
+                isPlaying = isPlaying,
+                libraryRepository = libraryRepository,
+                animatedArtworkRepository = animatedArtworkRepository,
+                coverVideo = coverVideo,
+                selectable = selectable,
+                onOpenArtist = onOpenArtist,
+                onOpenAlbum = onOpenAlbum,
+                customArtworkPath = customArtworkPath,
+                isCustomAnimated = isCustomAnimated,
+                isCarouselMoving = isCarouselMoving,
+                artists = artists,
+                albumId = albumId,
+            )
+        }
+    }
+}
+
+@Composable
+@Suppress("LongMethod", "LongParameterList")
+private fun CarouselCardBody(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    track: Song,
+    isCurrent: Boolean,
+    distance: () -> Float,
+    transition: PlayerTransitionState?,
+    isFavorite: State<Boolean>,
+    onToggleFavorite: () -> Unit,
+    onSelect: () -> Unit,
+    isPlaying: Boolean,
+    libraryRepository: LibraryRepository?,
+    animatedArtworkRepository: AnimatedArtworkRepository?,
+    coverVideo: CoverVideoHost?,
+    selectable: Boolean,
+    onOpenArtist: ((Long) -> Unit)?,
+    onOpenAlbum: ((Long) -> Unit)?,
+    customArtworkPath: String?,
+    isCustomAnimated: Boolean,
+    isCarouselMoving: () -> Boolean,
+    artists: List<Artist>,
+    albumId: Long?,
+) {
+    val showAlbum = maxHeight >= ALBUM_LINE_MIN_HEIGHT
+    val metadataHeight = if (showAlbum) METADATA_HEIGHT + ALBUM_LINE_HEIGHT else METADATA_HEIGHT
+    val artSide =
+        minOf(maxWidth * CARD_WIDTH_FRACTION - CARD_PADDING * 2, maxHeight - metadataHeight - CARD_PADDING * 2)
+            .coerceAtLeast(MIN_ART_SIDE)
+    val colors = rememberCardColors(track, changeDelayMs = TRACK_CHANGE_SETTLE_MS, delayInitialMiss = true)
+    val inset = with(LocalDensity.current) { CARD_PADDING.toPx() }
+    val embeddedBoundsReporter = LocalEmbeddedMiniArtworkBounds.current
+    val playTrackLabel = stringResource(R.string.player_cd_play_track)
+    val selectInteraction = remember { MutableInteractionSource() }
+    val select =
+        if (isCurrent || !selectable) {
+            Modifier
+        } else {
+            Modifier.clickable(
+                interactionSource = selectInteraction,
+                indication = null,
+                onClickLabel = playTrackLabel,
+                onClick = onSelect,
+            )
+        }
+    // Single unified tree across current and neighbour roles so TrackCarousel's song key
+    // preserves the card's glassPanel, shadow, artwork, and metadata across every track handoff.
+    Box(
+        modifier =
+            Modifier
+                .width(artSide + CARD_PADDING * 2)
+                .then(select)
+                .onSizeChanged {
+                    if (isCurrent && transition != null) {
+                        val newSize = Size(it.width.toFloat(), it.height.toFloat())
+                        if (transition.cardSize != newSize) {
+                            transition.cardSize = newSize
+                        }
+                        if (transition.cardArtworkInset != inset) {
+                            transition.cardArtworkInset = inset
+                        }
+                    }
+                },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier =
                 Modifier
-            } else {
-                Modifier.clickable(
-                    interactionSource = selectInteraction,
-                    indication = null,
-                    onClickLabel = playTrackLabel,
-                    onClick = onSelect,
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha =
+                            if (isCurrent && transition != null) {
+                                ((transition.fraction - CARD_FADE_START) / CARD_FADE_SPAN).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                    }.carouselCardSurface(colors, CARD_SHAPE, infoTop = CARD_PADDING + artSide)
+                    .padding(CARD_PADDING),
+        ) {
+            Spacer(modifier = Modifier.size(artSide))
+            LyricsSurfaceTheme(colors) {
+                CardMetadata(
+                    track = track,
+                    showAlbum = showAlbum,
+                    favorite = if (isCurrent) ({ FavoriteButton(isFavorite.value, track.id, onToggleFavorite) }) else null,
+                    modifier = Modifier.height(metadataHeight),
+                    artists = artists,
+                    albumId = albumId,
+                    onOpenArtist = if (isCurrent) onOpenArtist else null,
+                    onOpenAlbum = if (isCurrent) onOpenAlbum else null,
+                    enableMarquee = isCurrent,
                 )
             }
-        // Single unified tree across current and neighbour roles so TrackCarousel's song key
-        // preserves the card's glassPanel, shadow, artwork, and metadata across every track handoff.
+        }
+
         Box(
             modifier =
                 Modifier
-                    .width(artSide + CARD_PADDING * 2)
-                    .then(select)
-                    .onSizeChanged {
-                        if (isCurrent && transition != null) {
-                            val newSize = Size(it.width.toFloat(), it.height.toFloat())
-                            if (transition.cardSize != newSize) {
-                                transition.cardSize = newSize
-                            }
-                            if (transition.cardArtworkInset != inset) {
-                                transition.cardArtworkInset = inset
+                    .padding(top = CARD_PADDING)
+                    .size(artSide)
+                    .onGloballyPositioned { coordinates ->
+                        if (!isCurrent || isCarouselMoving()) return@onGloballyPositioned
+                        val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
+                        if (bounds.width > 0f) {
+                            if (transition != null && transition.measuredCardArtworkBounds != bounds) {
+                                // Where the artwork really is, also when the page has scrolled it partly or fully
+                                // off screen: boundsInRoot() clips to what is visible, so a close from the lyrics
+                                // started the artwork from a cut-off box, or from its old resting place.
+                                transition.measuredCardArtworkBounds = bounds
+                            } else if (transition == null && embeddedBoundsReporter != null) {
+                                embeddedBoundsReporter(bounds)
                             }
                         }
                     },
-            contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
+            HeroAnimatedArtwork(
+                song = track,
+                isCurrent = isCurrent,
+                isPlaying = isPlaying,
+                libraryRepository = libraryRepository,
+                animatedArtworkRepository = animatedArtworkRepository,
+                coverVideo = coverVideo,
+                customArtworkPath = customArtworkPath,
+                isCustomAnimated = isCustomAnimated,
+                deferArtworkWhile = if (!isCurrent) isCarouselMoving else null,
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            alpha =
-                                if (isCurrent && transition != null) {
-                                    ((transition.fraction - CARD_FADE_START) / CARD_FADE_SPAN).coerceIn(0f, 1f)
-                                } else {
-                                    1f
-                                }
-                        }.carouselCardSurface(colors, CARD_SHAPE, infoTop = CARD_PADDING + artSide)
-                        .clip(CARD_SHAPE)
-                        .padding(CARD_PADDING),
-            ) {
-                Spacer(modifier = Modifier.size(artSide))
-                LyricsSurfaceTheme(colors) {
-                    CardMetadata(
-                        track = track,
-                        showAlbum = showAlbum,
-                        favorite = if (isCurrent) ({ FavoriteButton(isFavorite, track.id, onToggleFavorite) }) else null,
-                        modifier = Modifier.height(metadataHeight),
-                        artists = artists,
-                        albumId = albumId,
-                        onOpenArtist = if (isCurrent) onOpenArtist else null,
-                        onOpenAlbum = if (isCurrent) onOpenAlbum else null,
-                        enableMarquee = isCurrent,
-                    )
-                }
-            }
-
-            Box(
-                modifier =
-                    Modifier
-                        .padding(top = CARD_PADDING)
-                        .size(artSide)
-                        .onGloballyPositioned { coordinates ->
-                            if (!isCurrent || isCarouselMoving()) return@onGloballyPositioned
-                            val bounds = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
-                            if (bounds.width > 0f) {
-                                if (transition != null && transition.measuredCardArtworkBounds != bounds) {
-                                    // Where the artwork really is, also when the page has scrolled it partly or fully
-                                    // off screen: boundsInRoot() clips to what is visible, so a close from the lyrics
-                                    // started the artwork from a cut-off box, or from its old resting place.
-                                    transition.measuredCardArtworkBounds = bounds
-                                } else if (transition == null && embeddedBoundsReporter != null) {
-                                    embeddedBoundsReporter(bounds)
-                                }
-                            }
-                        },
-            ) {
-                HeroAnimatedArtwork(
-                    song = track,
-                    isCurrent = isCurrent,
-                    isPlaying = isPlaying,
-                    libraryRepository = libraryRepository,
-                    animatedArtworkRepository = animatedArtworkRepository,
-                    coverVideo = coverVideo,
-                    customArtworkPath = customArtworkPath,
-                    isCustomAnimated = isCustomAnimated,
-                    deferArtworkWhile = if (!isCurrent) isCarouselMoving else null,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .playerArtworkTravel(if (isCurrent) transition else null),
-                )
-            }
-
-            // Neighbour dim overlay as its own graphicsLayer sibling so distance changes never
-            // invalidate the card's glassPanel / shadow / artwork RenderNodes during a swipe.
-            Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .graphicsLayer {
-                            alpha = if (isCurrent) 0f else abs(distance()).coerceAtMost(1f) * SIDE_CARD_DIM
-                            shape = CARD_SHAPE
-                            clip = true
-                        }.background(Color.Black),
+                        .fillMaxSize()
+                        .playerArtworkTravel(if (isCurrent) transition else null),
             )
         }
+
+        // Neighbour dim overlay as its own graphicsLayer sibling so distance changes never
+        // invalidate the card's glassPanel / shadow / artwork RenderNodes during a swipe.
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha = if (isCurrent) 0f else abs(distance()).coerceAtMost(1f) * SIDE_CARD_DIM
+                        shape = CARD_SHAPE
+                        clip = true
+                    }.background(Color.Black),
+        )
     }
 }
 
@@ -705,26 +783,39 @@ internal fun HeroAnimatedArtwork(
         } else {
             stringResource(R.string.player_cd_track_by_artist, song.title, song.artist)
         }
-    if (!customArtworkPath.isNullOrBlank()) {
+    // Single unified tree so SongArtwork keeps its measured sizePx and loaded hardware bitmap
+    // across neighbour <-> current handoffs without flashing a low-res fallback or re-decoding.
+    Box(modifier = modifier) {
         SongArtwork(
             song = song,
             contentDescription = description,
             customArtworkPath = customArtworkPath,
             isAnimated = isCustomAnimated,
-            deferUpdateWhile = deferArtworkWhile,
-            modifier = modifier,
+            deferUpdateWhile = if (!isCurrent) deferArtworkWhile else null,
+            modifier = Modifier.fillMaxSize(),
         )
-        return
+        if (isCurrent && customArtworkPath.isNullOrBlank() && animatedArtworkRepository != null && libraryRepository != null) {
+            AnimatedCoverOverlay(
+                song = song,
+                isPlaying = isPlaying,
+                libraryRepository = libraryRepository,
+                animatedArtworkRepository = animatedArtworkRepository,
+                coverVideo = coverVideo,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
-    if (!isCurrent || animatedArtworkRepository == null || libraryRepository == null) {
-        SongArtwork(
-            song = song,
-            contentDescription = description,
-            deferUpdateWhile = deferArtworkWhile,
-            modifier = modifier,
-        )
-        return
-    }
+}
+
+@Composable
+private fun AnimatedCoverOverlay(
+    song: Song,
+    isPlaying: Boolean,
+    libraryRepository: LibraryRepository,
+    animatedArtworkRepository: AnimatedArtworkRepository,
+    coverVideo: CoverVideoHost?,
+    modifier: Modifier = Modifier,
+) {
     // Deferred until track-change card motion settles so animated-cover Room queries don't compete with swipes.
     val albumId by produceState<Long?>(initialValue = null, libraryRepository, song.id) {
         kotlinx.coroutines.delay(TRACK_CHANGE_SETTLE_MS)
@@ -746,12 +837,11 @@ internal fun HeroAnimatedArtwork(
         }
     }
     val livePath = rememberAnimatedArtworkPath(albumId, animatedArtworkRepository)
+    val activePath = livePath.takeIf { showVideo && visible } ?: return
     AnimatedAlbumCoverPlayer(
-        filePath = livePath.takeIf { showVideo && visible },
+        filePath = activePath,
         isPlaying = isPlaying,
         modifier = modifier,
         host = coverVideo,
-    ) {
-        SongArtwork(song = song, contentDescription = description, modifier = Modifier.fillMaxSize())
-    }
+    ) {}
 }

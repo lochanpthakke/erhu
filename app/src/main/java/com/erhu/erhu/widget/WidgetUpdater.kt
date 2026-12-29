@@ -70,7 +70,7 @@ class WidgetUpdater
                     kotlinx.coroutines.flow.combine(displayedPlayback, favorite, themeRepository.widgetThemeState) { _, _, _ -> Unit },
                     requests,
                     AppLocaleManager.localeChanges,
-                ).debounce(150L)
+                ).debounce(700L)
                 .onEach { updateAllWidgetInstances() }
                 .launchIn(scope)
         }

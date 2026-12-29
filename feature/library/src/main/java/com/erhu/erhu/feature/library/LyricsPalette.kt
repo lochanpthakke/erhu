@@ -3,21 +3,27 @@
 
 package com.erhu.erhu.feature.library
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import com.erhu.erhu.core.designsystem.artwork.ArtworkLoader
@@ -477,15 +483,15 @@ fun rememberLyricsColors(
             return@produceState
         }
         val cached = LyricsPaletteCache.get(key)
+        // The cross-fade recomposes every colour consumer on each frame, and a cold miss
+        // decodes artwork: hold both until a track change's own motion has finished.
+        val shouldDelay = changeDelayMs > 0 && (key != initialKey || (delayInitialMiss && initialCached == null))
+        if (shouldDelay) delay(changeDelayMs)
         val derived =
             cached ?: withContext(Dispatchers.Default) {
                 val bitmap = ArtworkLoader.load(context, song.uri, song.artworkUri, SAMPLE_PX)
                 bitmap?.let { paletteOf(it) } ?: LyricsPalette.FALLBACK
             }.also { LyricsPaletteCache.put(key, it) }
-        // The cross-fade recomposes every colour consumer on each frame: hold it until a
-        // track change's own motion has finished (rapid skips cancel the pending fade).
-        val shouldDelay = changeDelayMs > 0 && (key != initialKey || (delayInitialMiss && initialCached == null))
-        if (shouldDelay) delay(changeDelayMs)
         value = derived
     }
     val spec = tween<Color>(LYRICS_COLOR_FADE_MS, easing = Motion.Standard)
@@ -500,6 +506,103 @@ fun rememberLyricsColors(
     val cardEnd by animateColorAsState(Color(palette.cardGradient[2]), spec, label = "cardEnd")
     val rim by animateColorAsState(Color(palette.rim), spec, label = "cardRim")
     return LyricsColors(surface, listOf(top, middle, bottom), content, secondary, accent, listOf(cardStart, surface, cardEnd), rim)
+}
+
+/**
+ * Lightweight palette for a single carousel card (whose [song] never changes):
+ * - On a cache hit (the common case when prewarmed): zero animations or coroutines are allocated.
+ * - On a cold cache miss: loads off-main and cross-fades with a single scalar [Animatable] instead
+ *   of 10 independent `animateColorAsState` instances.
+ */
+@Composable
+internal fun rememberCardColors(
+    song: Song?,
+    changeDelayMs: Long = 0L,
+    delayInitialMiss: Boolean = false,
+): LyricsColors {
+    if (song == null) {
+        return remember { LyricsPalette.FALLBACK.toLyricsColors() }
+    }
+    val context = LocalContext.current
+    val key = song.artworkUri ?: song.uri
+    val initialCached = remember(key) { LyricsPaletteCache.get(key) }
+    if (initialCached != null) {
+        return remember(initialCached) { initialCached.toLyricsColors() }
+    }
+    val fallback = remember { LyricsPalette.FALLBACK.toLyricsColors() }
+    var target by remember(key) { mutableStateOf<LyricsColors?>(null) }
+    val progress = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) {
+        val cached = LyricsPaletteCache.get(key)
+        if (cached == null && delayInitialMiss && changeDelayMs > 0L) delay(changeDelayMs)
+        val derived =
+            cached ?: withContext(Dispatchers.Default) {
+                val bitmap = ArtworkLoader.load(context, song.uri, song.artworkUri, SAMPLE_PX)
+                bitmap?.let { paletteOf(it) } ?: LyricsPalette.FALLBACK
+            }.also { LyricsPaletteCache.put(key, it) }
+        target = derived.toLyricsColors()
+        progress.animateTo(1f, tween(LYRICS_COLOR_FADE_MS, easing = Motion.Standard))
+    }
+    val resolved = target ?: return fallback
+    val fraction = progress.value
+    return when {
+        fraction <= 0f -> fallback
+        fraction >= 1f -> resolved
+        else -> lerpLyricsColors(fallback, resolved, fraction)
+    }
+}
+
+/** Prewarms [LyricsPaletteCache] off-main so upcoming carousel cards hit synchronously on Frame 0. */
+internal suspend fun prewarmLyricsPalette(
+    context: Context,
+    song: Song,
+) {
+    val key = song.artworkUri ?: song.uri
+    if (LyricsPaletteCache.get(key) != null) return
+    val derived =
+        withContext(Dispatchers.Default) {
+            val bitmap = ArtworkLoader.load(context, song.uri, song.artworkUri, SAMPLE_PX)
+            bitmap?.let { paletteOf(it) } ?: LyricsPalette.FALLBACK
+        }
+    LyricsPaletteCache.put(key, derived)
+}
+
+private fun LyricsPalette.toLyricsColors(): LyricsColors =
+    LyricsColors(
+        surface = Color(surface),
+        gradient = gradient.map(::Color),
+        content = Color(content),
+        secondary = Color(secondary),
+        accent = Color(accent),
+        cardGradient = cardGradient.map(::Color),
+        rim = Color(rim),
+    )
+
+private fun lerpLyricsColors(
+    from: LyricsColors,
+    to: LyricsColors,
+    fraction: Float,
+): LyricsColors {
+    val surface = lerp(from.surface, to.surface, fraction)
+    return LyricsColors(
+        surface = surface,
+        gradient =
+            listOf(
+                lerp(from.gradient[0], to.gradient[0], fraction),
+                lerp(from.gradient[1], to.gradient[1], fraction),
+                lerp(from.gradient[2], to.gradient[2], fraction),
+            ),
+        content = lerp(from.content, to.content, fraction),
+        secondary = lerp(from.secondary, to.secondary, fraction),
+        accent = lerp(from.accent, to.accent, fraction),
+        cardGradient =
+            listOf(
+                lerp(from.cardGradient[0], to.cardGradient[0], fraction),
+                surface,
+                lerp(from.cardGradient[2], to.cardGradient[2], fraction),
+            ),
+        rim = lerp(from.rim, to.rim, fraction),
+    )
 }
 
 private fun paletteOf(bitmap: Bitmap): LyricsPalette {

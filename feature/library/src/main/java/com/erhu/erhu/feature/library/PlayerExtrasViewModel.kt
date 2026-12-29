@@ -15,11 +15,14 @@ import com.erhu.erhu.core.playback.waveform.WaveformRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -49,8 +52,19 @@ class PlayerExtrasViewModel
 
         val waveform: StateFlow<WaveformLoad> =
             currentSong
-                .flatMapLatest { song -> song?.let(waveformRepository::waveform) ?: flowOf(WaveformLoad.Unavailable) }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), WaveformLoad.Loading)
+                .flatMapLatest { song ->
+                    if (song == null) {
+                        flowOf<WaveformLoad>(WaveformLoad.Unavailable)
+                    } else {
+                        flow<WaveformLoad> {
+                            emit(WaveformLoad.Loading)
+                            // Wait for track-change carousel motion to settle so MediaCodec audio decoding
+                            // never steals CPU cores during a swipe or skip animation.
+                            delay(TRACK_CHANGE_SETTLE_MS)
+                            emitAll(waveformRepository.waveform(song))
+                        }
+                    }
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), WaveformLoad.Loading)
 
         val bookmarks: StateFlow<List<TrackBookmark>> =
             currentSong

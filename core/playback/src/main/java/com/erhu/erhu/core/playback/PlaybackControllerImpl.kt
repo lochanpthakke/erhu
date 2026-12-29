@@ -441,33 +441,39 @@ class PlaybackControllerImpl
             preloadJob?.cancel()
             val state = _playbackState.value
             val current = state.currentSong ?: return
-            val next = state.nextSong
-            val prev = state.previousSong
-            // Prewarm the card two steps ahead so the peeking neighbour on the next single skip is
-            // already decoded and uploaded as a hardware bitmap on Frame 0.
-            val nextAfter =
-                state.nextIndex
-                    .takeIf { it >= 0 }
-                    ?.let { nextIdx ->
-                        val timeline = player.currentTimeline
-                        val repeatMode = if (player.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
-                        timeline.getNextWindowIndex(nextIdx, repeatMode, player.shuffleModeEnabled)
-                    }?.takeIf { it != C.INDEX_UNSET && it in state.queue.indices }
-                    ?.let { state.queue[it] }
+            // Prewarm up to 5 upcoming tracks + 2 previous tracks so consecutive skips hit warm
+            // hardware bitmaps in ArtworkLoader's 768 px hero bucket and warm 512 px notification covers.
+            val upcoming =
+                buildList {
+                    val timeline = player.currentTimeline
+                    val repeatMode = if (player.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
+                    val seenIndices = mutableSetOf(state.currentIndex)
+                    var nextCursor = state.nextIndex
+                    repeat(PRELOAD_UPCOMING_TRACKS) {
+                        if (nextCursor == C.INDEX_UNSET || nextCursor !in state.queue.indices || !seenIndices.add(nextCursor)) return@repeat
+                        add(state.queue[nextCursor])
+                        nextCursor = timeline.getNextWindowIndex(nextCursor, repeatMode, player.shuffleModeEnabled)
+                    }
+                    var prevCursor = state.previousIndex
+                    repeat(PRELOAD_PREVIOUS_TRACKS) {
+                        if (prevCursor == C.INDEX_UNSET || prevCursor !in state.queue.indices || !seenIndices.add(prevCursor)) return@repeat
+                        add(state.queue[prevCursor])
+                        prevCursor = timeline.getPreviousWindowIndex(prevCursor, repeatMode, player.shuffleModeEnabled)
+                    }
+                }.distinctBy {
+                    it.artworkUri?.takeIf { art -> art.startsWith(com.erhu.erhu.core.model.RemoteRef.ARTWORK_SCHEME + "://") }
+                        ?: it.uri
+                }
 
             preloadJob =
                 scope.launch(dispatcherProvider.io) {
                     // Wait for track-change carousel motion to settle so preloading never competes with a swipe.
                     delay(PRELOAD_ARTWORK_DELAY_MS)
                     ArtworkLoader.load(context, current.uri, current.artworkUri, PRELOAD_ARTWORK_SIZE_PX)
-                    if (next != null) {
-                        ArtworkLoader.loadForDisplay(context, next.uri, next.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
-                    }
-                    if (nextAfter != null && nextAfter.uri != next?.uri) {
-                        ArtworkLoader.loadForDisplay(context, nextAfter.uri, nextAfter.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
-                    }
-                    if (prev != null) {
-                        ArtworkLoader.loadForDisplay(context, prev.uri, prev.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
+                    for (song in upcoming) {
+                        ArtworkLoader.loadForDisplay(context, song.uri, song.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
+                        // Reuses the @768 software bitmap in memory (< 1 ms) so notification artwork never hits disk on skip.
+                        ArtworkLoader.load(context, song.uri, song.artworkUri, PRELOAD_ARTWORK_SIZE_PX)
                     }
                 }
         }
@@ -816,6 +822,8 @@ class PlaybackControllerImpl
             private const val PRELOAD_ARTWORK_DELAY_MS = 600L
             private const val PRELOAD_ARTWORK_SIZE_PX = 512
             private const val PRELOAD_DISPLAY_ARTWORK_SIZE_PX = 768
+            private const val PRELOAD_UPCOMING_TRACKS = 5
+            private const val PRELOAD_PREVIOUS_TRACKS = 2
 
             /** Record the listening time so far about once a minute while playing. */
             private const val LISTENING_CHECKPOINT_POLLS = 240

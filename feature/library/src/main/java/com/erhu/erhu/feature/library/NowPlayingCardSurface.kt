@@ -170,18 +170,24 @@ private fun Modifier.cardLayers(
         val fade = TEXT_TINT_FADE.toPx() / 2
         val lower = Color.Black.copy(alpha = LOWER_SHADE_ALPHA * shadeScale)
         val light = Color.White.copy(alpha = upperLightAlpha)
-        // The extra tint that brings the body behind the text up to textAlpha (none when opaque).
-        val extra = if (bodyAlpha >= 1f) 0f else 1f - (1f - textAlpha) / (1f - bodyAlpha)
-        val textMiddle = colors.cardGradient[1].copy(alpha = extra.coerceAtLeast(0f))
-        val textEnd = colors.cardGradient[2].copy(alpha = extra.coerceAtLeast(0f))
+        // The extra tint that brings the body behind the text up to textAlpha (none when opaque or uniform).
+        val extra = if (bodyAlpha >= 1f) 0f else (1f - (1f - textAlpha) / (1f - bodyAlpha)).coerceAtLeast(0f)
+        val upperBand = VerticalBand(0f to light, UPPER_LIGHT_DEPTH.toPx() to light.copy(alpha = 0f))
+        val lowerBand = VerticalBand(height * LOWER_SHADE_START to lower.copy(alpha = 0f), height to lower)
         val overlay =
-            flatten(
-                height,
-                // Bottom to top, in drawing order.
-                VerticalBand(top - fade to textMiddle.copy(alpha = 0f), top + fade to textMiddle, height to textEnd),
-                VerticalBand(0f to light, UPPER_LIGHT_DEPTH.toPx() to light.copy(alpha = 0f)),
-                VerticalBand(height * LOWER_SHADE_START to lower.copy(alpha = 0f), height to lower),
-            )
+            if (extra > 0f) {
+                val textMiddle = colors.cardGradient[1].copy(alpha = extra)
+                val textEnd = colors.cardGradient[2].copy(alpha = extra)
+                flatten(
+                    height,
+                    // Bottom to top, in drawing order.
+                    VerticalBand(top - fade to textMiddle.copy(alpha = 0f), top + fade to textMiddle, height to textEnd),
+                    upperBand,
+                    lowerBand,
+                )
+            } else {
+                flatten(height, upperBand, lowerBand)
+            }
         val rimBrush =
             Brush.verticalGradient(
                 0f to colors.rim.copy(alpha = RIM_TOP_ALPHA),

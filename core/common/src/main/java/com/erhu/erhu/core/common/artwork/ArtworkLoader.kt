@@ -30,6 +30,9 @@ object ArtworkLoader {
     private const val BYTES_PER_KB = 1024
     private const val LATEST_CACHE_ENTRIES = 64
     private const val DISPLAY_CACHE_SIZE_KB = 24 * 1024
+    private const val DISPLAY_BUCKET_SMALL_PX = 192
+    private const val DISPLAY_BUCKET_MEDIUM_PX = 384
+    private const val DISPLAY_BUCKET_HERO_PX = 768
 
     private val bitmapCache =
         object : LruCache<String, Bitmap>(CACHE_SIZE_KB) {
@@ -75,6 +78,18 @@ object ArtworkLoader {
     /** The most recently loaded display copy per song, any size (see [peek]). */
     private val latestDisplayBySong = LruCache<String, Bitmap>(LATEST_CACHE_ENTRIES)
 
+    /** Exact hardware display cache entry for [sizePx]'s bucket, without decoding or uploading. */
+    fun peekForDisplayAtSize(
+        songUri: String,
+        albumArtUri: String?,
+        sizePx: Int,
+    ): Bitmap? {
+        if (songUri.isBlank() || sizePx <= 0) return null
+        val targetPx = displayBucketPx(sizePx)
+        val cacheKeySource = albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) } ?: songUri
+        return displayCache.get("$cacheKeySource@$targetPx")
+    }
+
     /** Like [peek], preferring a display copy. */
     fun peekForDisplay(
         songUri: String,
@@ -84,6 +99,26 @@ object ArtworkLoader {
         return remoteKey?.let { latestDisplayBySong.get(it) }
             ?: latestDisplayBySong.get(songUri)
             ?: peek(songUri, albumArtUri)
+    }
+
+    /** Canonical display cache tiers so preloaded hero covers hit on every screen density/width. */
+    internal fun displayBucketPx(sizePx: Int): Int =
+        when {
+            sizePx <= DISPLAY_BUCKET_SMALL_PX -> DISPLAY_BUCKET_SMALL_PX
+            sizePx <= DISPLAY_BUCKET_MEDIUM_PX -> DISPLAY_BUCKET_MEDIUM_PX
+            else -> DISPLAY_BUCKET_HERO_PX
+        }
+
+    /** Never downgrade a song's latest cached cover to a smaller thumbnail (e.g., list row or mini player). */
+    private fun putIfAtLeastAsLarge(
+        cache: LruCache<String, Bitmap>,
+        key: String,
+        bitmap: Bitmap,
+    ) {
+        val existing = cache.get(key)
+        if (existing == null || existing.isRecycled || maxOf(bitmap.width, bitmap.height) >= maxOf(existing.width, existing.height)) {
+            cache.put(key, bitmap)
+        }
     }
 
     /**
@@ -98,24 +133,26 @@ object ArtworkLoader {
         sizePx: Int,
         customArtworkPath: String? = null,
     ): Bitmap? {
+        if ((songUri.isBlank() && customArtworkPath.isNullOrBlank()) || sizePx <= 0) return null
+        val targetPx = displayBucketPx(sizePx)
         val cacheKeySource = customArtworkPath ?: albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) } ?: songUri
-        val key = "$cacheKeySource@$sizePx"
+        val key = "$cacheKeySource@$targetPx"
         displayCache.get(key)?.let {
-            latestDisplayBySong.put(cacheKeySource, it)
-            if (cacheKeySource != songUri && songUri.isNotBlank()) latestDisplayBySong.put(songUri, it)
+            putIfAtLeastAsLarge(latestDisplayBySong, cacheKeySource, it)
+            if (cacheKeySource != songUri && songUri.isNotBlank()) putIfAtLeastAsLarge(latestDisplayBySong, songUri, it)
             return it
         }
         val bitmap =
-            load(context, songUri, albumArtUri, sizePx, customArtworkPath)
-                ?: awaitRemoteCover(context, songUri, albumArtUri, sizePx, customArtworkPath)
+            load(context, songUri, albumArtUri, targetPx, customArtworkPath)
+                ?: awaitRemoteCover(context, songUri, albumArtUri, targetPx, customArtworkPath)
                 ?: return null
         val shown =
             withContext(Dispatchers.Default) {
                 traced("Artwork upload") { bitmap.copy(Bitmap.Config.HARDWARE, false) ?: bitmap }
             }
         displayCache.put(key, shown)
-        latestDisplayBySong.put(cacheKeySource, shown)
-        if (cacheKeySource != songUri && songUri.isNotBlank()) latestDisplayBySong.put(songUri, shown)
+        putIfAtLeastAsLarge(latestDisplayBySong, cacheKeySource, shown)
+        if (cacheKeySource != songUri && songUri.isNotBlank()) putIfAtLeastAsLarge(latestDisplayBySong, songUri, shown)
         return shown
     }
 
@@ -162,11 +199,25 @@ object ArtworkLoader {
         val cacheKeySource = customArtworkPath ?: albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) } ?: songUri
         val key = "$cacheKeySource@$sizePx"
         bitmapCache.get(key)?.let {
-            latestBySong.put(cacheKeySource, it)
+            putIfAtLeastAsLarge(latestBySong, cacheKeySource, it)
             if (!albumArtUri.isNullOrBlank()) {
-                latestBySong.put(albumArtUri, it)
+                putIfAtLeastAsLarge(latestBySong, albumArtUri, it)
             }
             return it
+        }
+        // Reuse an already-decoded larger software bitmap in memory (< 1 ms) instead of re-opening
+        // the MP3 file with MediaMetadataRetriever for smaller sizes (512, 192, 64, 32).
+        val largerCached =
+            latestBySong
+                .get(cacheKeySource)
+                ?.takeIf { !it.isRecycled && it.config != Bitmap.Config.HARDWARE && maxOf(it.width, it.height) >= sizePx }
+        if (largerCached != null) {
+            val derived =
+                withContext(Dispatchers.Default) {
+                    scaleDownIfNeeded(largerCached, sizePx, recycleOriginal = false)
+                }
+            bitmapCache.put(key, derived)
+            return derived
         }
         if (missCache.get(key) != null) return null
 
@@ -201,9 +252,9 @@ object ArtworkLoader {
             }
         if (bitmap != null) {
             bitmapCache.put(key, bitmap)
-            latestBySong.put(cacheKeySource, bitmap)
+            putIfAtLeastAsLarge(latestBySong, cacheKeySource, bitmap)
             if (!albumArtUri.isNullOrBlank()) {
-                latestBySong.put(albumArtUri, bitmap)
+                putIfAtLeastAsLarge(latestBySong, albumArtUri, bitmap)
             }
         } else if (!failedForNow) {
             missCache.put(key, true)
@@ -449,6 +500,23 @@ object ArtworkLoader {
             sample *= 2
         }
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+        return scaleDownIfNeeded(decoded, sizePx, recycleOriginal = true)
+    }
+
+    /** Caps the longest edge to [maxEdgePx] so 1400-1500 px covers don't consume 8-9 MB each in cache/GPU. */
+    private fun scaleDownIfNeeded(
+        bitmap: Bitmap,
+        maxEdgePx: Int,
+        recycleOriginal: Boolean,
+    ): Bitmap {
+        val largest = maxOf(bitmap.width, bitmap.height)
+        if (largest <= maxEdgePx || maxEdgePx <= 0) return bitmap
+        val scale = maxEdgePx.toFloat() / largest
+        val targetWidth = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val targetHeight = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+        if (recycleOriginal && scaled !== bitmap) bitmap.recycle()
+        return scaled
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
@@ -48,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -63,8 +65,8 @@ private const val BOX_BLUR_PASSES = 3
  */
 private const val RASTER_SCALE = 0.25f
 
-/** Rendered backdrops kept: the current track's, its neighbours' and the one just left. */
-private const val RASTER_CACHE_SIZE = 4
+/** Rendered backdrops kept: the current track's, upcoming/previous neighbours, and recently left tracks. */
+private const val RASTER_CACHE_SIZE = 6
 
 /** Leave the card transition time to settle before preparing neighbouring backdrops. */
 private const val PREWARM_DELAY_MS = 700L
@@ -81,6 +83,7 @@ fun GlassArtworkBackdrop(
     song: Song?,
     modifier: Modifier = Modifier,
     upcoming: List<Song?> = emptyList(),
+    deferMissWhile: (() -> Boolean)? = null,
 ) {
     val glass = LocalGlassTokens.current
     val context = LocalContext.current
@@ -114,6 +117,11 @@ fun GlassArtworkBackdrop(
             ensureActive()
             if (activeKey != current) break
             val cached = cache.get(request)
+            if (cached == null && deferMissWhile?.invoke() == true) {
+                snapshotFlow { !deferMissWhile() }.first { it }
+                ensureActive()
+                if (activeKey != current) break
+            }
             val image =
                 cached ?: ArtworkLoader.load(context, request.uri, request.artworkUri, BACKDROP_SOURCE_PX)?.let { source ->
                     renderBackdrop(graphics, density, direction, source, request.style)

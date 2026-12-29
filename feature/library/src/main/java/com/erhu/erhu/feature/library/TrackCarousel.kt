@@ -6,9 +6,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -20,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +71,9 @@ internal const val TRACK_CHANGE_SETTLE_MS = 600L
 
 /** sqrt([TRACK_SETTLE_STIFFNESS]): the fastest release that still approaches the destination monotonically. */
 private const val TRACK_SETTLE_MAX_RATE = 15f
+
+/** Gentle initial velocity for button skips so takeoff feels crisp like a flick without overshooting. */
+private const val BUTTON_TAKEOFF_VELOCITY_PAGES_PER_SEC = 2.2f
 
 /** A committed skip whose track change never arrives (e.g. the player refused it) springs back after this. */
 private const val TRACK_CHANGE_TIMEOUT_MS = 1_000L
@@ -115,9 +123,11 @@ internal class TrackCarouselState(
         private set
 
     private var dragging by mutableStateOf(false)
+    private var settling by mutableStateOf(false)
+    private var settleGeneration = 0L
 
     /** True while dragging or settling between tracks; flips only at motion boundaries (not per frame). */
-    internal val isMoving: Boolean by derivedStateOf { dragging || position != 0f }
+    internal val isMoving: Boolean by derivedStateOf { dragging || settling || position != 0f }
 
     /** Synchronous notification at motion start/end so backdrop freezing takes effect on Frame 0. */
     internal var onMovingChanged: ((Boolean) -> Unit)? = null
@@ -161,16 +171,18 @@ internal class TrackCarouselState(
         commit(direction, velocity, skip)
     }
 
-    /** The skip buttons: the same strip motion as a swipe, starting at rest. */
+    /** The skip buttons: the same strip motion as a swipe, with immediate takeoff before playback handoff. */
     internal fun skipFromButton(
         direction: Int,
         skip: (Int) -> Unit,
     ) {
-        commit(direction, 0f, skip)
+        val initialVelocity = if (page > 0f) -direction * page * BUTTON_TAKEOFF_VELOCITY_PAGES_PER_SEC else 0f
+        commit(direction, initialVelocity, skip, deferSkipOneFrame = true)
     }
 
     /**
-     * Send the playback action immediately. The strip settles independently;
+     * Send the playback action immediately (or right after Frame 1 for button taps so takeoff
+     * renders cleanly before ExoPlayer/composition handoff). The strip settles independently;
      * the reported track change re-centres its pages without a position jump.
      * Animation completion must never gate a music control or a committed swipe.
      */
@@ -178,6 +190,7 @@ internal class TrackCarouselState(
         direction: Int,
         velocity: Float,
         skip: (Int) -> Unit,
+        deferSkipOneFrame: Boolean = false,
     ) {
         pending += direction
         Interactions.put(Interactions.TRACK, "swipe")
@@ -186,7 +199,15 @@ internal class TrackCarouselState(
         // three pages we actually have ready to display.
         settleAt(-pending.coerceIn(-1, 1) * page, velocity)
         armWatchdog()
-        skip(direction)
+        val frameClock = if (deferSkipOneFrame) scope.coroutineContext[MonotonicFrameClock] else null
+        if (frameClock != null) {
+            scope.launch {
+                frameClock.withFrameNanos {}
+                skip(direction)
+            }
+        } else {
+            skip(direction)
+        }
     }
 
     /**
@@ -222,24 +243,36 @@ internal class TrackCarouselState(
         velocity: Float,
     ) {
         settle?.cancel()
+        val generation = ++settleGeneration
         val absolute = target - base
         val start = position - base
         settleTarget = absolute
-        if (start != absolute) onMovingChanged?.invoke(true)
+        if (start != absolute) {
+            settling = true
+            onMovingChanged?.invoke(true)
+        }
         settle =
             scope.launch {
-                offset.snapTo(start)
-                offset.animateTo(
-                    absolute,
-                    spring(dampingRatio = 1f, stiffness = TRACK_SETTLE_STIFFNESS),
-                    initialVelocity = settlingVelocity(start, absolute, velocity, page),
-                ) {
-                    position = value + base
-                }
-                if (!dragging) {
-                    position = offset.value + base
-                    onMovingChanged?.invoke(false)
-                    Interactions.put(Interactions.TRACK, null)
+                try {
+                    offset.snapTo(start)
+                    offset.animateTo(
+                        absolute,
+                        spring(dampingRatio = 1f, stiffness = TRACK_SETTLE_STIFFNESS),
+                        initialVelocity = settlingVelocity(start, absolute, velocity, page),
+                    ) {
+                        position = value + base
+                    }
+                    if (!dragging) {
+                        position = offset.value + base
+                    }
+                } finally {
+                    if (settleGeneration == generation) {
+                        settling = false
+                        if (!dragging) {
+                            onMovingChanged?.invoke(false)
+                            Interactions.put(Interactions.TRACK, null)
+                        }
+                    }
                 }
             }
     }
@@ -318,6 +351,9 @@ private class LastNeighbours {
  * [stack] (0..1, read in the draw phase only) gathers the neighbours into one card behind the
  * current one: 0 = the three-card carousel, 1 = stacked (see [depthCard]).
  */
+/** Shared parent bounds measured once by [TrackCarousel] so individual cards skip nested BoxWithConstraints. */
+internal val LocalCarouselAvailableSize = staticCompositionLocalOf { DpSize.Unspecified }
+
 @Composable
 @Suppress("LongParameterList")
 internal fun TrackCarousel(
@@ -348,42 +384,44 @@ internal fun TrackCarousel(
     ) {
         // Layout stays at its final size. One transform carries the cards together;
         // the child layers only unfold the neighbours, never the central artwork.
-        Box(
+        BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            val pages = listOfNotNull(previous?.let { -1 to it }, 0 to current, next?.let { 1 to it })
-            pages.forEach { (slot, song) ->
-                // The same song may occupy several queue entries. A slot-dependent duplicate
-                // key used to recreate its artwork exactly as it became the current card.
-                key(song.id, state.anchor + slot) {
-                    val distance = { state.distance(slot) }
-                    // The card nearest the centre is drawn on top. Flips once per swipe, not per frame.
-                    val inFront by remember(slot, transition) {
-                        derivedStateOf {
-                            if (transition?.isSettledOpen == false) slot == 0 else abs(state.distance(slot)) < FRONT_DISTANCE
+            CompositionLocalProvider(LocalCarouselAvailableSize provides DpSize(maxWidth, maxHeight)) {
+                val pages = listOfNotNull(previous?.let { -1 to it }, 0 to current, next?.let { 1 to it })
+                pages.forEach { (slot, song) ->
+                    // The same song may occupy several queue entries. A slot-dependent duplicate
+                    // key used to recreate its artwork exactly as it became the current card.
+                    key(song.id, state.anchor + slot) {
+                        val distance = { state.distance(slot) }
+                        // The card nearest the centre is drawn on top. Flips once per swipe, not per frame.
+                        val inFront by remember(slot, transition) {
+                            derivedStateOf {
+                                if (transition?.isSettledOpen == false) slot == 0 else abs(state.distance(slot)) < FRONT_DISTANCE
+                            }
                         }
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .zIndex(if (inFront) 1f else 0f)
-                                .graphicsLayer {
-                                    val reveal = transition?.let { playerNeighbourReveal(it.fraction) } ?: 1f
-                                    depthCard(
-                                        distance() * reveal,
-                                        reduceMotion,
-                                        stack(),
-                                        hideLeft,
-                                        keepOffscreen = state.isMoving,
-                                    )
-                                    if (slot != 0) alpha *= reveal
-                                }
-                                // One page is the distance between two cards: the cards follow the finger one to one.
-                                .then(if (slot == 0) Modifier.onSizeChanged { state.page = it.width * SIDE_SPACING } else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        content(song, slot == 0, distance, slot)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .zIndex(if (inFront) 1f else 0f)
+                                    .graphicsLayer {
+                                        val reveal = transition?.let { playerNeighbourReveal(it.fraction) } ?: 1f
+                                        depthCard(
+                                            distance() * reveal,
+                                            reduceMotion,
+                                            stack(),
+                                            hideLeft,
+                                            keepOffscreen = state.isMoving || transition == null || transition.isSettledOpen,
+                                        )
+                                        if (slot != 0) alpha *= reveal
+                                    }
+                                    // One page is the distance between two cards: the cards follow the finger one to one.
+                                    .then(if (slot == 0) Modifier.onSizeChanged { state.page = it.width * SIDE_SPACING } else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            content(song, slot == 0, distance, slot)
+                        }
                     }
                 }
             }

@@ -179,6 +179,7 @@ fun MiniPlayer(
                                 ),
                             customArtworkPath = customArtworkPath,
                             isAnimated = isCustomAnimated,
+                            deferUpdateWhile = { transition?.isSettledOpen == true },
                             modifier =
                                 Modifier
                                     .onGloballyPositioned { coordinates ->
@@ -470,6 +471,7 @@ fun LandscapeNowPlayingCard(
                             ),
                         customArtworkPath = customArtworkPath,
                         isAnimated = isCustomAnimated,
+                        deferUpdateWhile = { transition?.isSettledOpen == true },
                         modifier =
                             Modifier
                                 .onGloballyPositioned { coordinates ->

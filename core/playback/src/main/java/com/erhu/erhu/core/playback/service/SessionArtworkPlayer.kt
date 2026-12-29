@@ -48,6 +48,7 @@ internal class SessionArtworkPlayer private constructor(
     private var requestGeneration = 0L
     private var shown: SessionArtwork? = null
     private var closed = false
+    private var prefetchRunnable: Runnable? = null
 
     override fun getState(): State {
         val state = super.getState()
@@ -74,7 +75,7 @@ internal class SessionArtworkPlayer private constructor(
                     }
                 }, handler::post)
             }
-            prefetchNeighbours(index, state.timeline)
+            schedulePrefetchNeighbours(index, state.timeline, generation)
         }
         val presentation = artwork.publish(metadata, shown ?: artwork.placeholder)
         // SimpleBasePlayer clones its own playlist timelines from their items when clearing a
@@ -92,6 +93,22 @@ internal class SessionArtworkPlayer private constructor(
             artwork.placeholder
         }
 
+    private fun schedulePrefetchNeighbours(
+        index: Int,
+        timeline: Timeline,
+        generation: Long,
+    ) {
+        prefetchRunnable?.let(handler::removeCallbacks)
+        val task =
+            Runnable {
+                if (!closed && requestGeneration == generation) {
+                    prefetchNeighbours(index, timeline)
+                }
+            }
+        prefetchRunnable = task
+        handler.postDelayed(task, PREFETCH_NEIGHBOURS_DELAY_MS)
+    }
+
     private fun prefetchNeighbours(index: Int, timeline: Timeline) {
         val next = timeline.getNextWindowIndex(index, delegate.repeatMode, delegate.shuffleModeEnabled)
         val previous = timeline.getPreviousWindowIndex(index, delegate.repeatMode, delegate.shuffleModeEnabled)
@@ -104,9 +121,14 @@ internal class SessionArtworkPlayer private constructor(
     fun close() {
         closed = true
         requestGeneration++
+        prefetchRunnable = null
         delegate.detach()
         handler.removeCallbacksAndMessages(null)
         shown = null
+    }
+
+    private companion object {
+        const val PREFETCH_NEIGHBOURS_DELAY_MS = 700L
     }
 }
 

@@ -149,7 +149,7 @@ fun NowPlayingScreen(
     /** With [animatedArtworkRepository]: the current card plays the album's animated cover when it has one. */
     libraryRepository: LibraryRepository? = null,
     animatedArtworkRepository: AnimatedArtworkRepository? = null,
-    isFavorite: Boolean,
+    isFavorite: State<Boolean>,
     lyrics: State<SongLyrics?>,
     /** Online lyrics lookup and choice for the lyrics page; null keeps it to the file's lyrics. */
     lyricsActions: LyricsActions?,
@@ -170,7 +170,7 @@ fun NowPlayingScreen(
     /** Opens the track's tags (Music information). */
     onShowMusicInfo: (Song) -> Unit = {},
     /** Whether the current song is hidden from Smart Playlists. */
-    isHiddenFromMixes: Boolean = false,
+    isHiddenFromMixes: State<Boolean> = mutableStateOf(false),
     /** Hides the song from (or returns it to) Smart Playlists; null leaves the action out. */
     onSetHiddenFromMixes: ((Song, Boolean) -> Unit)? = null,
     onStartRadio: (() -> Unit)? = null,
@@ -336,7 +336,7 @@ fun NowPlayingScreen(
                     {
                         val target = song
                         if (target != null) {
-                            val hide = !isHiddenFromMixes
+                            val hide = !isHiddenFromMixes.value
                             setHidden(target, hide)
                             scope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
@@ -390,6 +390,24 @@ fun NowPlayingScreen(
     // The lyrics surfaces take their colours from the playing song's artwork (cached per artwork).
     // Applied once a skip's card motion has settled, so the colour fade never shares its frames.
     val lyricsColors = rememberLyricsColors(song, changeDelayMs = TRACK_CHANGE_SETTLE_MS)
+    val nextAfterSong =
+        playbackState.nextIndex
+            .takeIf { it >= 0 && playbackState.queue.size > 1 }
+            ?.let { nextIdx ->
+                val afterIdx =
+                    when {
+                        nextIdx + 1 < playbackState.queue.size -> nextIdx + 1
+                        playbackState.repeatMode == RepeatMode.ALL -> 0
+                        else -> -1
+                    }
+                playbackState.queue.getOrNull(afterIdx)?.takeIf { it.id != song?.id && it.id != playbackState.nextSong?.id }
+            }
+    LaunchedEffect(song?.id, playbackState.nextSong?.id, nextAfterSong?.id, playbackState.previousSong?.id) {
+        kotlinx.coroutines.delay(TRACK_CHANGE_SETTLE_MS)
+        listOfNotNull(playbackState.nextSong, nextAfterSong, playbackState.previousSong).forEach { candidate ->
+            prewarmLyricsPalette(context, candidate)
+        }
+    }
     val customColors = LocalCustomColors.current
     val isDominantTheme = com.erhu.erhu.core.designsystem.theme.LocalIsDominantColorTheme.current
     val useOpaquePlayerBackground = customColors.disableNowPlayingBlur
@@ -435,7 +453,11 @@ fun NowPlayingScreen(
                 }
             } else {
                 // The neighbours' backdrops are rendered ahead, so a skip never blurs live mid-animation.
-                GlassArtworkBackdrop(song = song, upcoming = listOf(playbackState.nextSong, playbackState.previousSong))
+                GlassArtworkBackdrop(
+                    song = song,
+                    upcoming = listOf(playbackState.nextSong, nextAfterSong, playbackState.previousSong),
+                    deferMissWhile = { carousel.isMoving },
+                )
             }
         }
         AppScaffold(
@@ -471,7 +493,7 @@ fun NowPlayingScreen(
                             }
                             NowPlayingMenu(
                                 actions = menuActions,
-                                isHidden = isHiddenFromMixes,
+                                isHidden = isHiddenFromMixes.value,
                                 loopOn = playbackState.abLoop?.enabled == true,
                                 enabled = song != null,
                                 downloadSong = song,
@@ -594,6 +616,9 @@ fun NowPlayingScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                                 ) {
+                                val isPlayerSettledOpen by remember(transition) {
+                                    derivedStateOf { transition == null || transition.isSettledOpen }
+                                }
                                 TrackCarousel(
                                     state = carousel,
                                     previous = playbackState.previousSong,
@@ -629,7 +654,7 @@ fun NowPlayingScreen(
                                         },
                                         selectable = !stacked,
                                         // The live cover plays only while Now Playing is settled open (never while expanding or collapsing).
-                                        isPlaying = isPlaying && (transition == null || transition.isSettledOpen),
+                                        isPlaying = isPlaying && isPlayerSettledOpen,
                                         libraryRepository = libraryRepository,
                                         animatedArtworkRepository = animatedArtworkRepository,
                                         coverVideo = coverVideo,
@@ -982,7 +1007,7 @@ private fun NowPlayingLandscapeContent(
     extras: PlayerExtrasViewModel,
     queueLabel: String?,
     isPlaying: Boolean,
-    isFavorite: Boolean,
+    isFavorite: State<Boolean>,
     lyrics: SongLyrics?,
     lyricsActions: LyricsActions?,
     lyricsColors: LyricsColors,
@@ -1074,7 +1099,7 @@ private fun NowPlayingLandscapeContent(
                         showAlbum = true,
                         favorite = {
                             FavoriteButton(
-                                isFavorite = isFavorite,
+                                isFavorite = isFavorite.value,
                                 songId = song.id,
                                 onClick = onToggleFavorite,
                                 modifier = Modifier.offset(x = 11.dp),

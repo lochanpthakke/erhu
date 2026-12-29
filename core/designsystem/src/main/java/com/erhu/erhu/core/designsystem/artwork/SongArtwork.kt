@@ -79,13 +79,22 @@ fun SongArtwork(
                 key2 = sizePx,
                 key3 = revision,
             ) {
-                if (sizePx > 0) {
-                    val loaded = song?.let { ArtworkLoader.loadForDisplay(context, it.uri, it.artworkUri, sizePx, customArtworkPath) }
-                    if (loaded != value) {
+                if (sizePx > 0 && song != null) {
+                    val exactCached = cacheKey?.let { ArtworkLoader.peekForDisplayAtSize(it, song.artworkUri, sizePx) }
+                    if (exactCached != null) {
+                        if (exactCached != value) value = exactCached
+                    } else {
+                        // Defer cold disk decode and GPU hardware upload until carousel motion settles.
                         if (deferUpdateWhile?.invoke() == true) {
                             snapshotFlow { !deferUpdateWhile() }.first { it }
                         }
-                        value = loaded
+                        val loaded = ArtworkLoader.loadForDisplay(context, song.uri, song.artworkUri, sizePx, customArtworkPath)
+                        if (loaded != value) {
+                            if (deferUpdateWhile?.invoke() == true) {
+                                snapshotFlow { !deferUpdateWhile() }.first { it }
+                            }
+                            value = loaded
+                        }
                     }
                 }
             }
