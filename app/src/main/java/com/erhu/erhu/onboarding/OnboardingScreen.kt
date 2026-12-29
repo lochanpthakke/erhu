@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -96,6 +97,9 @@ import com.erhu.erhu.feature.library.R as LibraryR
 
 @Suppress("MagicNumber") // Onboarding palette, isolated from the app theme.
 private val IntroductionBackground = Color(0xff0b0e11)
+
+/** Comfortable max width for onboarding content on foldables and tablets; phones stay edge-to-edge. */
+private val OnboardingContentMaxWidth = 600.dp
 
 /** Local UI state is saveable; completion, VYBE visibility and glass use existing persisted settings. */
 @Suppress("LongMethod", "CyclomaticComplexMethod") // Existing declarative navigation/permission tree.
@@ -280,22 +284,27 @@ fun OnboardingScreen(
                             .navigationBarsPadding()
                             .graphicsLayer { alpha = entrance },
                     ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Image(painterResource(R.drawable.erhu_logo), null, Modifier.size(32.dp))
-                                Image(
-                                    painterResource(R.drawable.onb_wordmark),
-                                    stringResource(R.string.app_name),
-                                    Modifier.width(82.dp).height(32.dp),
-                                )
-                            }
-                            if (!quickAccessOnly) {
-                                TextButton(onClick = { finish(skip = true) }, enabled = !finishing && !permissionRequired) {
-                                    Text(stringResource(CommonR.string.action_skip))
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Row(
+                                Modifier
+                                    .widthIn(max = OnboardingContentMaxWidth)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Image(painterResource(R.drawable.erhu_logo), null, Modifier.size(32.dp))
+                                    Image(
+                                        painterResource(R.drawable.onb_wordmark),
+                                        stringResource(R.string.app_name),
+                                        Modifier.width(82.dp).height(32.dp),
+                                    )
+                                }
+                                if (!quickAccessOnly) {
+                                    TextButton(onClick = { finish(skip = true) }, enabled = !finishing && !permissionRequired) {
+                                        Text(stringResource(CommonR.string.action_skip))
+                                    }
                                 }
                             }
                         }
@@ -347,18 +356,26 @@ fun OnboardingScreen(
                                     }
                                 }
                                 if (quickAccessOnly) {
-                                    ScrollMoreContainer(
-                                        modifier = Modifier.fillMaxSize(),
-                                        fadeColor = IntroductionBackground,
-                                        contentModifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                                        content = quickAccessContent,
-                                    )
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                        ScrollMoreContainer(
+                                            modifier = Modifier.widthIn(max = OnboardingContentMaxWidth).fillMaxSize(),
+                                            fadeColor = IntroductionBackground,
+                                            contentModifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                                            content = quickAccessContent,
+                                        )
+                                    }
                                 } else {
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        content = quickAccessContent,
-                                    )
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                        Column(
+                                            modifier =
+                                                Modifier
+                                                    .widthIn(max = OnboardingContentMaxWidth)
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            content = quickAccessContent,
+                                        )
+                                    }
                                 }
                             } else {
                                 IntroductionContent(
@@ -393,8 +410,20 @@ fun OnboardingScreen(
                                 )
                             }
                         }
-                        Surface(color = Color(0xed11161b), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                        Box(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                modifier = Modifier.widthIn(max = OnboardingContentMaxWidth).fillMaxWidth(),
+                                color = Color(0xed11161b),
+                                shape = RoundedCornerShape(28.dp),
+                            ) {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                                ) {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -474,6 +503,7 @@ fun OnboardingScreen(
                                             ),
                                         )
                                     }
+                                }
                                 }
                             }
                         }
@@ -628,20 +658,28 @@ private fun IntroductionContent(
         }
     }
     if (carouselPage) {
-        Column(
-            modifier = pageModifier.padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = pageContent,
-        )
+        Box(modifier = pageModifier, contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier =
+                    Modifier
+                        .widthIn(max = OnboardingContentMaxWidth)
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = pageContent,
+            )
+        }
     } else {
-        ScrollMoreContainer(
-            modifier = pageModifier,
-            fadeColor = IntroductionBackground,
-            contentModifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-            content = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp), content = pageContent)
-            },
-        )
+        Box(modifier = pageModifier, contentAlignment = Alignment.TopCenter) {
+            ScrollMoreContainer(
+                modifier = Modifier.widthIn(max = OnboardingContentMaxWidth).fillMaxSize(),
+                fadeColor = IntroductionBackground,
+                contentModifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                content = {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp), content = pageContent)
+                },
+            )
+        }
     }
 }
 

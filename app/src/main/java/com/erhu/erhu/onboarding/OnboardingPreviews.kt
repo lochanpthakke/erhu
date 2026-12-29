@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +63,8 @@ import com.erhu.erhu.core.common.R as CommonR
 
 private const val PREVIEW_ASPECT_RATIO = 1080f / 2424f
 private const val SLIDE_DURATION_MILLIS = 3000L
+private val PAIRED_PREVIEW_MAX_HEIGHT = 360.dp
+private val IMAGE_PREVIEW_MAX_HEIGHT = 260.dp
 
 /** Original portrait assets; images also provide first-frame posters for inactive video cards. */
 internal enum class PreviewRecording(
@@ -100,7 +103,7 @@ private fun RecordingPreview(
     val description = stringResource(recording.labelRes)
     Box(
         modifier
-            .aspectRatio(PREVIEW_ASPECT_RATIO)
+            .aspectRatio(PREVIEW_ASPECT_RATIO, matchHeightConstraintsFirst = true)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .testTag("recording-${recording.name}")
@@ -123,8 +126,16 @@ internal fun PairedRecordingPreviews(
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(first, second).forEach { recording ->
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                RecordingPreview(recording, Modifier.fillMaxWidth(), active = active)
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                RecordingPreview(
+                    recording,
+                    Modifier.fillMaxWidth().heightIn(max = PAIRED_PREVIEW_MAX_HEIGHT),
+                    active = active,
+                )
                 Text(stringResource(recording.labelRes), style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -301,13 +312,17 @@ internal fun WidgetPreviewGrid() {
 internal fun ExistingPreviewImages(previews: List<IntroductionPreview>) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         previews.forEach { preview ->
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 val painter = painterResource(preview.image)
                 val ratio = (painter.intrinsicSize.width / painter.intrinsicSize.height).takeIf { it.isFinite() && it > 0f } ?: 1f
                 Image(
                     painter,
                     stringResource(preview.labelRes),
-                    Modifier.fillMaxWidth().aspectRatio(ratio),
+                    Modifier.fillMaxWidth().heightIn(max = IMAGE_PREVIEW_MAX_HEIGHT).aspectRatio(ratio, matchHeightConstraintsFirst = true),
                     contentScale = ContentScale.Fit,
                 )
                 Text(stringResource(preview.labelRes), style = MaterialTheme.typography.labelMedium)

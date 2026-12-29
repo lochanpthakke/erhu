@@ -1226,7 +1226,9 @@ fun MainScaffold(
                                                     onGlassIntensityChange = themeViewModel::setPopupGlassOpacity,
                                                     onFinish = {
                                                         librarySection = LibrarySection.TRACKS
-                                                        navController.popBackStack<Library>(false)
+                                                        if (!navController.popBackStack<Library>(false)) {
+                                                            navController.navigateTopLevel(Library)
+                                                        }
                                                         true
                                                     },
                                                     onExit = { navController.popBackStack() },

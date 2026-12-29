@@ -2,6 +2,7 @@ package com.erhu.erhu.feature.settings.component
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,11 +39,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.platform.LocalDensity
 import com.erhu.erhu.core.designsystem.component.AppScaffold
 import com.erhu.erhu.core.designsystem.component.IconBadge
 import com.erhu.erhu.core.designsystem.component.LocalCollapsingTitle
 import com.erhu.erhu.core.designsystem.component.OverlayHeader
 import com.erhu.erhu.core.designsystem.component.ReportTitleScroll
+import com.erhu.erhu.core.designsystem.component.ScrollMoreOverlay
 import com.erhu.erhu.core.designsystem.component.ScrollingPadding
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
 import com.erhu.erhu.core.designsystem.component.forScrollingContent
@@ -91,22 +99,38 @@ fun SettingsPage(
                 ScrollingPadding(container = innerPadding, contentBottom = 0.dp)
             }
         val scrollState = rememberScrollState()
+        val scope = rememberCoroutineScope()
+        val scrollStepPx = with(LocalDensity.current) { 160.dp.toPx() }
         if (pinnedContent == null) {
             CompositionLocalProvider(LocalCollapsingTitle provides collapsingTitle) { ReportTitleScroll(scrollState) }
         }
         Column(Modifier.fillMaxSize().padding(scroll.container)) {
             pinnedContent?.invoke()
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = Spacing.screenGutter)
-                        .padding(top = scroll.contentTop + Spacing.sm, bottom = scroll.contentBottom + Spacing.xl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xl),
-                content = content,
-            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = Spacing.screenGutter)
+                            .padding(top = scroll.contentTop + Spacing.sm, bottom = scroll.contentBottom + Spacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xl),
+                    content = content,
+                )
+                ScrollMoreOverlay(
+                    canScrollMore = scrollState.canScrollForward,
+                    onScrollMore = {
+                        scope.launch {
+                            scrollState.animateScrollBy(
+                                value = scrollStepPx,
+                                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                            )
+                        }
+                    },
+                    fadeColor = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.padding(bottom = scroll.contentBottom),
+                )
+            }
         }
     }
 }
