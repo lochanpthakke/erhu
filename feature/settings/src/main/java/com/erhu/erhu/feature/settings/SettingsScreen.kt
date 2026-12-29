@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -744,7 +745,12 @@ private fun WatermarksBlocklistSection(
                             modifier = Modifier.weight(1f),
                             singleLine = true,
                         )
+                        val hasValidToken =
+                            textInput
+                                .split(',', '\n')
+                                .any { it.trim().length >= 2 }
                         Button(
+                            enabled = hasValidToken,
                             onClick = {
                                 onAddWatermark(textInput)
                                 textInput = ""
@@ -770,13 +776,16 @@ private fun WatermarksBlocklistSection(
                             activeWatermarks.forEach { token ->
                                 InputChip(
                                     selected = true,
-                                    onClick = { onRemoveWatermark(token) },
+                                    onClick = {},
                                     label = { Text(token, style = MaterialTheme.typography.bodySmall) },
                                     trailingIcon = {
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = stringResource(R.string.settings_metadata_watermark_remove_cd),
-                                            modifier = Modifier.size(14.dp),
+                                            modifier =
+                                                Modifier
+                                                    .size(16.dp)
+                                                    .clickable { onRemoveWatermark(token) },
                                         )
                                     },
                                 )

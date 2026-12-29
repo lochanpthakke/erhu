@@ -18,13 +18,13 @@ interface LearnedWatermarkDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertToken(watermark: LearnedWatermarkEntity)
 
-    @Query("SELECT * FROM learned_watermarks WHERE token = :token LIMIT 1")
+    @Query("SELECT * FROM learned_watermarks WHERE token = :token COLLATE NOCASE LIMIT 1")
     suspend fun getToken(token: String): LearnedWatermarkEntity?
 
-    @Query("UPDATE learned_watermarks SET frequency_count = frequency_count + 1 WHERE token = :token")
+    @Query("UPDATE learned_watermarks SET frequency_count = frequency_count + 1, is_active = 1 WHERE token = :token COLLATE NOCASE")
     suspend fun incrementFrequency(token: String): Int
 
-    @Query("DELETE FROM learned_watermarks WHERE token = :token")
+    @Query("DELETE FROM learned_watermarks WHERE token = :token COLLATE NOCASE")
     suspend fun deleteToken(token: String): Int
 
     suspend fun insertOrIncrement(token: String) {
@@ -32,9 +32,9 @@ interface LearnedWatermarkDao {
         if (trimmed.length < 2) return
         val existing = getToken(trimmed)
         if (existing != null) {
-            incrementFrequency(trimmed)
+            incrementFrequency(existing.token)
         } else {
-            upsertToken(LearnedWatermarkEntity(token = trimmed, frequencyCount = 1))
+            upsertToken(LearnedWatermarkEntity(token = trimmed.lowercase(), frequencyCount = 1))
         }
     }
 }

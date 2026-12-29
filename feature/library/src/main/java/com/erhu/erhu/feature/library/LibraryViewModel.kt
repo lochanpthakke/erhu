@@ -888,9 +888,15 @@ class LibraryViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         fun addCustomWatermark(token: String) {
-            if (token.isBlank()) return
+            val tokens =
+                token
+                    .split(',', '\n')
+                    .map { it.trim() }
+                    .filter { it.length >= 2 }
+                    .distinctBy { it.lowercase() }
+            if (tokens.isEmpty()) return
             viewModelScope.launch(Dispatchers.IO) {
-                learnedWatermarkDao.insertOrIncrement(token.trim())
+                tokens.forEach { learnedWatermarkDao.insertOrIncrement(it) }
             }
         }
 
@@ -1588,7 +1594,8 @@ class LibraryViewModel
                                 song.title.contains("mp3", ignoreCase = true) ||
                                 song.title.contains(".com", ignoreCase = true) ||
                                 activeLearnedWatermarks.any { token ->
-                                    song.title.contains(token, ignoreCase = true)
+                                    com.erhu.erhu.core.network.cleaner.FilenameCleaner
+                                        .containsBlocklistToken(song.title, token)
                                 }
                         }
                     }

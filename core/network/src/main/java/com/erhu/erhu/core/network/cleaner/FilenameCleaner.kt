@@ -64,17 +64,14 @@ class FilenameCleaner
             }
 
             val allBlocklist = (DEFAULT_BLOCKLIST + customBlocklistTokens).distinct()
+            clean = clean.replace('_', ' ')
             for (token in allBlocklist) {
-                if (token.isNotBlank()) {
-                    val pattern =
-                        if (token.startsWith(".")) {
-                            Regex("(?i)" + Regex.escape(token) + "\\b")
-                        } else {
-                            Regex("(?i)\\b" + Regex.escape(token) + "\\b")
-                        }
+                val trimmed = token.trim()
+                if (trimmed.isNotEmpty()) {
+                    val pattern = buildBlocklistRegex(trimmed)
                     if (pattern.containsMatchIn(clean)) {
                         clean = clean.replace(pattern, "")
-                        extractedJunk.add(token.trim('[', ']', '(', ')', ' '))
+                        extractedJunk.add(trimmed.trim('[', ']', '(', ')', ' '))
                     }
                 }
             }
@@ -82,7 +79,6 @@ class FilenameCleaner
             // Remove matched domain and bitrate substrings from clean title
             clean = clean.replace(DOMAIN_WATERMARK_REGEX, "")
             clean = clean.replace(BITRATE_REGEX, "")
-            clean = clean.replace('_', ' ')
             clean = clean.replace(BRACKET_NOISE_REGEX, "")
             // Brackets emptied by the removals above ("[320kbps]" -> "[]") go too.
             clean = clean.replace(EMPTY_BRACKETS_REGEX, "")
@@ -128,6 +124,20 @@ class FilenameCleaner
                     result = result.trim(' ', '-', '_')
                     if (result == before) return result
                 }
+            }
+
+            /** Builds a case-insensitive boundary regex that works with brackets, dots, hyphens, and underscores. */
+            fun buildBlocklistRegex(token: String): Regex =
+                Regex("(?i)(?<![A-Za-z0-9])" + Regex.escape(token.trim()) + "(?![A-Za-z0-9])")
+
+            /** True when [text] contains [token] as a standalone watermark token (avoiding substring false positives). */
+            fun containsBlocklistToken(
+                text: String,
+                token: String,
+            ): Boolean {
+                val trimmed = token.trim()
+                if (trimmed.length < 2) return false
+                return buildBlocklistRegex(trimmed).containsMatchIn(text.replace('_', ' '))
             }
 
             private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "ogg", "opus", "wav", "aac", "wma", "alac", "aiff", "aif")

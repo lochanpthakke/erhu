@@ -1,6 +1,7 @@
 package com.erhu.erhu.core.network.cleaner
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,5 +81,38 @@ class FilenameCleanerTest {
         assertEquals("Mr. Lonely (feat. Frank Ocean & Steve Lacy)", cleaner.cleanFilename("Mr. Lonely (feat. Frank Ocean & Steve Lacy)").title)
         assertEquals("Mr. Brightside", cleaner.cleanFilename("Mr. Brightside.flac").title)
         assertEquals("Yellow", FilenameCleaner.trimUnmatchedBrackets("Yellow ["))
+    }
+
+    @Test
+    fun customBlocklist_stripsBracketedAndSymbolPrefixedTokens() {
+        val result =
+            cleaner.cleanFilenameAndExtractJunk(
+                "Midnight City [my-site] (pagalworld).mp3",
+                customBlocklistTokens = listOf("[my-site]", "(pagalworld)"),
+            )
+        assertEquals("Midnight City", result.cleaned.title)
+        assertTrue(result.extractedJunkTokens.contains("my-site"))
+        assertTrue(result.extractedJunkTokens.contains("pagalworld"))
+    }
+
+    @Test
+    fun customBlocklist_stripsUnderscoreJoinedWatermark() {
+        val result =
+            cleaner.cleanFilenameAndExtractJunk(
+                "Track_customtag_320kbps.mp3",
+                customBlocklistTokens = listOf("customtag"),
+            )
+        assertEquals("Track", result.cleaned.title)
+        assertTrue(result.extractedJunkTokens.contains("customtag"))
+    }
+
+    @Test
+    fun containsBlocklistToken_avoidsSubstringFalsePositivesAndMatchesStandalone() {
+        assertFalse(FilenameCleaner.containsBlocklistToken("Shadow", "hd"))
+        assertFalse(FilenameCleaner.containsBlocklistToken("Adios", "dj"))
+        assertFalse(FilenameCleaner.containsBlocklistToken("Amazing", "a"))
+        assertTrue(FilenameCleaner.containsBlocklistToken("Song [HD]", "hd"))
+        assertTrue(FilenameCleaner.containsBlocklistToken("Song_dj_mix", "dj"))
+        assertTrue(FilenameCleaner.containsBlocklistToken("Track [my-site]", "[my-site]"))
     }
 }
