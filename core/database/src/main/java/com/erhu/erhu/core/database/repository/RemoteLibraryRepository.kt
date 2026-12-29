@@ -207,6 +207,39 @@ class RemoteLibraryRepository
             songId: Long,
             unavailable: Boolean,
         ) = dao.setUnavailable(songId, unavailable)
+
+        /** Immediately updates both `remote_tracks` and `songs` after an SMB tag write-back. */
+        suspend fun syncWrittenTags(
+            songId: Long,
+            title: String? = null,
+            artist: String? = null,
+            album: String? = null,
+            genre: String? = null,
+            year: Int? = null,
+            bpm: Int? = null,
+            lyrics: String? = null,
+        ) = dao.updateWrittenTags(songId, title, artist, album, genre, year, bpm, lyrics)
+
+        /** Immediately updates `remote_tracks.remote_id` and `songs.uri` after an SMB file rename. */
+        suspend fun syncRenamedTrack(
+            songId: Long,
+            newRef: RemoteRef,
+        ) = dao.updateRenamedTrack(songId, newRef.remoteId, newRef.streamUri())
+
+        /** Immediately updates `remote_tracks.artwork_key` and `songs.artwork_uri` after an SMB artwork write-back. */
+        suspend fun syncTrackArtwork(
+            songId: Long,
+            artworkRef: RemoteRef?,
+        ) = dao.updateTrackArtwork(
+            songId,
+            artworkRef?.remoteId,
+            artworkRef?.let { RemoteRef.artworkUri(it.provider, it.sourceId, it.remoteId) },
+        )
+
+        /** Immediately removes deleted SMB tracks from both `remote_tracks` and `songs`. */
+        suspend fun deleteTracksByIds(songIds: List<Long>) {
+            if (songIds.isNotEmpty()) dao.deleteTracksByIds(songIds)
+        }
     }
 
 internal fun RemoteSourceEntity.toDomainModel(): RemoteSource? {

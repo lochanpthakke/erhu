@@ -92,27 +92,28 @@ internal fun BulkEditTagsDialog(
     songs: List<Song>,
     onConfirm: (BulkTagEdits) -> Unit,
     onDismiss: () -> Unit,
+    canEditSong: (Song) -> Boolean = { !RemoteRef.isStreamUri(it.uri) },
 ) {
-    val localSongs = remember(songs) { songs.filterNot { RemoteRef.isStreamUri(it.uri) } }
-    val skippedRemoteCount = songs.size - localSongs.size
+    val editableSongs = remember(songs) { songs.filter(canEditSong) }
+    val skippedCount = songs.size - editableSongs.size
 
-    val artistAnalysis = remember(localSongs) { analyzeBulkField(localSongs.map { it.artist }) }
-    val albumAnalysis = remember(localSongs) { analyzeBulkField(localSongs.map { it.album }) }
-    val genreAnalysis = remember(localSongs) { analyzeBulkField(localSongs.map { it.genre.orEmpty() }) }
-    val yearAnalysis = remember(localSongs) { BulkTagFieldAnalysis(uniformValue = null, isMixed = localSongs.size > 1) }
-    val bpmAnalysis = remember(localSongs) { analyzeBulkField(localSongs.map { it.bpm?.takeIf { b -> b > 0 }?.toString().orEmpty() }) }
+    val artistAnalysis = remember(editableSongs) { analyzeBulkField(editableSongs.map { it.artist }) }
+    val albumAnalysis = remember(editableSongs) { analyzeBulkField(editableSongs.map { it.album }) }
+    val genreAnalysis = remember(editableSongs) { analyzeBulkField(editableSongs.map { it.genre.orEmpty() }) }
+    val yearAnalysis = remember(editableSongs) { BulkTagFieldAnalysis(uniformValue = null, isMixed = editableSongs.size > 1) }
+    val bpmAnalysis = remember(editableSongs) { analyzeBulkField(editableSongs.map { it.bpm?.takeIf { b -> b > 0 }?.toString().orEmpty() }) }
 
-    var artist by remember(localSongs) { mutableStateOf(artistAnalysis.uniformValue.orEmpty()) }
-    var album by remember(localSongs) { mutableStateOf(albumAnalysis.uniformValue.orEmpty()) }
-    var genre by remember(localSongs) { mutableStateOf(genreAnalysis.uniformValue.orEmpty()) }
-    var year by remember(localSongs) { mutableStateOf(yearAnalysis.uniformValue.orEmpty()) }
-    var bpm by remember(localSongs) { mutableStateOf(bpmAnalysis.uniformValue.orEmpty()) }
+    var artist by remember(editableSongs) { mutableStateOf(artistAnalysis.uniformValue.orEmpty()) }
+    var album by remember(editableSongs) { mutableStateOf(albumAnalysis.uniformValue.orEmpty()) }
+    var genre by remember(editableSongs) { mutableStateOf(genreAnalysis.uniformValue.orEmpty()) }
+    var year by remember(editableSongs) { mutableStateOf(yearAnalysis.uniformValue.orEmpty()) }
+    var bpm by remember(editableSongs) { mutableStateOf(bpmAnalysis.uniformValue.orEmpty()) }
 
-    var overrideArtist by remember(localSongs) { mutableStateOf(false) }
-    var overrideAlbum by remember(localSongs) { mutableStateOf(false) }
-    var overrideGenre by remember(localSongs) { mutableStateOf(false) }
-    var overrideYear by remember(localSongs) { mutableStateOf(false) }
-    var overrideBpm by remember(localSongs) { mutableStateOf(false) }
+    var overrideArtist by remember(editableSongs) { mutableStateOf(false) }
+    var overrideAlbum by remember(editableSongs) { mutableStateOf(false) }
+    var overrideGenre by remember(editableSongs) { mutableStateOf(false) }
+    var overrideYear by remember(editableSongs) { mutableStateOf(false) }
+    var overrideBpm by remember(editableSongs) { mutableStateOf(false) }
 
     val resolvedEdits =
         BulkTagEdits(
@@ -125,7 +126,7 @@ internal fun BulkEditTagsDialog(
 
     GlassAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit tags (${localSongs.size} songs)") },
+        title = { Text("Edit tags (${editableSongs.size} songs)") },
         text = {
             ScrollMoreContainer(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -134,9 +135,9 @@ internal fun BulkEditTagsDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (skippedRemoteCount > 0) {
+                    if (skippedCount > 0) {
                         Text(
-                            text = "$skippedRemoteCount remote track(s) will be skipped.",
+                            text = "$skippedCount read-only track(s) will be skipped.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -209,7 +210,7 @@ internal fun BulkEditTagsDialog(
         },
         confirmButton = {
             Button(
-                enabled = localSongs.isNotEmpty() && resolvedEdits.hasChanges,
+                enabled = editableSongs.isNotEmpty() && resolvedEdits.hasChanges,
                 onClick = {
                     onConfirm(resolvedEdits)
                     onDismiss()

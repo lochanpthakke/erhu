@@ -581,6 +581,11 @@ class SmbLibrary @Inject constructor(
 
     fun editingEnabled(sourceId: Long) = editSettings.getBoolean(sourceId.toString(), false)
 
+    fun isWritableUri(uri: String?): Boolean {
+        val ref = RemoteRef.parseStream(uri) ?: return false
+        return ref.provider == provider && editingEnabled(ref.sourceId)
+    }
+
     fun setEditingEnabled(sourceId: Long, enabled: Boolean) {
         editSettings.edit().putBoolean(sourceId.toString(), enabled).apply()
     }
@@ -589,14 +594,33 @@ class SmbLibrary @Inject constructor(
 
     fun setLyricsEditing(sourceId: Long, enabled: Boolean) = setEditingEnabled(sourceId, enabled)
 
+    private fun smbWorkDir(): File = File(editDirectory, "work")
+
+    private fun resolveEditablePath(ref: RemoteRef, requireEditEnabled: Boolean = true): Pair<RemoteSource, String> {
+        require(ref.provider == provider) { "Unsupported remote provider" }
+        if (requireEditEnabled && !editingEnabled(ref.sourceId)) {
+            throw IOException("Enable file editing for this share in Remote Libraries")
+        }
+        val source = sources.source(ref.sourceId)?.takeIf { it.provider == provider } ?: throw IOException("Share was removed")
+        val parts = ref.remoteId.split('/')
+        require(parts.all(::validName)) { "Invalid remote file path" }
+        val path = (listOf(root(source)) + parts).filter(String::isNotEmpty).joinToString("\\")
+        return source to path
+    }
+
+    @Synchronized
+    fun readMetadata(ref: RemoteRef): SmbTrackMetadata {
+        val (source, path) = resolveEditablePath(ref, requireEditEnabled = false)
+        return Handles().use { handles ->
+            val disk = share(handles, source, password(source.id))
+            readSmbMetadata(disk, path, smbWorkDir())
+        }
+    }
+
     @Synchronized
     fun editLyrics(ref: RemoteRef, expectedRevision: String? = null, lyrics: String? = null): SmbLyricsEdit {
         require(ref.provider == provider && ref.remoteId.endsWith(".mp3", true)) { "Embedded editing supports MP3 files" }
-        if (lyrics != null && !editingEnabled(ref.sourceId)) throw IOException("Enable file editing for this share in Remote Libraries")
-        val source = sources.source(ref.sourceId)?.takeIf { it.provider == provider } ?: throw IOException("Share was removed")
-        val parts = ref.remoteId.split('/')
-        require(parts.all(::validName))
-        val path = (listOf(root(source)) + parts).filter(String::isNotEmpty).joinToString("\\")
+        val (source, path) = resolveEditablePath(ref, requireEditEnabled = lyrics != null)
         val journal = File(editDirectory, hash(ref.streamUri()))
         if (lyrics != null) {
             forgetPlaybackSession(ref.sourceId)
@@ -614,61 +638,66 @@ class SmbLibrary @Inject constructor(
         artworkRef: RemoteRef?,
         imageBytes: ByteArray,
         mimeType: String,
+    ): String = editTagsAndArtwork(ref, artworkRef, emptyMap(), imageBytes, mimeType)
+
+    @Synchronized
+    fun editTags(
+        ref: RemoteRef,
+        updates: Map<org.jaudiotagger.tag.FieldKey, String>,
+    ): String = editTagsAndArtwork(ref, null, updates, null, "image/jpeg")
+
+    @Synchronized
+    fun editTagsAndArtwork(
+        ref: RemoteRef,
+        artworkRef: RemoteRef?,
+        updates: Map<org.jaudiotagger.tag.FieldKey, String>,
+        artworkBytes: ByteArray?,
+        mimeType: String = "image/jpeg",
     ): String {
-        require(ref.provider == provider && ref.remoteId.endsWith(".mp3", true)) { "Embedded artwork editing supports MP3 files" }
-        if (!editingEnabled(ref.sourceId)) throw IOException("Enable file editing for this share in Remote Libraries")
-        val source = sources.source(ref.sourceId)?.takeIf { it.provider == provider } ?: throw IOException("Share was removed")
-        val parts = ref.remoteId.split('/')
-        require(parts.all(::validName))
-        val path = (listOf(root(source)) + parts).filter(String::isNotEmpty).joinToString("\\")
+        val (source, path) = resolveEditablePath(ref)
         val journal = File(editDirectory, hash(ref.streamUri()))
         forgetPlaybackSession(ref.sourceId)
         audioCache.invalidateSource(ref.sourceId)
         val revision =
             Handles().use { handles ->
                 val disk = share(handles, source, password(source.id))
-                updateSmbArtwork(disk, path, journal, imageBytes, mimeType)
+                updateSmbTagsAndArtwork(disk, path, journal, smbWorkDir(), updates, artworkBytes, mimeType)
             }
-        if (artworkRef != null && artworkRef.provider == provider && artworkRef.remoteId.matches(Regex("[0-9a-f]{64}"))) {
-            val coverBytes = prepareCover(imageBytes) ?: imageBytes
-            save(catalogueFile(artworkRef.sourceId, "${artworkRef.remoteId}.cover"), coverBytes)
+        if (artworkBytes != null && artworkRef != null && artworkRef.provider == provider && artworkRef.remoteId.matches(Regex("[0-9a-f]{64}"))) {
+            val coverFile = catalogueFile(artworkRef.sourceId, "${artworkRef.remoteId}.cover")
+            if (artworkBytes.isEmpty()) {
+                coverFile.delete()
+            } else {
+                val coverBytes = prepareCover(artworkBytes) ?: artworkBytes
+                save(coverFile, coverBytes)
+            }
+            publishCover(artworkRef.sourceId, artworkRef.remoteId)
         }
         return revision
     }
 
     @Synchronized
-    fun editTags(
-        ref: RemoteRef,
-        updates: Map<org.jaudiotagger.tag.FieldKey, String>,
-    ): String {
-        require(ref.provider == provider && ref.remoteId.endsWith(".mp3", true)) { "Embedded tag editing supports MP3 files" }
-        if (!editingEnabled(ref.sourceId)) throw IOException("Enable file editing for this share in Remote Libraries")
-        val source = sources.source(ref.sourceId)?.takeIf { it.provider == provider } ?: throw IOException("Share was removed")
-        val parts = ref.remoteId.split('/')
-        require(parts.all(::validName))
-        val path = (listOf(root(source)) + parts).filter(String::isNotEmpty).joinToString("\\")
-        val journal = File(editDirectory, hash(ref.streamUri()))
-        forgetPlaybackSession(ref.sourceId)
-        audioCache.invalidateSource(ref.sourceId)
-        return Handles().use { handles ->
-            val disk = share(handles, source, password(source.id))
-            updateSmbTags(disk, path, journal, updates)
-        }
-    }
-
-    @Synchronized
-    fun renameFile(ref: RemoteRef, newFileName: String) {
-        require(ref.provider == provider) { "Unsupported remote provider" }
-        if (!editingEnabled(ref.sourceId)) throw IOException("Enable file editing for this share in Remote Libraries")
-        val source = sources.source(ref.sourceId)?.takeIf { it.provider == provider } ?: throw IOException("Share was removed")
-        val parts = ref.remoteId.split('/')
-        require(parts.all(::validName))
-        val path = (listOf(root(source)) + parts).filter(String::isNotEmpty).joinToString("\\")
+    fun renameFile(ref: RemoteRef, newFileName: String): RemoteRef {
+        val (source, path) = resolveEditablePath(ref)
         forgetPlaybackSession(ref.sourceId)
         audioCache.invalidateSource(ref.sourceId)
         Handles().use { handles ->
             val disk = share(handles, source, password(source.id))
             renameSmbFile(disk, path, newFileName)
+        }
+        val parent = ref.remoteId.substringBeforeLast('/', "")
+        val newRemoteId = listOf(parent, newFileName).filter(String::isNotEmpty).joinToString("/")
+        return ref.copy(remoteId = newRemoteId)
+    }
+
+    @Synchronized
+    fun deleteFile(ref: RemoteRef) {
+        val (source, path) = resolveEditablePath(ref)
+        forgetPlaybackSession(ref.sourceId)
+        audioCache.invalidateSource(ref.sourceId)
+        Handles().use { handles ->
+            val disk = share(handles, source, password(source.id))
+            deleteSmbFile(disk, path)
         }
     }
 

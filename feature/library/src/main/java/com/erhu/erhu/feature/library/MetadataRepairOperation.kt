@@ -75,9 +75,8 @@ import com.erhu.erhu.core.common.R as CommonR
 @Singleton
 @OptIn(FlowPreview::class)
 class MetadataRepairOperation
-    @Inject
-    constructor(
-        @ApplicationContext private val appContext: android.content.Context,
+    internal constructor(
+        private val appContext: android.content.Context,
         private val libraryRepository: LibraryRepository,
         private val metadataRepository: MetadataRepository,
         private val learnedWatermarkDao: com.erhu.erhu.core.database.dao.LearnedWatermarkDao,
@@ -91,6 +90,44 @@ class MetadataRepairOperation
         private val access: MetadataWriteAccess,
         private val logger: Logger,
     ) {
+        private var smbLibrary: com.erhu.erhu.core.network.remote.smb.SmbLibrary? = null
+        private var remoteLibraryRepository: com.erhu.erhu.core.database.repository.RemoteLibraryRepository? = null
+
+        @Inject
+        constructor(
+            @ApplicationContext appContext: android.content.Context,
+            libraryRepository: LibraryRepository,
+            metadataRepository: MetadataRepository,
+            learnedWatermarkDao: com.erhu.erhu.core.database.dao.LearnedWatermarkDao,
+            fileRenamer: com.erhu.erhu.core.network.tagger.FileRenamer,
+            titleCandidateGenerator: com.erhu.erhu.core.network.cleaner.TitleCandidateGenerator,
+            embeddedTagReader: EmbeddedTagReader,
+            trackMatcher: TrackMatcher,
+            networkStatus: NetworkStatusSource,
+            repairBatchPersistence: RepairBatchPersistence,
+            bpmFinder: BpmFinder,
+            access: MetadataWriteAccess,
+            logger: Logger,
+            smbLibrary: com.erhu.erhu.core.network.remote.smb.SmbLibrary,
+            remoteLibraryRepository: com.erhu.erhu.core.database.repository.RemoteLibraryRepository,
+        ) : this(
+            appContext,
+            libraryRepository,
+            metadataRepository,
+            learnedWatermarkDao,
+            fileRenamer,
+            titleCandidateGenerator,
+            embeddedTagReader,
+            trackMatcher,
+            networkStatus,
+            repairBatchPersistence,
+            bpmFinder,
+            access,
+            logger,
+        ) {
+            this.smbLibrary = smbLibrary
+            this.remoteLibraryRepository = remoteLibraryRepository
+        }
         internal val queue = MutableStateFlow<List<RepairQueueItem>>(emptyList())
         internal val busy = MutableStateFlow(false)
         internal val pause = MutableStateFlow<BatchPause?>(null)
@@ -420,11 +457,60 @@ class MetadataRepairOperation
                         for (index in indices) {
                             val item = queue[index]
                             val request = writes[index]
+                            val smbRef =
+                                com.erhu.erhu.core.model.RemoteRef
+                                    .parseStream(item.song.uri)
+                                    ?.takeIf { it.provider == com.erhu.erhu.core.model.RemoteProvider.SMB }
                             val filePath =
                                 request?.filePath ?: libraryRepository.getSongFilePath(item.song.id) ?: item.song.filePath.orEmpty()
-                            val preWriteEmbedded = embeddedTagReader.readEmbeddedTags(filePath)
+                            val preWriteEmbedded =
+                                if (smbRef != null) {
+                                    com.erhu.erhu.core.network.tagger.EmbeddedTagData(
+                                        title = item.song.title,
+                                        artist = item.song.artist,
+                                        album = item.song.album,
+                                        genre = item.song.genre,
+                                    )
+                                } else {
+                                    embeddedTagReader.readEmbeddedTags(filePath)
+                                }
 
-                            val writeResult = request?.let { metadataRepository.writeTagsToFile(it) }
+                            val writeResult =
+                                if (smbRef != null && request != null) {
+                                    val updates =
+                                        buildMap {
+                                            request.title?.let { put(org.jaudiotagger.tag.FieldKey.TITLE, it) }
+                                            request.artist?.let { put(org.jaudiotagger.tag.FieldKey.ARTIST, it) }
+                                            request.album?.let { put(org.jaudiotagger.tag.FieldKey.ALBUM, it) }
+                                            (request.releaseDate ?: request.year?.toString())?.let { put(org.jaudiotagger.tag.FieldKey.YEAR, it) }
+                                            request.genre?.let { put(org.jaudiotagger.tag.FieldKey.GENRE, it) }
+                                            request.bpm?.let { put(org.jaudiotagger.tag.FieldKey.BPM, it.toString()) }
+                                            request.lyrics?.let { put(org.jaudiotagger.tag.FieldKey.LYRICS, it) }
+                                        }
+                                    val artRef = item.song.artworkUri?.let(com.erhu.erhu.core.model.RemoteRef::parseArtwork)
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            if (updates.isNotEmpty() || request.artworkBytes != null) {
+                                                smbLibrary?.editTagsAndArtwork(smbRef, artRef, updates, request.artworkBytes)
+                                                remoteLibraryRepository?.syncWrittenTags(
+                                                    songId = item.song.id,
+                                                    title = request.title,
+                                                    artist = request.artist,
+                                                    album = request.album,
+                                                    genre = request.genre,
+                                                    year = request.year,
+                                                    bpm = request.bpm,
+                                                    lyrics = request.lyrics,
+                                                )
+                                            }
+                                        }
+                                    }.fold(
+                                        onSuccess = { AppResult.Success(Unit) },
+                                        onFailure = { AppResult.Error(com.erhu.erhu.core.common.result.AppError.Unknown(it.message ?: "SMB write failed")) },
+                                    )
+                                } else {
+                                    request?.let { metadataRepository.writeTagsToFile(it) }
+                                }
                             if (writeResult is AppResult.Error) {
                                 queue[index] = item.copy(status = RepairStatus.FAILED, failureReason = writeResult.error.message)
                                 queueState.value = queue.toList()
@@ -434,15 +520,38 @@ class MetadataRepairOperation
                             if (request != null) {
                                 changedAny = true
                                 ArtworkLoader.invalidate(request.contentUri)
+                                item.song.artworkUri?.let(ArtworkLoader::invalidate)
                             }
 
-                            val renameRes =
-                                renames[index]?.let { target -> fileRenamer.renameAudioFile(item.song.uri, filePath, target) }
-                            val newPath = (renameRes as? AppResult.Success)?.data?.newFilePath
-                            val newName = (renameRes as? AppResult.Success)?.data?.newFileName
-                            if (newPath != null) {
-                                changedAny = true
-                                libraryRepository.updateFilePath(item.song.id, newPath)
+                            var newName: String? = null
+                            var renameError: String? = null
+                            if (smbRef != null) {
+                                renames[index]?.let { target ->
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val renamedRef = smbLibrary?.renameFile(smbRef, target)
+                                            if (renamedRef != null) {
+                                                remoteLibraryRepository?.syncRenamedTrack(item.song.id, renamedRef)
+                                            }
+                                            renamedRef?.remoteId?.substringAfterLast('/')
+                                        }
+                                    }.onSuccess { renamed ->
+                                        changedAny = true
+                                        newName = renamed
+                                    }.onFailure { e ->
+                                        renameError = e.message
+                                    }
+                                }
+                            } else {
+                                val renameRes =
+                                    renames[index]?.let { target -> fileRenamer.renameAudioFile(item.song.uri, filePath, target) }
+                                val newPath = (renameRes as? AppResult.Success)?.data?.newFilePath
+                                newName = (renameRes as? AppResult.Success)?.data?.newFileName
+                                renameError = (renameRes as? AppResult.Error)?.error?.message
+                                if (newPath != null) {
+                                    changedAny = true
+                                    libraryRepository.updateFilePath(item.song.id, newPath)
+                                }
                             }
 
                             val successDetails =
@@ -457,9 +566,9 @@ class MetadataRepairOperation
                                     newAlbum = request?.album ?: item.song.album,
                                     newYear = request?.releaseDate ?: request?.year?.toString() ?: preWriteEmbedded.year,
                                     newGenre = request?.genre ?: preWriteEmbedded.genre,
-                                    oldFileName = java.io.File(filePath).name,
+                                    oldFileName = smbRef?.remoteId?.substringAfterLast('/') ?: java.io.File(filePath).name,
                                     newFileName = newName,
-                                    renameError = (renameRes as? AppResult.Error)?.error?.message,
+                                    renameError = renameError,
                                     isManual = false,
                                     extraChanges = plans[item.song.id]?.let(::nonTextChanges).orEmpty(),
                                     hadOriginalArtwork = preWriteEmbedded.artworkBytes != null,
@@ -472,20 +581,16 @@ class MetadataRepairOperation
                             val unfilled = plans[item.song.id]?.unfilled.orEmpty()
                             queue[index] =
                                 when {
-                                    renameRes is AppResult.Error && request == null ->
+                                    renameError != null && request == null ->
                                         item.copy(
                                             status = RepairStatus.FAILED,
-                                            failureReason = renameRes.error.message,
+                                            failureReason = renameError,
                                             successDetails = successDetails,
                                         )
-                                    renameRes is AppResult.Error || unfilled.isNotEmpty() ->
+                                    renameError != null || unfilled.isNotEmpty() ->
                                         item.copy(
                                             status = RepairStatus.PARTIAL_SUCCESS,
-                                            failureReason =
-                                                (
-                                                    unfilled +
-                                                        listOfNotNull((renameRes as? AppResult.Error)?.error?.localizedMessage(localized()))
-                                                ).joinToString("; "),
+                                            failureReason = (unfilled + listOfNotNull(renameError)).joinToString("; "),
                                             successDetails = successDetails,
                                         )
                                     else -> item.copy(status = RepairStatus.DONE, successDetails = successDetails)
@@ -527,7 +632,13 @@ class MetadataRepairOperation
         ): TrackLookup =
             try {
                 val filePath = libraryRepository.getSongFilePath(item.song.id)
-                val rawFileName = filePath?.let { java.io.File(it).name } ?: item.song.title
+                val smbRemoteName =
+                    com.erhu.erhu.core.model.RemoteRef
+                        .parseStream(item.song.uri)
+                        ?.takeIf { it.provider == com.erhu.erhu.core.model.RemoteProvider.SMB }
+                        ?.remoteId
+                        ?.substringAfterLast('/')
+                val rawFileName = filePath?.let { java.io.File(it).name } ?: smbRemoteName ?: item.song.title
                 val activeLearnedTokens = learnedWatermarkDao.getAllActiveTokensSync()
                 val cleanerResult =
                     (metadataRepository as? com.erhu.erhu.core.network.repository.MetadataRepositoryImpl)?.let {

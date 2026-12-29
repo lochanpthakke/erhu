@@ -115,14 +115,14 @@ internal fun BulkDeleteConfirmationDialog(
                 Text(
                     text =
                         if (trackCount == 1) {
-                            "1 local audio file will be permanently deleted from storage."
+                            "1 audio file will be permanently deleted from storage."
                         } else {
-                            "$trackCount local audio files will be permanently deleted from storage."
+                            "$trackCount audio files will be permanently deleted from storage."
                         },
                 )
                 if (skippedRemoteCount > 0) {
                     Text(
-                        text = "$skippedRemoteCount remote track(s) will be skipped.",
+                        text = "$skippedRemoteCount read-only track(s) will be skipped.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

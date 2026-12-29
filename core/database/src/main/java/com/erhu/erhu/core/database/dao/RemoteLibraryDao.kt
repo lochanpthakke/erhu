@@ -243,6 +243,121 @@ interface RemoteLibraryDao {
     }
 
     suspend fun remember(tracks: List<RemoteTrackEntity>): List<RemoteTrackEntity> = rememberWithChanges(tracks).tracks
+
+    @Query(
+        """
+        UPDATE remote_tracks
+        SET title = COALESCE(:title, title),
+            artist = COALESCE(:artist, artist),
+            album = COALESCE(:album, album),
+            genre = COALESCE(:genre, genre),
+            year = CASE WHEN :year IS NOT NULL AND :year > 0 THEN :year ELSE year END,
+            lyrics = COALESCE(:lyrics, lyrics)
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateRemoteTrackTags(
+        id: Long,
+        title: String?,
+        artist: String?,
+        album: String?,
+        genre: String?,
+        year: Int?,
+        lyrics: String?,
+    )
+
+    @Query(
+        """
+        UPDATE songs
+        SET title = COALESCE(:title, title),
+            artist = COALESCE(:artist, artist),
+            album = COALESCE(:album, album),
+            genre = COALESCE(:genre, genre),
+            bpm = CASE WHEN :bpm IS NOT NULL AND :bpm > 0 THEN :bpm ELSE bpm END
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateLibrarySongTags(
+        id: Long,
+        title: String?,
+        artist: String?,
+        album: String?,
+        genre: String?,
+        bpm: Int?,
+    )
+
+    @Transaction
+    suspend fun updateWrittenTags(
+        id: Long,
+        title: String?,
+        artist: String?,
+        album: String?,
+        genre: String?,
+        year: Int?,
+        bpm: Int?,
+        lyrics: String?,
+    ) {
+        updateRemoteTrackTags(id, title, artist, album, genre, year, lyrics)
+        updateLibrarySongTags(id, title, artist, album, genre, bpm)
+    }
+
+    @Query("UPDATE remote_tracks SET remote_id = :remoteId WHERE id = :id")
+    suspend fun updateRemoteTrackId(
+        id: Long,
+        remoteId: String,
+    )
+
+    @Query("UPDATE songs SET uri = :streamUri WHERE id = :id")
+    suspend fun updateLibrarySongUri(
+        id: Long,
+        streamUri: String,
+    )
+
+    @Transaction
+    suspend fun updateRenamedTrack(
+        id: Long,
+        newRemoteId: String,
+        newStreamUri: String,
+    ) {
+        updateRemoteTrackId(id, newRemoteId)
+        updateLibrarySongUri(id, newStreamUri)
+    }
+
+    @Query("UPDATE remote_tracks SET artwork_key = :artworkKey WHERE id = :id")
+    suspend fun updateRemoteTrackArtworkKey(
+        id: Long,
+        artworkKey: String?,
+    )
+
+    @Query("UPDATE songs SET artwork_uri = :artworkUri WHERE id = :id")
+    suspend fun updateLibrarySongArtworkUri(
+        id: Long,
+        artworkUri: String?,
+    )
+
+    @Transaction
+    suspend fun updateTrackArtwork(
+        id: Long,
+        artworkKey: String?,
+        artworkUri: String?,
+    ) {
+        updateRemoteTrackArtworkKey(id, artworkKey)
+        updateLibrarySongArtworkUri(id, artworkUri)
+    }
+
+    @Query("DELETE FROM remote_tracks WHERE id IN (:ids)")
+    suspend fun deleteRemoteTrackRows(ids: List<Long>)
+
+    @Query("DELETE FROM songs WHERE id IN (:ids)")
+    suspend fun deleteLibrarySongRows(ids: List<Long>)
+
+    @Transaction
+    suspend fun deleteTracksByIds(ids: List<Long>) {
+        ids.chunked(LIBRARY_CHUNK).forEach { chunk ->
+            deleteRemoteTrackRows(chunk)
+            deleteLibrarySongRows(chunk)
+        }
+    }
 }
 
 /** Stay well below SQLite's 999 bound-variable limit. */

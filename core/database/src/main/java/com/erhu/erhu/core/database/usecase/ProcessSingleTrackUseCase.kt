@@ -10,15 +10,22 @@ import com.erhu.erhu.core.database.entity.CURRENT_METADATA_PROCESSING_VERSION
 import com.erhu.erhu.core.database.entity.MetadataFailureReason
 import com.erhu.erhu.core.database.entity.MetadataProcessingEntity
 import com.erhu.erhu.core.database.entity.ProcessingStatus
+import com.erhu.erhu.core.database.repository.RemoteLibraryRepository
 import com.erhu.erhu.core.model.MetadataFixAction
+import com.erhu.erhu.core.model.RemoteProvider
+import com.erhu.erhu.core.model.RemoteRef
 import com.erhu.erhu.core.model.Song
 import com.erhu.erhu.core.network.cleaner.FilenameCleaner
 import com.erhu.erhu.core.network.cleaner.TitleCandidateGenerator
+import com.erhu.erhu.core.network.remote.smb.SmbLibrary
 import com.erhu.erhu.core.network.repository.MetadataRepository
 import com.erhu.erhu.core.network.scorer.HIGH_CONFIDENCE_THRESHOLD
 import com.erhu.erhu.core.network.scorer.UNCERTAIN_THRESHOLD
 import com.erhu.erhu.core.network.tagger.FileRenamer
 import com.erhu.erhu.core.network.tagger.TagWriteRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -33,6 +40,8 @@ class ProcessSingleTrackUseCase
         private val filenameCleaner: FilenameCleaner,
         private val fileRenamer: FileRenamer,
         private val titleCandidateGenerator: TitleCandidateGenerator,
+        private val smbLibrary: SmbLibrary,
+        private val remoteLibraryRepository: RemoteLibraryRepository,
     ) {
         suspend operator fun invoke(
             song: Song,
@@ -42,8 +51,9 @@ class ProcessSingleTrackUseCase
             sourceProvider: String = "ALL",
             fixAction: MetadataFixAction = MetadataFixAction.ALL_FIELDS,
         ): MetadataProcessingEntity {
+            val smbRef = RemoteRef.parseStream(song.uri)?.takeIf { it.provider == RemoteProvider.SMB }
             val file = File(filePath)
-            if (!file.exists()) {
+            if (smbRef == null && !file.exists()) {
                 val failedEntity =
                     MetadataProcessingEntity(
                         filePath = filePath,
@@ -58,11 +68,12 @@ class ProcessSingleTrackUseCase
                 return failedEntity
             }
 
-            val fileSize = file.length()
-            val dateModified = file.lastModified()
+            val trackingKey = smbRef?.streamUri() ?: filePath
+            val fileSize = if (smbRef != null) 0L else file.length()
+            val dateModified = if (smbRef != null) 0L else file.lastModified()
 
-            if (!forceScan) {
-                val existingRecord = metadataProcessingDao.getProcessingRecord(filePath)
+            if (!forceScan && smbRef == null) {
+                val existingRecord = metadataProcessingDao.getProcessingRecord(trackingKey)
                 if (existingRecord != null &&
                     existingRecord.status == ProcessingStatus.SUCCESS.name &&
                     existingRecord.processingVersion == CURRENT_METADATA_PROCESSING_VERSION &&
@@ -73,7 +84,7 @@ class ProcessSingleTrackUseCase
                 }
             }
 
-            val rawFilename = file.name
+            val rawFilename = smbRef?.remoteId?.substringAfterLast('/') ?: file.name
             val activeLearnedTokens = learnedWatermarkDao.getAllActiveTokensSync()
             val cleanerResult = filenameCleaner.cleanFilenameAndExtractJunk(rawFilename, customBlocklist + activeLearnedTokens)
 
@@ -182,7 +193,42 @@ class ProcessSingleTrackUseCase
                                 },
                         )
                     val writeResult =
-                        if (writeRequest.hasChanges) {
+                        if (smbRef != null) {
+                            val updates =
+                                buildMap {
+                                    writeRequest.title?.let { put(FieldKey.TITLE, it) }
+                                    writeRequest.artist?.let { put(FieldKey.ARTIST, it) }
+                                    writeRequest.album?.let { put(FieldKey.ALBUM, it) }
+                                    writeRequest.genre?.let { put(FieldKey.GENRE, it) }
+                                    writeRequest.bpm?.let { put(FieldKey.BPM, it.toString()) }
+                                }
+                            if (updates.isEmpty()) {
+                                AppResult.Success(Unit)
+                            } else {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        smbLibrary.editTags(smbRef, updates)
+                                        val ext = smbRef.remoteId.substringAfterLast('.', "mp3")
+                                        val targetFileName = fileRenamer.buildTargetFileName(bestCandidate.title, ext)
+                                        val renamedRef = runCatching { smbLibrary.renameFile(smbRef, targetFileName) }.getOrNull()
+                                        remoteLibraryRepository.syncWrittenTags(
+                                            songId = song.id,
+                                            title = writeRequest.title,
+                                            artist = writeRequest.artist,
+                                            album = writeRequest.album,
+                                            genre = writeRequest.genre,
+                                            bpm = writeRequest.bpm,
+                                        )
+                                        if (renamedRef != null) {
+                                            remoteLibraryRepository.syncRenamedTrack(song.id, renamedRef)
+                                        }
+                                    }
+                                }.fold(
+                                    onSuccess = { AppResult.Success(Unit) },
+                                    onFailure = { AppResult.Error(com.erhu.erhu.core.common.result.AppError.Unknown(it.message ?: "SMB write failed")) },
+                                )
+                            }
+                        } else if (writeRequest.hasChanges) {
                             metadataRepository.writeTagsToFile(
                                 writeRequest,
                             )
@@ -194,25 +240,38 @@ class ProcessSingleTrackUseCase
                         // Extract title difference between raw local title and verified clean API title
                         extractAndLearnJunkFromTitles(song.title, bestCandidate.title)
 
-                        val ext = file.extension.ifBlank { "mp3" }
-                        val targetFileName = fileRenamer.buildTargetFileName(bestCandidate.title, ext)
-                        val renameResult = fileRenamer.renameAudioFile(song.uri, filePath, targetFileName)
-                        val finalFilePath = (renameResult as? AppResult.Success)?.data?.newFilePath ?: filePath
-                        val finalFile = File(finalFilePath)
+                        if (smbRef != null) {
+                            MetadataProcessingEntity(
+                                filePath = trackingKey,
+                                fileSize = 0L,
+                                dateModified = 0L,
+                                processingVersion = CURRENT_METADATA_PROCESSING_VERSION,
+                                status = ProcessingStatus.SUCCESS.name,
+                                lastProcessedTimestamp = System.currentTimeMillis(),
+                                confidenceScore = bestCandidate.confidenceScore,
+                                matchedSource = bestCandidate.sourceName,
+                            )
+                        } else {
+                            val ext = file.extension.ifBlank { "mp3" }
+                            val targetFileName = fileRenamer.buildTargetFileName(bestCandidate.title, ext)
+                            val renameResult = fileRenamer.renameAudioFile(song.uri, filePath, targetFileName)
+                            val finalFilePath = (renameResult as? AppResult.Success)?.data?.newFilePath ?: filePath
+                            val finalFile = File(finalFilePath)
 
-                        MetadataProcessingEntity(
-                            filePath = finalFilePath,
-                            fileSize = finalFile.length(),
-                            dateModified = finalFile.lastModified(),
-                            processingVersion = CURRENT_METADATA_PROCESSING_VERSION,
-                            status = ProcessingStatus.SUCCESS.name,
-                            lastProcessedTimestamp = System.currentTimeMillis(),
-                            confidenceScore = bestCandidate.confidenceScore,
-                            matchedSource = bestCandidate.sourceName,
-                        )
+                            MetadataProcessingEntity(
+                                filePath = finalFilePath,
+                                fileSize = finalFile.length(),
+                                dateModified = finalFile.lastModified(),
+                                processingVersion = CURRENT_METADATA_PROCESSING_VERSION,
+                                status = ProcessingStatus.SUCCESS.name,
+                                lastProcessedTimestamp = System.currentTimeMillis(),
+                                confidenceScore = bestCandidate.confidenceScore,
+                                matchedSource = bestCandidate.sourceName,
+                            )
+                        }
                     } else {
                         MetadataProcessingEntity(
-                            filePath = filePath,
+                            filePath = trackingKey,
                             fileSize = fileSize,
                             dateModified = dateModified,
                             processingVersion = CURRENT_METADATA_PROCESSING_VERSION,

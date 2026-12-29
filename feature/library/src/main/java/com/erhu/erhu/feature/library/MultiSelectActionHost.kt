@@ -57,7 +57,7 @@ internal fun MultiSelectActionHost(
         }
     }
 
-    val hasLocalFiles = hasLocalFilesHint ?: selectedSongs.any { !RemoteRef.isStreamUri(it.uri) }
+    val hasEditableFiles = hasLocalFilesHint ?: selectedSongs.any { libraryViewModel.canEditOrDelete(it) }
     val hasSmbFiles = hasSmbFilesHint ?: selectedSongs.any { RemoteRef.parseStream(it.uri)?.provider == RemoteProvider.SMB }
     val allFavorited = selectedSongs.isNotEmpty() && selectedSongs.all { it.isFavorite }
 
@@ -137,7 +137,7 @@ internal fun MultiSelectActionHost(
                         }
                     }
                 },
-            hasLocalFiles = hasLocalFiles,
+            hasLocalFiles = hasEditableFiles,
         )
 
     if (visible) {
@@ -165,6 +165,7 @@ internal fun MultiSelectActionHost(
     songsForBulkEdit?.let { songs ->
         BulkEditTagsDialog(
             songs = songs,
+            canEditSong = libraryViewModel::canEditOrDelete,
             onConfirm = { edits ->
                 libraryViewModel.bulkWriteTags(songs, edits)
                 onClearSelection()
@@ -174,15 +175,15 @@ internal fun MultiSelectActionHost(
     }
 
     songsForBulkDelete?.let { songs ->
-        val localCount = songs.count { !RemoteRef.isStreamUri(it.uri) }
-        val skippedRemote = songs.size - localCount
+        val editableCount = songs.count { libraryViewModel.canEditOrDelete(it) }
+        val skippedCount = songs.size - editableCount
         val title =
-            deleteSummaryTitle?.invoke(localCount)
-                ?: if (localCount == 1) "Delete 1 song?" else "Delete $localCount songs?"
+            deleteSummaryTitle?.invoke(editableCount)
+                ?: if (editableCount == 1) "Delete 1 song?" else "Delete $editableCount songs?"
         BulkDeleteConfirmationDialog(
             summaryTitle = title,
-            trackCount = localCount,
-            skippedRemoteCount = skippedRemote,
+            trackCount = editableCount,
+            skippedRemoteCount = skippedCount,
             onConfirm = {
                 libraryViewModel.deleteSongs(songs)
                 onClearSelection()

@@ -64,11 +64,14 @@ internal fun NowPlayingMenu(
                     action()
                 }
             }
-            val hasTrackSection = actions.hasLocalFile || actions.onShareSongCard != null || actions.onCustomArtwork != null
+            val isSmbTrack = downloadSong != null && com.erhu.erhu.core.model.RemoteRef.parseStream(downloadSong.uri)?.provider == com.erhu.erhu.core.model.RemoteProvider.SMB
+            val hasTrackSection = actions.hasLocalFile || isSmbTrack || actions.onShareSongCard != null || actions.onCustomArtwork != null
             if (hasTrackSection) {
                 Group(stringResource(R.string.player_menu_group_track))
-                if (actions.hasLocalFile) {
+                if (actions.hasLocalFile || isSmbTrack) {
                     MenuItem(stringResource(R.string.player_menu_music_info), Icons.Outlined.Info, close(actions.onMusicInfo))
+                }
+                if (actions.hasLocalFile) {
                     MenuItem(stringResource(R.string.player_menu_audio_details), Icons.Outlined.Tune, close(actions.onAudioDetails))
                 }
                 actions.onShareSongCard?.let {

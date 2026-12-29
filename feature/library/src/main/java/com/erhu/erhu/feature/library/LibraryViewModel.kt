@@ -239,7 +239,20 @@ class LibraryViewModel
         private val playlistRepository: PlaylistRepository,
         private val remoteFavorites: com.erhu.erhu.feature.library.remote.RemoteFavorites,
         private val driveLibrarySync: com.erhu.erhu.feature.library.remote.DriveLibrarySync,
+        private val smbLibrary: com.erhu.erhu.core.network.remote.smb.SmbLibrary,
+        private val remoteLibraryRepository: com.erhu.erhu.core.database.repository.RemoteLibraryRepository,
     ) : ViewModel() {
+        fun canEditOrDelete(song: Song): Boolean = !RemoteRef.isStreamUri(song.uri) || smbLibrary.isWritableUri(song.uri)
+
+        private fun smbRefOf(song: Song): RemoteRef? =
+            RemoteRef.parseStream(song.uri)?.takeIf { it.provider == com.erhu.erhu.core.model.RemoteProvider.SMB }
+
+        private fun detectImageMime(bytes: ByteArray): String =
+            if (bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()) {
+                "image/png"
+            } else {
+                "image/jpeg"
+            }
         val allCustomArtwork: StateFlow<Map<Long, CustomSongArtwork>> =
             customSongArtworkRepository
                 .observeAllCustomArtwork()
@@ -1370,35 +1383,58 @@ class LibraryViewModel
                             )
 
                     val albumSongs = libraryRepository.getSongsByAlbumId(album.id).first()
-                    val uris = albumSongs.map { it.uri }
-                    withWriteAccess(
-                        contentUris = uris,
-                        onGranted = {
-                            var writeFailed = false
-                            for (song in albumSongs) {
-                                val filePath = libraryRepository.getSongFilePath(song.id) ?: song.filePath.orEmpty()
-                                val req =
-                                    TagWriteRequest(
-                                        contentUri = song.uri,
-                                        filePath = filePath,
-                                        artworkBytes = imageBytes,
-                                    )
-                                val writeRes = metadataRepository.writeTagsToFile(req)
-                                if (writeRes is AppResult.Error) {
-                                    writeFailed = true
-                                    _userMessage.value = tagWriteFailureMessage(writeRes.error)
-                                } else {
-                                    ArtworkLoader.invalidate(song.uri)
-                                }
+                    val (smbSongs, localSongs) = albumSongs.partition { smbRefOf(it) != null }
+                    val mime = detectImageMime(imageBytes)
+                    var writeFailed = false
+
+                    if (smbSongs.isNotEmpty()) {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            for (song in smbSongs) {
+                                val ref = smbRefOf(song) ?: continue
+                                val artRef = song.artworkUri?.let(RemoteRef::parseArtwork)
+                                runCatching { smbLibrary.editArtwork(ref, artRef, imageBytes, mime) }
+                                    .onSuccess {
+                                        ArtworkLoader.invalidate(song.uri)
+                                        song.artworkUri?.let(ArtworkLoader::invalidate)
+                                    }.onFailure { e ->
+                                        writeFailed = true
+                                        _userMessage.value = e.message ?: "Could not update SMB cover"
+                                    }
                             }
-                            updateStatus(if (writeFailed) "FAILED" else "COMPLETED", if (writeFailed) "WRITE_ERROR" else null)
-                            libraryRepository.triggerLibraryScan()
-                        },
-                        onDenied = {
-                            updateStatus("FAILED", "WRITE_PERMISSION_DENIED")
-                            _userMessage.value = context.getString(CommonR.string.library_artwork_write_denied)
-                        },
-                    )
+                        }
+                    }
+
+                    if (localSongs.isNotEmpty()) {
+                        withWriteAccess(
+                            contentUris = localSongs.map { it.uri },
+                            onGranted = {
+                                for (song in localSongs) {
+                                    val filePath = libraryRepository.getSongFilePath(song.id) ?: song.filePath.orEmpty()
+                                    val req =
+                                        TagWriteRequest(
+                                            contentUri = song.uri,
+                                            filePath = filePath,
+                                            artworkBytes = imageBytes,
+                                        )
+                                    val writeRes = metadataRepository.writeTagsToFile(req)
+                                    if (writeRes is AppResult.Error) {
+                                        writeFailed = true
+                                        _userMessage.value = tagWriteFailureMessage(writeRes.error)
+                                    } else {
+                                        ArtworkLoader.invalidate(song.uri)
+                                    }
+                                }
+                                updateStatus(if (writeFailed) "FAILED" else "COMPLETED", if (writeFailed) "WRITE_ERROR" else null)
+                                libraryRepository.triggerLibraryScan()
+                            },
+                            onDenied = {
+                                updateStatus("FAILED", "WRITE_PERMISSION_DENIED")
+                                _userMessage.value = context.getString(CommonR.string.library_artwork_write_denied)
+                            },
+                        )
+                    } else {
+                        updateStatus(if (writeFailed) "FAILED" else "COMPLETED", if (writeFailed) "WRITE_ERROR" else null)
+                    }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1421,31 +1457,49 @@ class LibraryViewModel
                 val context = localized()
                 try {
                     val albumSongs = libraryRepository.getSongsByAlbumId(album.id).first()
-                    val uris = albumSongs.map { it.uri }
-                    withWriteAccess(
-                        contentUris = uris,
-                        onGranted = {
-                            for (song in albumSongs) {
-                                val filePath = libraryRepository.getSongFilePath(song.id) ?: song.filePath.orEmpty()
-                                val req =
-                                    TagWriteRequest(
-                                        contentUri = song.uri,
-                                        filePath = filePath,
-                                        artworkBytes = imageBytes,
-                                    )
-                                val writeRes = metadataRepository.writeTagsToFile(req)
-                                if (writeRes is AppResult.Error) {
-                                    _userMessage.value = tagWriteFailureMessage(writeRes.error)
-                                } else {
-                                    ArtworkLoader.invalidate(song.uri)
-                                }
+                    val (smbSongs, localSongs) = albumSongs.partition { smbRefOf(it) != null }
+                    val mime = detectImageMime(imageBytes)
+                    if (smbSongs.isNotEmpty()) {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            for (song in smbSongs) {
+                                val ref = smbRefOf(song) ?: continue
+                                val artRef = song.artworkUri?.let(RemoteRef::parseArtwork)
+                                runCatching { smbLibrary.editArtwork(ref, artRef, imageBytes, mime) }
+                                    .onSuccess {
+                                        ArtworkLoader.invalidate(song.uri)
+                                        song.artworkUri?.let(ArtworkLoader::invalidate)
+                                    }.onFailure { e ->
+                                        _userMessage.value = e.message ?: "Could not update SMB cover"
+                                    }
                             }
-                            libraryRepository.triggerLibraryScan()
-                        },
-                        onDenied = {
-                            _userMessage.value = context.getString(CommonR.string.library_album_cover_write_denied)
-                        },
-                    )
+                        }
+                    }
+                    if (localSongs.isNotEmpty()) {
+                        withWriteAccess(
+                            contentUris = localSongs.map { it.uri },
+                            onGranted = {
+                                for (song in localSongs) {
+                                    val filePath = libraryRepository.getSongFilePath(song.id) ?: song.filePath.orEmpty()
+                                    val req =
+                                        TagWriteRequest(
+                                            contentUri = song.uri,
+                                            filePath = filePath,
+                                            artworkBytes = imageBytes,
+                                        )
+                                    val writeRes = metadataRepository.writeTagsToFile(req)
+                                    if (writeRes is AppResult.Error) {
+                                        _userMessage.value = tagWriteFailureMessage(writeRes.error)
+                                    } else {
+                                        ArtworkLoader.invalidate(song.uri)
+                                    }
+                                }
+                                libraryRepository.triggerLibraryScan()
+                            },
+                            onDenied = {
+                                _userMessage.value = context.getString(CommonR.string.library_album_cover_write_denied)
+                            },
+                        )
+                    }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1766,14 +1820,14 @@ class LibraryViewModel
 
         fun enqueueSongsForRepair(songs: List<Song>) {
             if (_isFixingQueue.value || metadataRepair.awaitingApproval.value) return
-            val localSongs = songs.filterNot { RemoteRef.isStreamUri(it.uri) }
-            if (localSongs.isEmpty()) {
-                _userMessage.value = "No local tracks available for Auto-Fix queue"
+            val editableSongs = songs.filter(::canEditOrDelete)
+            if (editableSongs.isEmpty()) {
+                _userMessage.value = "No editable tracks available for Auto-Fix queue"
                 return
             }
             val currentQueue = _repairQueue.value.toMutableList()
             val existingIds = currentQueue.map { it.song.id }.toSet()
-            val newItems = localSongs.filter { it.id !in existingIds }.map { RepairQueueItem(song = it, status = "PENDING") }
+            val newItems = editableSongs.filter { it.id !in existingIds }.map { RepairQueueItem(song = it, status = "PENDING") }
             if (newItems.isNotEmpty()) {
                 currentQueue.addAll(newItems)
                 _repairQueue.value = currentQueue
@@ -1893,11 +1947,44 @@ class LibraryViewModel
         ) {
             if (!edits.hasChanges) return
             viewModelScope.launch {
+                val smbSongs = songs.filter { smbRefOf(it) != null && smbLibrary.isWritableUri(it.uri) }
                 val localSongs = songs.filterNot { RemoteRef.isStreamUri(it.uri) }
-                if (localSongs.isEmpty()) {
-                    _userMessage.value = "No local audio files to update"
+                if (smbSongs.isEmpty() && localSongs.isEmpty()) {
+                    _userMessage.value = "No editable audio files to update"
                     return@launch
                 }
+
+                var smbSucceeded = 0
+                var smbFailed = 0
+                if (smbSongs.isNotEmpty()) {
+                    val smbUpdates =
+                        buildMap {
+                            edits.artist?.let { put(org.jaudiotagger.tag.FieldKey.ARTIST, it) }
+                            edits.album?.let { put(org.jaudiotagger.tag.FieldKey.ALBUM, it) }
+                            edits.genre?.let { put(org.jaudiotagger.tag.FieldKey.GENRE, it) }
+                            edits.year?.let { put(org.jaudiotagger.tag.FieldKey.YEAR, it.toString()) }
+                            edits.bpm?.let { put(org.jaudiotagger.tag.FieldKey.BPM, it.toString()) }
+                        }
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        for (song in smbSongs) {
+                            val ref = smbRefOf(song) ?: continue
+                            runCatching { smbLibrary.editTags(ref, smbUpdates) }
+                                .onSuccess {
+                                    remoteLibraryRepository.syncWrittenTags(
+                                        songId = song.id,
+                                        artist = edits.artist,
+                                        album = edits.album,
+                                        genre = edits.genre,
+                                        year = edits.year,
+                                        bpm = edits.bpm,
+                                    )
+                                    ArtworkLoader.invalidate(song.uri)
+                                    smbSucceeded++
+                                }.onFailure { smbFailed++ }
+                        }
+                    }
+                }
+
                 val requests =
                     localSongs.mapNotNull { song ->
                         val filePath = libraryRepository.getSongFilePath(song.id) ?: return@mapNotNull null
@@ -1912,15 +1999,22 @@ class LibraryViewModel
                         )
                     }
                 if (requests.isEmpty()) {
-                    _userMessage.value = "Could not locate local files for selected songs"
+                    val total = smbSucceeded + smbFailed
+                    _userMessage.value =
+                        when {
+                            total == 0 -> "Could not locate files for selected songs"
+                            smbFailed == 0 -> "Updated tags for $smbSucceeded song(s)"
+                            smbSucceeded == 0 -> "Failed to update tags for $smbFailed song(s)"
+                            else -> "Updated tags for $smbSucceeded of $total songs ($smbFailed failed)"
+                        }
                     return@launch
                 }
                 val context = localized()
                 withWriteAccess(
                     contentUris = requests.map { it.contentUri },
                     onGranted = {
-                        var succeeded = 0
-                        var failed = 0
+                        var succeeded = smbSucceeded
+                        var failed = smbFailed
                         for (request in requests) {
                             when (metadataRepository.writeTagsToFile(request)) {
                                 is AppResult.Success -> {
@@ -1930,14 +2024,15 @@ class LibraryViewModel
                                 is AppResult.Error -> failed++
                             }
                         }
-                        if (succeeded > 0) {
+                        if (succeeded > smbSucceeded) {
                             libraryRepository.requestRescanAfterChange()
                         }
+                        val total = smbSongs.size + requests.size
                         _userMessage.value =
                             when {
                                 failed == 0 -> "Updated tags for $succeeded song(s)"
                                 succeeded == 0 -> "Failed to update tags for $failed song(s)"
-                                else -> "Updated tags for $succeeded of ${requests.size} songs ($failed failed)"
+                                else -> "Updated tags for $succeeded of $total songs ($failed failed)"
                             }
                     },
                     onDenied = { _userMessage.value = context.getString(CommonR.string.library_tags_write_denied) },
@@ -1962,11 +2057,45 @@ class LibraryViewModel
         @Suppress("TooGenericExceptionCaught")
         private suspend fun executeBulkSongDeletion(songs: List<Song>) {
             val context = localized()
+            val smbSongs = songs.filter { smbRefOf(it) != null && smbLibrary.isWritableUri(it.uri) }
             val localSongs = songs.filterNot { RemoteRef.isStreamUri(it.uri) }
-            if (localSongs.isEmpty()) {
-                _userMessage.value = "No local audio files to delete"
+            if (smbSongs.isEmpty() && localSongs.isEmpty()) {
+                _userMessage.value = "No editable audio files to delete"
                 return
             }
+
+            val deletedSmbIds = mutableListOf<Long>()
+            if (smbSongs.isNotEmpty()) {
+                val currentId = playbackRepository.playbackState.value.currentSong?.id
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    for (song in smbSongs) {
+                        val ref = smbRefOf(song) ?: continue
+                        runCatching { smbLibrary.deleteFile(ref) }
+                            .onSuccess {
+                                ArtworkLoader.invalidate(song.uri)
+                                song.artworkUri?.let(ArtworkLoader::invalidate)
+                                deletedSmbIds.add(song.id)
+                            }
+                    }
+                }
+                if (currentId != null && currentId in deletedSmbIds) {
+                    playbackRepository.skipNext()
+                }
+                if (deletedSmbIds.isNotEmpty()) {
+                    remoteLibraryRepository.deleteTracksByIds(deletedSmbIds)
+                }
+            }
+
+            if (localSongs.isEmpty()) {
+                _userMessage.value =
+                    when (deletedSmbIds.size) {
+                        0 -> context.getString(CommonR.string.delete_failed)
+                        1 -> context.getString(CommonR.string.delete_song_success, smbSongs.first().title)
+                        else -> "Deleted ${deletedSmbIds.size} songs"
+                    }
+                return
+            }
+
             val uris = localSongs.map { it.uri }
             withDeleteAccess(
                 contentUris = uris,
@@ -1990,11 +2119,12 @@ class LibraryViewModel
                     }
                     libraryRepository.deleteSongsFromDatabase(deletedIds)
                     libraryRepository.requestRescanAfterChange()
+                    val totalDeleted = deletedIds.size + deletedSmbIds.size
                     _userMessage.value =
-                        if (deletedIds.size == 1) {
+                        if (totalDeleted == 1) {
                             context.getString(CommonR.string.delete_song_success, localSongs.first().title)
                         } else {
-                            "Deleted ${deletedIds.size} songs"
+                            "Deleted $totalDeleted songs"
                         }
                 },
                 onDenied = {
@@ -2354,6 +2484,63 @@ class LibraryViewModel
             bpm: Int = 0,
         ) {
             viewModelScope.launch {
+                val smbRef = smbRefOf(song)
+                if (smbRef != null) {
+                    val context = localized()
+                    val updates =
+                        buildMap {
+                            val cleanTitle = title.trim()
+                            if (cleanTitle.isNotEmpty() && cleanTitle != song.title) put(org.jaudiotagger.tag.FieldKey.TITLE, cleanTitle)
+                            val cleanArtist = artist.trim()
+                            if (cleanArtist.isNotEmpty() && cleanArtist != song.artist) put(org.jaudiotagger.tag.FieldKey.ARTIST, cleanArtist)
+                            val cleanAlbum = album.trim()
+                            if (cleanAlbum.isNotEmpty() && cleanAlbum != song.album) put(org.jaudiotagger.tag.FieldKey.ALBUM, cleanAlbum)
+                            if (year > 0) put(org.jaudiotagger.tag.FieldKey.YEAR, year.toString())
+                            val cleanGenre = genre.trim()
+                            if (cleanGenre.isNotEmpty()) put(org.jaudiotagger.tag.FieldKey.GENRE, cleanGenre)
+                            if (bpm > 0) put(org.jaudiotagger.tag.FieldKey.BPM, bpm.toString())
+                        }
+                    if (updates.isEmpty()) {
+                        _userMessage.value = context.getString(CommonR.string.library_tags_nothing_changed)
+                        return@launch
+                    }
+                    runCatching {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            smbLibrary.editTags(smbRef, updates)
+                            val newTitle = updates[org.jaudiotagger.tag.FieldKey.TITLE]
+                            val renamedRef =
+                                if (newTitle != null) {
+                                    val ext = smbRef.remoteId.substringAfterLast('.', "mp3")
+                                    val targetName = fileRenamer.buildTargetFileName(newTitle, ext)
+                                    runCatching { smbLibrary.renameFile(smbRef, targetName) }.getOrNull()
+                                } else {
+                                    null
+                                }
+                            remoteLibraryRepository.syncWrittenTags(
+                                songId = song.id,
+                                title = updates[org.jaudiotagger.tag.FieldKey.TITLE],
+                                artist = updates[org.jaudiotagger.tag.FieldKey.ARTIST],
+                                album = updates[org.jaudiotagger.tag.FieldKey.ALBUM],
+                                genre = updates[org.jaudiotagger.tag.FieldKey.GENRE],
+                                year = year.takeIf { it > 0 },
+                                bpm = bpm.takeIf { it > 0 },
+                            )
+                            if (renamedRef != null) {
+                                remoteLibraryRepository.syncRenamedTrack(song.id, renamedRef)
+                            }
+                            ArtworkLoader.invalidate(song.uri)
+                        }
+                    }.onSuccess {
+                        _userMessage.value =
+                            context.getString(
+                                CommonR.string.library_tags_saved,
+                                updates[org.jaudiotagger.tag.FieldKey.TITLE] ?: song.title,
+                            )
+                    }.onFailure { e ->
+                        _userMessage.value = e.message ?: "Failed to save SMB tags"
+                    }
+                    return@launch
+                }
                 val filePath = libraryRepository.getSongFilePath(song.id)
                 if (filePath == null) {
                     _userMessage.value =
@@ -2430,6 +2617,32 @@ class LibraryViewModel
                             LocaleFormatters.formatInteger(newBpm, locale),
                         ),
                     )
+                    return@launch
+                }
+                val smbRef = smbRefOf(song)
+                if (smbRef != null) {
+                    runCatching {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            smbLibrary.editTags(smbRef, mapOf(org.jaudiotagger.tag.FieldKey.BPM to newBpm.toString()))
+                            remoteLibraryRepository.syncWrittenTags(songId = song.id, bpm = newBpm)
+                        }
+                    }.onSuccess {
+                        val newFormatted = LocaleFormatters.formatInteger(newBpm, locale)
+                        val msg =
+                            if (oldBpm != null) {
+                                context.getString(
+                                    CommonR.string.library_bpm_saved_with_previous,
+                                    song.title,
+                                    newFormatted,
+                                    LocaleFormatters.formatInteger(oldBpm, locale),
+                                )
+                            } else {
+                                context.getString(CommonR.string.library_bpm_saved, song.title, newFormatted)
+                            }
+                        emitBpmMessage(msg)
+                    }.onFailure { e ->
+                        emitBpmMessage(e.message ?: "Failed to save BPM to SMB file")
+                    }
                     return@launch
                 }
                 val filePath = libraryRepository.getSongFilePath(song.id)
@@ -2545,6 +2758,25 @@ class LibraryViewModel
         @Suppress("TooGenericExceptionCaught")
         private suspend fun executeSongDeletion(song: Song) {
             val context = localized()
+            val smbRef = smbRefOf(song)
+            if (smbRef != null) {
+                runCatching {
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        smbLibrary.deleteFile(smbRef)
+                    }
+                }.onSuccess {
+                    if (playbackRepository.playbackState.value.currentSong?.id == song.id) {
+                        playbackRepository.skipNext()
+                    }
+                    remoteLibraryRepository.deleteTracksByIds(listOf(song.id))
+                    ArtworkLoader.invalidate(song.uri)
+                    song.artworkUri?.let(ArtworkLoader::invalidate)
+                    _userMessage.value = context.getString(CommonR.string.delete_song_success, song.title)
+                }.onFailure { e ->
+                    _userMessage.value = e.message ?: context.getString(CommonR.string.delete_failed)
+                }
+                return
+            }
             val uris = listOf(song.uri)
             withDeleteAccess(
                 contentUris = uris,
@@ -2584,6 +2816,10 @@ class LibraryViewModel
             val context = localized()
             if (songs.isEmpty()) {
                 _userMessage.value = context.getString(CommonR.string.delete_failed)
+                return
+            }
+            if (songs.any { smbRefOf(it) != null }) {
+                executeBulkSongDeletion(songs)
                 return
             }
             val uris = songs.map { it.uri }

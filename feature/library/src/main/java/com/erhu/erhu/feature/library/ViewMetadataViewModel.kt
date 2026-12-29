@@ -7,9 +7,13 @@ import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.localizedMessage
 import com.erhu.erhu.core.common.result.AppResult
 import com.erhu.erhu.core.database.repository.LibraryRepository
+import com.erhu.erhu.core.database.repository.RemoteLibraryRepository
 import com.erhu.erhu.core.designsystem.artwork.ArtworkLoader
 import com.erhu.erhu.core.model.Genres
+import com.erhu.erhu.core.model.RemoteProvider
+import com.erhu.erhu.core.model.RemoteRef
 import com.erhu.erhu.core.model.Song
+import com.erhu.erhu.core.network.remote.smb.SmbLibrary
 import com.erhu.erhu.core.network.repository.MetadataRepository
 import com.erhu.erhu.core.network.tagger.EmbeddedTagData
 import com.erhu.erhu.core.network.tagger.EmbeddedTagReader
@@ -105,6 +109,8 @@ class ViewMetadataViewModel
         private val embeddedTagReader: EmbeddedTagReader,
         private val sourceInspector: SourceInspector,
         private val fileRenamer: FileRenamer,
+        private val smbLibrary: SmbLibrary,
+        private val remoteLibraryRepository: RemoteLibraryRepository,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(InspectorUiState())
         val uiState: StateFlow<InspectorUiState> = _uiState.asStateFlow()
@@ -114,6 +120,35 @@ class ViewMetadataViewModel
         fun inspect(song: Song) {
             viewModelScope.launch {
                 _uiState.value = InspectorUiState(song = song, isLoading = true)
+                val smbRef = RemoteRef.parseStream(song.uri)?.takeIf { it.provider == RemoteProvider.SMB }
+                if (smbRef != null) {
+                    val smbMeta =
+                        runCatching {
+                            withContext(Dispatchers.IO) { smbLibrary.readMetadata(smbRef) }
+                        }.getOrNull()
+                    val tags =
+                        EmbeddedTagData(
+                            title = smbMeta?.title?.ifBlank { song.title } ?: song.title,
+                            artist = smbMeta?.artist?.ifBlank { song.artist } ?: song.artist,
+                            album = smbMeta?.album?.ifBlank { song.album } ?: song.album,
+                            year = smbMeta?.year.orEmpty(),
+                            genre = smbMeta?.genre?.ifBlank { song.genre.orEmpty() } ?: song.genre.orEmpty(),
+                            trackNumber = smbMeta?.trackNumber?.ifBlank { if (song.trackNumber > 0) song.trackNumber.toString() else "" }.orEmpty(),
+                            bpm = smbMeta?.bpm?.ifBlank { song.bpm?.toString().orEmpty() } ?: song.bpm?.toString().orEmpty(),
+                            lyrics = smbMeta?.lyrics.orEmpty(),
+                            artworkBytes = smbMeta?.artworkBytes,
+                        )
+                    _uiState.value =
+                        InspectorUiState(
+                            song = song,
+                            filePath = smbRef.remoteId,
+                            tagData = tags,
+                            sourceDiagnostics = null,
+                            isLoading = false,
+                            selectedArtworkBytes = tags.artworkBytes,
+                        )
+                    return@launch
+                }
                 val filePath = libraryRepository.getSongFilePath(song.id)
                 if (filePath == null) {
                     _uiState.value =
@@ -172,6 +207,72 @@ class ViewMetadataViewModel
                 _uiState.value = currentState.copy(isSaving = true)
 
                 val artworkBytes = if (currentState.isArtworkRemoved) byteArrayOf() else currentState.selectedArtworkBytes
+                val smbRef = RemoteRef.parseStream(song.uri)?.takeIf { it.provider == RemoteProvider.SMB }
+                if (smbRef != null) {
+                    val updates =
+                        buildMap {
+                            put(FieldKey.TITLE, fields.title.ifBlank { song.title })
+                            put(FieldKey.ARTIST, fields.artist.ifBlank { song.artist })
+                            put(FieldKey.ALBUM, fields.album.ifBlank { song.album })
+                            if (fields.year.isNotBlank()) put(FieldKey.YEAR, fields.year.trim())
+                            if (fields.genre.isNotBlank()) put(FieldKey.GENRE, fields.genre.trim())
+                            if (fields.trackNumber.isNotBlank()) put(FieldKey.TRACK, fields.trackNumber.trim())
+                            if (fields.bpm.isNotBlank()) put(FieldKey.BPM, fields.bpm.trim())
+                            if (fields.lyrics.isNotBlank()) put(FieldKey.LYRICS, fields.lyrics)
+                        }
+                    val artRef = song.artworkUri?.let(RemoteRef::parseArtwork)
+                    val mime =
+                        if (artworkBytes != null && artworkBytes.size >= 4 &&
+                            artworkBytes[0] == 0x89.toByte() && artworkBytes[1] == 0x50.toByte()
+                        ) {
+                            "image/png"
+                        } else {
+                            "image/jpeg"
+                        }
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            smbLibrary.editTagsAndArtwork(smbRef, artRef, updates, artworkBytes, mime)
+                            val newTitle = fields.title.ifBlank { song.title }
+                            val renamedRef =
+                                if (renameFile) {
+                                    val ext = smbRef.remoteId.substringAfterLast('.', "mp3")
+                                    val targetName = fileRenamer.buildTargetFileName(newTitle, ext)
+                                    runCatching { smbLibrary.renameFile(smbRef, targetName) }.getOrNull()
+                                } else {
+                                    null
+                                }
+                            remoteLibraryRepository.syncWrittenTags(
+                                songId = song.id,
+                                title = newTitle,
+                                artist = fields.artist.ifBlank { song.artist },
+                                album = fields.album.ifBlank { song.album },
+                                genre = fields.genre.takeIf { it.isNotBlank() },
+                                year = fields.year.toIntOrNull(),
+                                bpm = fields.bpm.toIntOrNull(),
+                                lyrics = fields.lyrics.takeIf { it.isNotBlank() },
+                            )
+                            if (renamedRef != null) {
+                                remoteLibraryRepository.syncRenamedTrack(song.id, renamedRef)
+                            }
+                            ArtworkLoader.invalidate(song.uri)
+                            song.artworkUri?.let(ArtworkLoader::invalidate)
+                        }
+                    }.onSuccess {
+                        _uiState.value =
+                            _uiState.value.copy(
+                                isSaving = false,
+                                userMessage = localized().getString(CommonR.string.inspector_msg_saved),
+                            )
+                        onSuccess()
+                    }.onFailure { e ->
+                        _uiState.value =
+                            _uiState.value.copy(
+                                isSaving = false,
+                                userMessage = e.message ?: "Failed to save SMB metadata",
+                            )
+                    }
+                    return@launch
+                }
 
                 val req =
                     TagWriteRequest(
