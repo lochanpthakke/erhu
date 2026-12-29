@@ -107,6 +107,7 @@ import com.erhu.erhu.core.designsystem.component.GlassAlertDialog
 import com.erhu.erhu.core.designsystem.component.LocalAppScaffoldContainerColor
 import com.erhu.erhu.core.designsystem.component.LocalBottomChromeHeight
 import com.erhu.erhu.core.designsystem.component.ReportInteraction
+import com.erhu.erhu.core.designsystem.component.ScrollMoreContainer
 import com.erhu.erhu.core.designsystem.component.TopBarNavigation
 import com.erhu.erhu.core.designsystem.component.reportScrolling
 import com.erhu.erhu.core.designsystem.foundation.LocalSharedTransitionScope
@@ -626,12 +627,11 @@ fun MainScaffold(
                                     stillBackdrop = true,
                                 ),
                         ) {
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(bottom = Spacing.lg),
+                            ScrollMoreContainer(
+                                modifier = Modifier.fillMaxSize(),
+                                scrollState = rememberScrollState(),
+                                fadeColor = MaterialTheme.colorScheme.background,
+                                contentModifier = Modifier.padding(bottom = Spacing.lg),
                             ) {
                                 Column(
                                     modifier =

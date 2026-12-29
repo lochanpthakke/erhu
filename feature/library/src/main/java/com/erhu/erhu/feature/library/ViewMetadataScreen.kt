@@ -62,6 +62,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
 import com.erhu.erhu.core.designsystem.component.GlassAlertDialog
+import com.erhu.erhu.core.designsystem.component.ScrollMoreContainer
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.model.Song
 import com.erhu.erhu.core.network.tagger.BpmCorrection
@@ -163,11 +164,8 @@ fun ViewMetadataScreen(
                     CircularProgressIndicator()
                 }
             } else {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                ScrollMoreContainer(
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     // 1. EMBEDDED ARTWORK SECTION
                     Text(

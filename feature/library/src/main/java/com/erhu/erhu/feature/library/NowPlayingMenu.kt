@@ -64,10 +64,13 @@ internal fun NowPlayingMenu(
                     action()
                 }
             }
-            if (actions.hasLocalFile) {
+            val hasTrackSection = actions.hasLocalFile || actions.onShareSongCard != null || actions.onCustomArtwork != null
+            if (hasTrackSection) {
                 Group(stringResource(R.string.player_menu_group_track))
-                MenuItem(stringResource(R.string.player_menu_music_info), Icons.Outlined.Info, close(actions.onMusicInfo))
-                MenuItem(stringResource(R.string.player_menu_audio_details), Icons.Outlined.Tune, close(actions.onAudioDetails))
+                if (actions.hasLocalFile) {
+                    MenuItem(stringResource(R.string.player_menu_music_info), Icons.Outlined.Info, close(actions.onMusicInfo))
+                    MenuItem(stringResource(R.string.player_menu_audio_details), Icons.Outlined.Tune, close(actions.onAudioDetails))
+                }
                 actions.onShareSongCard?.let {
                     MenuItem(stringResource(R.string.share_card_title), Icons.Default.Share, close(it))
                 }
@@ -76,6 +79,13 @@ internal fun NowPlayingMenu(
                 }
                 GroupDivider()
             }
+            Group(stringResource(R.string.player_menu_group_playback_display))
+            actions.onStartRadio?.let { MenuItem(stringResource(R.string.song_menu_start_radio), Icons.Default.Radio, close(it)) }
+            actions.onRefreshRadio?.let { MenuItem(stringResource(R.string.player_menu_new_radio_picks), Icons.Default.Refresh, close(it)) }
+            MenuItem(stringResource(R.string.player_menu_queue), Icons.AutoMirrored.Filled.QueueMusic, close(actions.onQueue))
+            MenuItem(stringResource(R.string.player_menu_visualizer), Icons.Default.GraphicEq, close(actions.onVisualizer))
+            MenuItem(stringResource(R.string.nav_equalizer), Icons.Default.Equalizer, close(actions.onEqualizer))
+            GroupDivider()
             Group(stringResource(R.string.player_menu_group_library))
             com.erhu.erhu.feature.library.remote.SmbDownloadMenuItem(listOfNotNull(downloadSong), "Download song") { open = false }
             MenuItem(stringResource(R.string.player_menu_bookmark_moment), Icons.Default.BookmarkAdd, close(actions.onAddBookmark))
@@ -96,13 +106,6 @@ internal fun NowPlayingMenu(
                     MenuItem(stringResource(R.string.player_menu_hide_smart_playlists), Icons.Default.VisibilityOff, close(toggle))
                 }
             }
-            GroupDivider()
-            Group(stringResource(R.string.player_menu_group_playback_display))
-            actions.onStartRadio?.let { MenuItem(stringResource(R.string.song_menu_start_radio), Icons.Default.Radio, close(it)) }
-            actions.onRefreshRadio?.let { MenuItem(stringResource(R.string.player_menu_new_radio_picks), Icons.Default.Refresh, close(it)) }
-            MenuItem(stringResource(R.string.player_menu_queue), Icons.AutoMirrored.Filled.QueueMusic, close(actions.onQueue))
-            MenuItem(stringResource(R.string.player_menu_visualizer), Icons.Default.GraphicEq, close(actions.onVisualizer))
-            MenuItem(stringResource(R.string.nav_equalizer), Icons.Default.Equalizer, close(actions.onEqualizer))
         }
     }
 }

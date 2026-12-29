@@ -5,9 +5,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.erhu.erhu.core.designsystem.component.ScrollMoreOverlay
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -113,25 +123,42 @@ private fun AddToPlaylistContent(
                 modifier = Modifier.padding(vertical = Spacing.md),
             )
         } else {
-            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                items(playlists, key = { it.id }) { playlist ->
-                    Text(
-                        text =
-                            stringResource(
-                                CommonR.string.playlist_name_count,
-                                playlist.name,
-                                LocaleFormatters.formatInteger(playlist.songCount, locale),
-                            ),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.addSongsToPlaylist(playlist, songs, onResult)
-                                    onDismiss()
-                                }.padding(vertical = Spacing.md),
-                    )
+            val listState = rememberLazyListState()
+            val scope = rememberCoroutineScope()
+            val stepPx = with(LocalDensity.current) { 160.dp.toPx() }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                LazyColumn(state = listState, modifier = Modifier.heightIn(max = 320.dp)) {
+                    items(playlists, key = { it.id }) { playlist ->
+                        Text(
+                            text =
+                                stringResource(
+                                    CommonR.string.playlist_name_count,
+                                    playlist.name,
+                                    LocaleFormatters.formatInteger(playlist.songCount, locale),
+                                ),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.addSongsToPlaylist(playlist, songs, onResult)
+                                        onDismiss()
+                                    }.padding(vertical = Spacing.md),
+                        )
+                    }
                 }
+                ScrollMoreOverlay(
+                    canScrollMore = listState.canScrollForward,
+                    onScrollMore = {
+                        scope.launch {
+                            listState.animateScrollBy(
+                                value = stepPx,
+                                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                            )
+                        }
+                    },
+                    fadeColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                )
             }
         }
     }

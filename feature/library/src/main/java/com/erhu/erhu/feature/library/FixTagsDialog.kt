@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
 import com.erhu.erhu.core.designsystem.component.GlassAlertDialog
+import com.erhu.erhu.core.designsystem.component.ScrollMoreContainer
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.model.MetadataCandidate
 import com.erhu.erhu.core.model.Song
@@ -62,11 +63,8 @@ fun FixTagsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CommonR.string.fix_tags_title)) },
         text = {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+            ScrollMoreContainer(
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 if (candidates.isNotEmpty()) {
                     Text(

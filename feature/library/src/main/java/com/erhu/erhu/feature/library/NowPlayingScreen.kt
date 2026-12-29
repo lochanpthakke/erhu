@@ -751,7 +751,21 @@ fun NowPlayingScreen(
                         .windowInsetsPadding(WindowInsets.safeDrawing),
             )
         }
-        if (showVisualizer) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showVisualizer,
+            enter =
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                    androidx.compose.animation.scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = androidx.compose.animation.core.tween(240),
+                    ),
+            exit =
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) +
+                    androidx.compose.animation.scaleOut(
+                        targetScale = 0.97f,
+                        animationSpec = androidx.compose.animation.core.tween(180),
+                    ),
+        ) {
             VisualizerScreen(
                 playbackState = playbackState,
                 viewModel = visualizer,

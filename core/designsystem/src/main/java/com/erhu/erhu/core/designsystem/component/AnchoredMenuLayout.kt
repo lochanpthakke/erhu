@@ -1,13 +1,11 @@
 package com.erhu.erhu.core.designsystem.component
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
@@ -121,12 +119,14 @@ internal fun AnchoredMenuLayout(
                 },
                 materialShape,
             ) { }
-            Column(
-                modifier
-                    .width(IntrinsicSize.Max)
-                    .popupShapeLayer(contentShape, opacity = { ((progress.value - 0.5f) / 0.4f).coerceIn(0f, 1f) })
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 8.dp),
+            ScrollMoreContainer(
+                modifier =
+                    modifier
+                        .width(IntrinsicSize.Max)
+                        .popupShapeLayer(contentShape, opacity = { ((progress.value - 0.5f) / 0.4f).coerceIn(0f, 1f) }),
+                scrollState = rememberScrollState(),
+                fadeColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentModifier = Modifier.padding(vertical = 8.dp),
                 content = content,
             )
             Icon(

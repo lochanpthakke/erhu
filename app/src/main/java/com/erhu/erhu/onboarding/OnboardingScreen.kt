@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.erhu.erhu.R
 import com.erhu.erhu.audioPermission
 import com.erhu.erhu.core.common.locale.AppLocaleManager
+import com.erhu.erhu.core.designsystem.component.ScrollMoreContainer
 import com.erhu.erhu.core.designsystem.foundation.Motion
 import com.erhu.erhu.core.designsystem.theme.ErhuTheme
 import com.erhu.erhu.core.designsystem.theme.LocalGlassBackdrop
@@ -306,14 +307,7 @@ fun OnboardingScreen(
                         ) { index ->
                             val page = pages[index]
                             if (page == IntroductionPage.QUICK_ACCESS) {
-                                Column(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxSize()
-                                            .then(if (quickAccessOnly) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                                            .padding(horizontal = 24.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
+                                val quickAccessContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
                                     Text(
                                         stringResource(
                                             if (quickAccessOnly) LibraryR.string.navigation_quick_access_title else page.titleRes,
@@ -351,6 +345,20 @@ fun OnboardingScreen(
                                             enabled = effectiveGlass,
                                         )
                                     }
+                                }
+                                if (quickAccessOnly) {
+                                    ScrollMoreContainer(
+                                        modifier = Modifier.fillMaxSize(),
+                                        fadeColor = IntroductionBackground,
+                                        contentModifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                        content = quickAccessContent,
+                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        content = quickAccessContent,
+                                    )
                                 }
                             } else {
                                 IntroductionContent(
@@ -496,17 +504,15 @@ private fun IntroductionContent(
     onLanguageSelected: (String?) -> Unit,
 ) {
     val carouselPage = page in listOf(IntroductionPage.ARTWORK, IntroductionPage.LYRICS, IntroductionPage.SOUND)
-    Column(
+    val pageModifier =
         Modifier
             .fillMaxSize()
             .graphicsLayer {
                 val offset = if (motionEnabled) pageOffset().coerceIn(0f, 1f) else 0f
                 alpha = 1f - offset * .18f
                 translationY = offset * 6.dp.toPx()
-            }.then(if (carouselPage) Modifier else Modifier.verticalScroll(rememberScrollState()))
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+            }
+    val pageContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         Text(
             stringResource(page.titleRes),
             style =
@@ -620,6 +626,22 @@ private fun IntroductionContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+    if (carouselPage) {
+        Column(
+            modifier = pageModifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            content = pageContent,
+        )
+    } else {
+        ScrollMoreContainer(
+            modifier = pageModifier,
+            fadeColor = IntroductionBackground,
+            contentModifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp), content = pageContent)
+            },
+        )
     }
 }
 
