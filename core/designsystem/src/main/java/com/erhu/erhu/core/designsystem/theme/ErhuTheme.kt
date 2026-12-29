@@ -218,6 +218,7 @@ fun ErhuTheme(
     val materialShapes =
         remember(shapes) {
             Shapes(
+                extraSmall = RoundedCornerShape(shapes.cardCornerRadiusDp.dp),
                 small = RoundedCornerShape(shapes.buttonCornerRadiusDp.dp),
                 medium = RoundedCornerShape(shapes.cardCornerRadiusDp.dp),
                 large = RoundedCornerShape(shapes.sheetCornerRadiusDp.dp),
