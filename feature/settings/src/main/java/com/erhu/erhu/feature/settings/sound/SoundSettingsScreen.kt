@@ -36,10 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.erhu.erhu.feature.settings.component.MinimalSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -250,7 +250,7 @@ private fun GraphicBandsPanel(
         CustomEqAudioProcessor.BAND_FREQUENCIES.forEachIndexed { index, frequency ->
             val gain = gains.getOrElse(index) { 0f }
             SliderLabel(label = formatFrequency(frequency, locale), value = formatGain(gain, locale))
-            Slider(
+            MinimalSlider(
                 value = gain.coerceIn(CustomEqAudioProcessor.MIN_GAIN_DB, CustomEqAudioProcessor.MAX_GAIN_DB),
                 onValueChange = { onGainChange(index, (it * 2f).roundToInt() / 2f) },
                 valueRange = CustomEqAudioProcessor.MIN_GAIN_DB..CustomEqAudioProcessor.MAX_GAIN_DB,
@@ -344,7 +344,7 @@ private fun SelectedBandPanel(
             )
             TextButton(onClick = { editingFrequency = true }, enabled = editable) { Text(formatPreciseFrequency(band.frequencyHz)) }
         }
-        Slider(
+        MinimalSlider(
             value = frequencyToNormalized(band.frequencyHz),
             onValueChange = { norm -> onFreqChange(normalizedToFrequency(norm)) },
             valueRange = 0f..1f,
@@ -353,7 +353,7 @@ private fun SelectedBandPanel(
 
         if (band.filterType.hasGain) {
             SliderLabel(label = stringResource(CommonR.string.eq_gain_label), value = formatGain(band.gainDb, locale))
-            Slider(
+            MinimalSlider(
                 value = band.gainDb.coerceIn(CustomEqAudioProcessor.MIN_GAIN_DB, CustomEqAudioProcessor.MAX_GAIN_DB),
                 onValueChange = { onGainChange((it * 10f).roundToInt() / 10f) },
                 valueRange = CustomEqAudioProcessor.MIN_GAIN_DB..CustomEqAudioProcessor.MAX_GAIN_DB,
@@ -379,7 +379,7 @@ private fun SelectedBandPanel(
                 label = stringResource(CommonR.string.eq_q_factor_label),
                 value = LocaleFormatters.formatDecimal(band.q.toDouble(), 2, locale),
             )
-            Slider(
+            MinimalSlider(
                 value = qToNormalized(band.q),
                 onValueChange = { onQChange(normalizedToQ(it)) },
                 valueRange = 0f..1f,

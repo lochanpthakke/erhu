@@ -21,9 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.erhu.erhu.feature.settings.component.MinimalSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -108,6 +108,7 @@ internal fun AudioUtilityControls(
                 },
             change = { v -> update { it.copy(balance = v) } },
             reset = { update { it.copy(balance = 0f) } },
+            centerOrigin = true,
         )
     }
     UtilitySection(stringResource(CommonR.string.audio_level_section)) {
@@ -341,6 +342,7 @@ private fun UtilitySlider(
     description: String,
     change: (Float) -> Unit,
     reset: () -> Unit,
+    centerOrigin: Boolean = false,
 ) {
     SettingsPanel {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -370,7 +372,13 @@ private fun UtilitySlider(
                     )
                 }
             }
-            Slider(value.coerceIn(range), change, valueRange = range, modifier = Modifier.semantics { contentDescription = title })
+            MinimalSlider(
+                value = value.coerceIn(range),
+                onValueChange = change,
+                valueRange = range,
+                centerOrigin = centerOrigin,
+                modifier = Modifier.semantics { contentDescription = title },
+            )
         }
     }
 }

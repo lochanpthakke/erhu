@@ -72,6 +72,7 @@ import com.erhu.erhu.feature.library.localizedLabel
 import com.erhu.erhu.feature.library.localizedName
 import com.erhu.erhu.feature.library.localizedSummary
 import com.erhu.erhu.feature.library.navigationQuickAccess
+import com.erhu.erhu.feature.settings.component.MinimalSlider
 import com.erhu.erhu.feature.settings.component.SettingsChoiceRow
 import com.erhu.erhu.feature.settings.component.SettingsGroup
 import com.erhu.erhu.feature.settings.component.SettingsIcon
@@ -882,7 +883,7 @@ private fun ConfidenceThresholdSection(
                         )
                     }
                     Spacer(modifier = Modifier.height(Spacing.xs))
-                    Slider(
+                    MinimalSlider(
                         value = threshold,
                         onValueChange = onChange,
                         valueRange = LibraryViewModel.MIN_THRESHOLD..LibraryViewModel.MAX_THRESHOLD,
