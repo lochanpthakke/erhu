@@ -357,7 +357,7 @@ internal fun CardMetadata(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            if (artists.isNotEmpty() && onOpenArtist != null) {
+            if (artists.size > 1 && onOpenArtist != null) {
                 val annotatedString =
                     remember(artists) {
                         buildAnnotatedString {
@@ -393,8 +393,21 @@ internal fun CardMetadata(
                         },
                 )
             } else {
+                val singleArtistId = artists.singleOrNull()?.id
+                val artistModifier =
+                    Modifier.metadataMarquee(MetadataTextField.ARTIST, active = enableMarquee).then(
+                        if (singleArtistId != null && onOpenArtist != null) {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onOpenArtist(singleArtistId) },
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
                 Text(
-                    modifier = Modifier.metadataMarquee(MetadataTextField.ARTIST, active = enableMarquee),
+                    modifier = artistModifier,
                     text = track.artist,
                     style = artistStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

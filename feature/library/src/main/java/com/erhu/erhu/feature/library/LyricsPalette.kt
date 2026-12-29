@@ -439,6 +439,7 @@ private object LyricsPaletteCache {
 
 private const val PALETTE_CACHE_ENTRIES = 64
 private const val SAMPLE_PX = 32
+private const val LYRICS_COLOR_FADE_MS = 152 // Motion.HERO (380ms) / 2.5x
 
 /** The animated colours of the lyrics surface for the playing song. */
 @Immutable
@@ -487,7 +488,7 @@ fun rememberLyricsColors(
         if (shouldDelay) delay(changeDelayMs)
         value = derived
     }
-    val spec = tween<Color>(Motion.HERO, easing = Motion.Standard)
+    val spec = tween<Color>(LYRICS_COLOR_FADE_MS, easing = Motion.Standard)
     val surface by animateColorAsState(Color(palette.surface), spec, label = "lyricsSurface")
     val top by animateColorAsState(Color(palette.gradient[0]), spec, label = "gradientTop")
     val middle by animateColorAsState(Color(palette.gradient[1]), spec, label = "gradientMiddle")
