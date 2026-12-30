@@ -22,6 +22,7 @@ import com.erhu.erhu.core.playback.service.PlaybackServiceConnector
 import com.erhu.erhu.feature.library.MetadataRepairOperation
 import com.erhu.erhu.feature.library.service.MetadataRepairService
 import com.erhu.erhu.perf.FrameDiagnostics
+import com.erhu.erhu.ui.layout.rememberIsClamshellCoverScreen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -77,15 +78,21 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val portraitImmersive by themeRepository.portraitImmersiveMode.collectAsState()
             val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val immersive = isLandscape || portraitImmersive
+            val isClamshellCover = rememberIsClamshellCoverScreen()
+            val hideStatusBars = isLandscape || isClamshellCover || portraitImmersive
             val view = LocalView.current
-            LaunchedEffect(immersive) {
+            LaunchedEffect(hideStatusBars, isClamshellCover) {
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (immersive) {
-                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                if (isClamshellCover) {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
                 } else {
-                    controller.show(WindowInsetsCompat.Type.statusBars())
+                    controller.show(WindowInsetsCompat.Type.navigationBars())
+                    if (hideStatusBars) {
+                        controller.hide(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    }
                 }
             }
             com.erhu.erhu.onboarding

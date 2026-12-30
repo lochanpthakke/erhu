@@ -193,10 +193,12 @@ import com.erhu.erhu.navigation.navEnter
 import com.erhu.erhu.navigation.navExit
 import com.erhu.erhu.navigation.navPopEnter
 import com.erhu.erhu.navigation.navPopExit
+import com.erhu.erhu.ui.components.ClamshellCoverPlayer
 import com.erhu.erhu.ui.components.ExpandingPlayer
 import com.erhu.erhu.ui.components.LandscapeNowPlayingCard
 import com.erhu.erhu.ui.components.MiniPlayer
 import com.erhu.erhu.ui.components.WriteAccessRequestEffect
+import com.erhu.erhu.ui.layout.rememberIsClamshellCoverScreen
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -561,6 +563,24 @@ fun MainScaffold(
             val isLandscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
             val screenW = config.screenWidthDp.toFloat()
             val screenH = config.screenHeightDp.toFloat()
+            val isClamshellCover = rememberIsClamshellCoverScreen()
+            if (isClamshellCover && !isOnIntroduction) {
+                val isFavorite = libraryViewModel.currentSongIsFavorite.collectAsState()
+                val lyrics = libraryViewModel.currentSongLyrics.collectAsState()
+                val currentSongId = playbackState.value.currentSong?.id
+                val activeCustomArtwork = currentSongId?.let { customArtworkMap[it] }
+                ClamshellCoverPlayer(
+                    playbackRepository = playbackRepository,
+                    isFavorite = isFavorite,
+                    lyrics = lyrics,
+                    lyricsActions = libraryViewModel.lyricsActions,
+                    onToggleFavorite = { libraryViewModel.toggleFavorite(it) },
+                    onShufflePlayLibrary = { libraryViewModel.shufflePlayLibrary() },
+                    hasAudioPermission = isLibraryContentShown,
+                    customArtworkPath = activeCustomArtwork?.filePath,
+                    isCustomAnimated = activeCustomArtwork?.isAnimated == true,
+                )
+            } else {
             val maxAspectRatio =
                 if (screenW > 0f && screenH > 0f) {
                     maxOf(screenW, screenH) / minOf(screenW, screenH)
@@ -710,7 +730,11 @@ fun MainScaffold(
                     // to edge (no padding here) and their top bars own the status bar.
                     SharedTransitionLayout {
                         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                            val landscapeSplit = (isLandscape || isUnfoldedPortrait) && !isOnIntroduction
+                            val landscapeSplit =
+                                !isClamshellCover &&
+                                    maxOf(screenW, screenH) >= 600f &&
+                                    (isLandscape || isUnfoldedPortrait) &&
+                                    !isOnIntroduction
                             val hasLandscapeSong = landscapeSplit && hasCurrentSong
                             val splitGlowActive = hasLandscapeSong && !com.erhu.erhu.core.designsystem.theme.LocalCustomColors.current.disableLandscapeGlow
                             val splitBackdrop = rememberGlassBackdrop("split")
@@ -1304,6 +1328,7 @@ fun MainScaffold(
                     }
                     }
                 }
+            }
             }
 
             songForPlaylist?.let { song ->

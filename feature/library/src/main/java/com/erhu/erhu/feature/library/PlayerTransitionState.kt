@@ -228,9 +228,10 @@ fun Modifier.playerDrag(
                     val rightWay =
                         when {
                             expandsUpward && allowLeftAndDownExpand ->
-                                (vertical && over.y != 0f) || (horizontal && over.x < 0f)
+                                (vertical && over.y != 0f) || (horizontal && over.x != 0f)
                             expandsUpward -> vertical && over.y < 0f
-                            collapseBothDirections -> vertical && over.y != 0f
+                            collapseBothDirections ->
+                                (vertical && over.y != 0f) || (horizontal && over.x != 0f)
                             else -> vertical && over.y > 0f
                         }
                     if (rightWay && canStart()) {
@@ -243,8 +244,9 @@ fun Modifier.playerDrag(
             // Sign maps pointer delta along the active axis to progress delta (+1 = expand, -1 = collapse).
             val sign =
                 when {
-                    expandsUpward && isHorizontal -> -1f
+                    expandsUpward && isHorizontal -> if (slop.x < 0f) -1f else 1f
                     expandsUpward -> if (slop.y < 0f) -1f else 1f
+                    isHorizontal -> if (slop.x > 0f) -1f else 1f
                     else -> if (slop.y > 0f) -1f else 1f
                 }
             val rawTravel =

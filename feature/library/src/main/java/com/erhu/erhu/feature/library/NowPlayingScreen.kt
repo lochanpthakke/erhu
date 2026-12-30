@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -862,6 +864,25 @@ private fun PortraitLyricsPanel(
         showControls = true,
         song = song,
         onPlayPause = onPlayPause,
+        headerModifier =
+            Modifier.pointerInput(onExpand) {
+                var totalUp = 0f
+                val thresholdPx = 48.dp.toPx()
+                detectVerticalDragGestures(
+                    onDragStart = { totalUp = 0f },
+                    onDragCancel = { totalUp = 0f },
+                    onDragEnd = {
+                        if (totalUp <= -thresholdPx) onExpand()
+                        totalUp = 0f
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        if (dragAmount < 0f || totalUp < 0f) {
+                            totalUp += dragAmount
+                            change.consume()
+                        }
+                    },
+                )
+            },
         modifier = modifier,
     )
 }

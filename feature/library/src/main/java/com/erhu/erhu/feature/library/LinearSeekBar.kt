@@ -135,7 +135,7 @@ private const val HALF_TURN = 180f
  */
 @Composable
 @Suppress("LongParameterList", "LongMethod")
-internal fun LinearSeekBar(
+fun LinearSeekBar(
     position: State<Long>,
     isPlaying: Boolean,
     previewPositionMs: Long?,

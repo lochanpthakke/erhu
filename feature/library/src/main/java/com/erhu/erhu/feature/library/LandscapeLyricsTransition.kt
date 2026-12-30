@@ -140,6 +140,7 @@ internal fun Modifier.landscapeLyricsDrag(
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var totalDrag = Offset.Zero
             var dragging = false
+            var dragSign = -1f
             val tracker = VelocityTracker()
             tracker.addPosition(down.uptimeMillis, down.position)
 
@@ -151,7 +152,7 @@ internal fun Modifier.landscapeLyricsDrag(
                         if (dragging) {
                             val delta = change.positionChange()
                             if (delta.y != 0f) {
-                                state.dragBy(-delta.y / state.travelPx.coerceAtLeast(1f))
+                                state.dragBy(dragSign * delta.y / state.travelPx.coerceAtLeast(1f))
                             }
                             change.historical.forEach { tracker.addPosition(it.uptimeMillis, it.position) }
                             tracker.addPosition(change.uptimeMillis, change.position)
@@ -168,22 +169,24 @@ internal fun Modifier.landscapeLyricsDrag(
                             val f = state.fraction
                             val canClaim =
                                 if (headerOnly) {
-                                    vertical && (f < 1f || totalDrag.y > 0f)
+                                    vertical && totalDrag.y != 0f
                                 } else {
                                     vertical && (f in 0.001f..0.999f || (f <= 0.001f && totalDrag.y < 0f))
                                 }
                             if (!canClaim) return@awaitEachGesture
+                            // On the expanded header, both dragging/flicking down AND flicking up collapse.
+                            dragSign = if (headerOnly && f >= 0.999f && totalDrag.y < 0f) 1f else -1f
                             dragging = true
                             change.historical.forEach { tracker.addPosition(it.uptimeMillis, it.position) }
                             tracker.addPosition(change.uptimeMillis, change.position)
-                            state.dragBy(-totalDrag.y / state.travelPx.coerceAtLeast(1f))
+                            state.dragBy(dragSign * totalDrag.y / state.travelPx.coerceAtLeast(1f))
                             change.consume()
                         }
                     } else {
                         change.historical.forEach { tracker.addPosition(it.uptimeMillis, it.position) }
                         tracker.addPosition(change.uptimeMillis, change.position)
                         if (delta.y != 0f) {
-                            state.dragBy(-delta.y / state.travelPx.coerceAtLeast(1f))
+                            state.dragBy(dragSign * delta.y / state.travelPx.coerceAtLeast(1f))
                         }
                         change.consume()
                     }
@@ -191,7 +194,7 @@ internal fun Modifier.landscapeLyricsDrag(
             } finally {
                 if (dragging) {
                     val travel = state.travelPx.coerceAtLeast(1f)
-                    val velocity = -tracker.calculateVelocity().y / travel
+                    val velocity = dragSign * tracker.calculateVelocity().y / travel
                     scope.launch { state.release(velocity) }
                 }
             }
@@ -242,6 +245,13 @@ internal fun landscapeLyricsNestedScroll(
                 scope.launch { state.release(velocity) }
                 return available
             }
+            // A fast downward flick anywhere on expanded lyrics collapses immediately,
+            // even when scrolled mid-song.
+            val travel = state.travelPx.coerceAtLeast(1f)
+            if (f >= 0.99f && available.y >= travel * 3.0f && available.y >= 2200f) {
+                scope.launch { state.release(-available.y / travel) }
+                return available
+            }
             return Velocity.Zero
         }
 
@@ -255,8 +265,9 @@ internal fun landscapeLyricsNestedScroll(
                 scope.launch { state.release(velocity) }
                 return available
             }
-            if (f >= 1f && available.y > 1200f) {
-                val velocity = -available.y / state.travelPx.coerceAtLeast(1f)
+            // At top/bottom edge (or non-scrollable lyrics), a flick in either direction collapses.
+            if (f >= 0.99f && abs(available.y) > 1000f) {
+                val velocity = -abs(available.y) / state.travelPx.coerceAtLeast(1f)
                 scope.launch { state.release(velocity) }
                 return available
             }

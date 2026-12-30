@@ -238,6 +238,7 @@ internal data class LyricsLook(
     val compact: Boolean = false,
     val alignStart: Boolean = false,
     val anchorProgress: (() -> Float)? = null,
+    val coverDisplay: Boolean = false,
 )
 
 internal val LocalLyricsLook = staticCompositionLocalOf { LyricsLook() }
@@ -299,9 +300,10 @@ private fun NoLyrics() {
 @Composable
 private fun PlainLyrics(lyrics: Lyrics.Plain) {
     val look = LocalLyricsLook.current
-    val horizontalPad = if (look.compact) Spacing.lg else Spacing.xl
+    val horizontalPad = if (look.compact || look.coverDisplay) Spacing.lg else Spacing.xl
     val topPad =
         when {
+            look.coverDisplay -> Spacing.md
             look.compact -> Spacing.lg
             look.anchorProgress != null -> lerp(Spacing.xs, Spacing.lg, look.anchorProgress.invoke())
             else -> Spacing.lg
@@ -314,9 +316,19 @@ private fun PlainLyrics(lyrics: Lyrics.Plain) {
             val itemLook = LocalLyricsLook.current
             Text(
                 text = line,
-                style = if (itemLook.compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                style =
+                    when {
+                        itemLook.coverDisplay ->
+                            MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = COVER_PLAIN_LINE_SIZE,
+                                lineHeight = COVER_PLAIN_LINE_HEIGHT,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        itemLook.compact -> MaterialTheme.typography.titleMedium
+                        else -> MaterialTheme.typography.bodyLarge
+                    },
                 textAlign = if (itemLook.alignStart) TextAlign.Start else TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = if (itemLook.coverDisplay) Spacing.sm else 2.dp),
             )
         }
     }
@@ -344,9 +356,10 @@ private fun SyncedLyrics(
     }
 
     val look = LocalLyricsLook.current
-    val gutter = if (look.compact) Spacing.lg else Spacing.xl
+    val gutter = if (look.compact || look.coverDisplay) Spacing.lg else Spacing.xl
     val anchor =
         when {
+            look.coverDisplay -> COVER_ANCHOR_FRACTION
             look.anchorProgress != null -> lerp(0f, COMPACT_ANCHOR_FRACTION, look.anchorProgress.invoke())
             look.compact -> COMPACT_ANCHOR_FRACTION
             else -> ANCHOR_FRACTION
@@ -472,7 +485,12 @@ private fun LyricLineItem(
     val look = LocalLyricsLook.current
     // Lines fade with their distance from the current one; the current line is full size. In the
     // compact panel every line keeps its size and stays readable: only the colour marks the current one.
-    val restingAlpha = if (look.compact) 1f else (1f - distance * DISTANCE_FADE).coerceAtLeast(MIN_ALPHA)
+    val restingAlpha =
+        when {
+            look.coverDisplay -> (1f - distance * COVER_DISTANCE_FADE).coerceAtLeast(COVER_MIN_ALPHA)
+            look.compact -> 1f
+            else -> (1f - distance * DISTANCE_FADE).coerceAtLeast(MIN_ALPHA)
+        }
     val inactiveScale = if (look.compact) 1f else INACTIVE_SCALE
     val base = MaterialTheme.colorScheme.onSurface
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
@@ -480,6 +498,7 @@ private fun LyricLineItem(
     val align = if (look.alignStart) TextAlign.Start else TextAlign.Center
     val verticalPad =
         when {
+            look.coverDisplay -> Spacing.md
             look.compact -> Spacing.xs
             look.anchorProgress != null -> lerp(2.dp, Spacing.sm, look.anchorProgress.invoke())
             else -> Spacing.sm
@@ -496,14 +515,20 @@ private fun LyricLineItem(
                 alpha = restingAlpha + (1f - restingAlpha) * emphasis
             }
     val style =
-        if (look.compact) {
-            MaterialTheme.typography.titleMedium.copy(
-                fontSize = COMPACT_LINE_SIZE,
-                lineHeight = COMPACT_LINE_HEIGHT,
-                fontWeight = FontWeight.Bold,
-            )
-        } else {
-            MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+        when {
+            look.coverDisplay ->
+                MaterialTheme.typography.headlineLarge.copy(
+                    fontSize = COVER_LINE_SIZE,
+                    lineHeight = COVER_LINE_HEIGHT,
+                    fontWeight = FontWeight.Bold,
+                )
+            look.compact ->
+                MaterialTheme.typography.titleMedium.copy(
+                    fontSize = COMPACT_LINE_SIZE,
+                    lineHeight = COMPACT_LINE_HEIGHT,
+                    fontWeight = FontWeight.Bold,
+                )
+            else -> MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
         }
     if (words == null || !isCurrent) {
         Text(
@@ -576,6 +601,13 @@ private const val ANCHOR_FRACTION = 0.35f
 private const val COMPACT_ANCHOR_FRACTION = 0.06f
 private val COMPACT_LINE_SIZE = 19.sp
 private val COMPACT_LINE_HEIGHT = 26.sp
+private const val COVER_ANCHOR_FRACTION = 0.14f
+private val COVER_LINE_SIZE = 34.sp
+private val COVER_LINE_HEIGHT = 42.sp
+private val COVER_PLAIN_LINE_SIZE = 30.sp
+private val COVER_PLAIN_LINE_HEIGHT = 38.sp
+private const val COVER_DISTANCE_FADE = 0.45f
+private const val COVER_MIN_ALPHA = 0.25f
 private const val TAIL_FRACTION = 0.6f
 private const val INACTIVE_SCALE = 0.9f
 private const val DISTANCE_FADE = 0.18f

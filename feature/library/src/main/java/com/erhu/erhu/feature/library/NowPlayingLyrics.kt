@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -29,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloseFullscreen
@@ -295,16 +298,18 @@ internal fun ExpandedLyrics(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val dismissThresholdPx = remember(density) { with(density) { 120.dp.toPx() } }
+    val fastFlickDownPx = remember(density) { with(density) { 1100.dp.toPx() } }
+    val edgeFlickPx = remember(density) { with(density) { 450.dp.toPx() } }
     val dragOffsetY = remember { Animatable(0f) }
     val settleDrag: (Float) -> Unit = { velocityY ->
-        if (dragOffsetY.value >= dismissThresholdPx || velocityY > 1200f) {
+        if (abs(dragOffsetY.value) >= dismissThresholdPx || abs(velocityY) > 1200f) {
             onCollapse()
-        } else if (dragOffsetY.value > 0f) {
+        } else if (dragOffsetY.value != 0f) {
             scope.launch { dragOffsetY.animateTo(0f) }
         }
     }
     val nestedScroll =
-        remember(dismissThresholdPx, onCollapse) {
+        remember(dismissThresholdPx, fastFlickDownPx, edgeFlickPx, onCollapse) {
             object : NestedScrollConnection {
                 override fun onPreScroll(
                     available: Offset,
@@ -339,6 +344,11 @@ internal fun ExpandedLyrics(
                         settleDrag(available.y)
                         return available
                     }
+                    // Fast downward flick anywhere on expanded lyrics collapses immediately.
+                    if (available.y >= fastFlickDownPx) {
+                        onCollapse()
+                        return available
+                    }
                     return Velocity.Zero
                 }
 
@@ -346,7 +356,7 @@ internal fun ExpandedLyrics(
                     consumed: Velocity,
                     available: Velocity,
                 ): Velocity {
-                    if (available.y > 1200f || dragOffsetY.value > 0f) {
+                    if (abs(available.y) >= edgeFlickPx || dragOffsetY.value > 0f) {
                         settleDrag(available.y)
                         return available
                     }
@@ -374,11 +384,9 @@ internal fun ExpandedLyrics(
                                 onDragEnd = { settleDrag(tracker.calculateVelocity().y) },
                                 onVerticalDrag = { change, dragAmount ->
                                     tracker.addPosition(change.uptimeMillis, change.position)
-                                    val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                    if (next > 0f || dragAmount > 0f) {
-                                        change.consume()
-                                        scope.launch { dragOffsetY.snapTo(next) }
-                                    }
+                                    val next = dragOffsetY.value + dragAmount
+                                    change.consume()
+                                    scope.launch { dragOffsetY.snapTo(next) }
                                 },
                             )
                         }.padding(start = Spacing.sm, end = Spacing.lg, top = Spacing.sm),
@@ -421,6 +429,152 @@ internal fun ExpandedLyrics(
                     song = song,
                     onPlayPause = onPlayPause,
                 )
+            }
+            LyricsTransport(isPlaying, onPlayPause, onPrevious, onNext)
+        }
+    }
+}
+
+/**
+ * Compact collapsed lyrics pill for clamshell cover screens: shows only the "Lyrics" label
+ * and the expand icon, reusing Now Playing's artwork-tinted glass surface.
+ */
+@Composable
+fun CoverLyricsPill(
+    colors: LyricsColors,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = Radius.largeShape,
+    height: Dp = 36.dp,
+    horizontalPadding: Dp = Spacing.md,
+    compactTypography: Boolean = false,
+) {
+    val expandDescription = stringResource(R.string.lyrics_cd_expand)
+    LyricsSurfaceTheme(colors) {
+        Row(
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .nowPlayingSurface(colors, shape, isLyricsCard = true)
+                    .clip(shape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = expandDescription,
+                        onClick = onExpand,
+                    ).padding(horizontal = horizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.queue_tab_lyrics),
+                style =
+                    if (compactTypography) {
+                        MaterialTheme.typography.labelLarge
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.Default.OpenInFull,
+                contentDescription = expandDescription,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(IconSize.small),
+            )
+        }
+    }
+}
+
+/**
+ * Expanded lyrics view that covers the entire clamshell cover Now Playing pill,
+ * keeping synced scrolling, tap-to-seek, online lookup, and compact transport controls.
+ */
+@Composable
+@Suppress("LongParameterList")
+fun CoverLyricsOverlay(
+    song: Song,
+    lyrics: SongLyrics?,
+    position: State<Long>,
+    isPlaying: Boolean,
+    actions: LyricsActions?,
+    colors: LyricsColors,
+    onSeek: (Long) -> Unit,
+    onPlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier,
+    headerModifier: Modifier = Modifier,
+    shape: Shape = Radius.largeShape,
+    lookupEnabled: Boolean = true,
+) {
+    BackHandler(onBack = onCollapse)
+    if (actions != null && lookupEnabled) {
+        LaunchedEffect(song.id) { actions.onShown(song.id) }
+    }
+    val current = lyrics?.takeIf { it.songId == song.id }
+    val plain = remember(current?.text) { LyricsParser.parse(current?.text) is Lyrics.Plain }
+    val collapseDescription = stringResource(R.string.lyrics_cd_close)
+    LyricsSurfaceTheme(colors) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .nowPlayingSurface(colors, shape, isLyricsCard = true)
+                    .clip(shape),
+        ) {
+            Row(
+                modifier =
+                    headerModifier
+                        .fillMaxWidth()
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = collapseDescription,
+                            onClick = onCollapse,
+                        ).padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(if (plain) R.string.lyrics_not_synced else R.string.queue_tab_lyrics),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+                    PressIconButton(onClick = onCollapse, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.CloseFullscreen,
+                            contentDescription = collapseDescription,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                key(song.id) {
+                    CompositionLocalProvider(LocalLyricsLook provides LyricsLook(alignStart = true, coverDisplay = true)) {
+                        SongLyricsView(
+                            songId = song.id,
+                            lyrics = lyrics,
+                            position = position,
+                            isPlaying = isPlaying,
+                            onSeek = onSeek,
+                            modifier = Modifier.fillMaxSize(),
+                            actions = actions,
+                            searchQuery = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" "),
+                            song = song,
+                            onPlayPause = onPlayPause,
+                            lookupEnabled = lookupEnabled,
+                        )
+                    }
+                }
             }
             LyricsTransport(isPlaying, onPlayPause, onPrevious, onNext)
         }
