@@ -2,12 +2,18 @@ package com.erhu.erhu.core.network.apple;
 
 import android.graphics.SurfaceTexture;
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.os.SystemClock;
 import android.view.Surface;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 /** Drains a complete cover through the platform decoder before publication. Never renders or writes it. */
 public final class ArtworkVideoValidator {
@@ -55,7 +61,56 @@ public final class ArtworkVideoValidator {
             int height = format.getInteger(MediaFormat.KEY_HEIGHT);
             if (width <= 0 || height <= 0) throw new IOException("Invalid video dimensions");
             extractor.selectTrack(track);
-            decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
+            String mime = format.getString(MediaFormat.KEY_MIME);
+            List<String> candidates = candidateDecoders(format, mime);
+            IOException lastFailure = null;
+            for (String codecName : candidates) {
+                try {
+                    return validateWithDecoder(extractor, format, width, height, codecName, checkCancellation);
+                } catch (IOException e) {
+                    lastFailure = e;
+                    extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                }
+            }
+            if (lastFailure != null) throw lastFailure;
+            throw new IOException("No decoder available for " + mime);
+        } catch (java.util.concurrent.CancellationException e) {
+            throw e;
+        } finally {
+            extractor.release();
+        }
+    }
+
+    private static List<String> candidateDecoders(MediaFormat format, String mime) {
+        Set<String> names = new LinkedHashSet<>();
+        MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+        String preferred = list.findDecoderForFormat(format);
+        if (preferred != null) names.add(preferred);
+        for (MediaCodecInfo info : list.getCodecInfos()) {
+            if (info.isEncoder()) continue;
+            for (String type : info.getSupportedTypes()) {
+                if (type.equalsIgnoreCase(mime)) {
+                    names.add(info.getName());
+                    break;
+                }
+            }
+        }
+        return new ArrayList<>(names);
+    }
+
+    private static Result validateWithDecoder(
+            MediaExtractor extractor,
+            MediaFormat format,
+            int width,
+            int height,
+            String codecName,
+            Runnable checkCancellation) throws IOException {
+        MediaCodec decoder = null;
+        SurfaceTexture texture = null;
+        Surface surface = null;
+        boolean started = false;
+        try {
+            decoder = MediaCodec.createByCodecName(codecName);
             texture = new SurfaceTexture(0);
             texture.setDefaultBufferSize(width, height);
             surface = new Surface(texture);
@@ -97,7 +152,7 @@ public final class ArtworkVideoValidator {
         } catch (java.util.concurrent.CancellationException e) {
             throw e;
         } catch (IllegalArgumentException | IllegalStateException e) {
-            throw new IOException("The cover could not be decoded", e);
+            throw new IOException("The cover could not be decoded (" + codecName + ")", e);
         } finally {
             if (decoder != null) {
                 try {
@@ -110,7 +165,6 @@ public final class ArtworkVideoValidator {
             }
             if (surface != null) surface.release();
             if (texture != null) texture.release();
-            extractor.release();
         }
     }
 }

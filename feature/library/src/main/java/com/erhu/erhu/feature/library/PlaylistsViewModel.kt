@@ -15,6 +15,7 @@ import com.erhu.erhu.core.playback.repository.PlaybackRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,6 +65,14 @@ class PlaylistsViewModel
             openPlaylistEntries
                 .map { entries -> entries.map { it.song } }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+        val openPlaylistLiveCoverPath: StateFlow<String?> =
+            openPlaylistId
+                .flatMapLatest { id -> id?.let { playlistRepository.observePlaylistLiveCover(it) } ?: flowOf(null) }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+
+        fun observePlaylistLiveCover(playlistId: Long): Flow<String?> =
+            playlistRepository.observePlaylistLiveCover(playlistId)
 
         private val _userMessage = MutableStateFlow<String?>(null)
         val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
@@ -217,6 +226,30 @@ class PlaylistsViewModel
             val playlistId = openPlaylistId.value ?: return
             viewModelScope.launch {
                 (playlistRepository.clearPlaylistArtwork(playlistId) as? AppResult.Error)?.let {
+                    _userMessage.value = it.error.localizedMessage(localized())
+                }
+            }
+        }
+
+        fun setOpenPlaylistLiveCover(sourceFile: java.io.File) {
+            val playlistId = openPlaylistId.value ?: return
+            viewModelScope.launch {
+                val result = playlistRepository.setPlaylistLiveCover(playlistId, sourceFile)
+                sourceFile.delete()
+                when (result) {
+                    is AppResult.Success -> _userMessage.value = "Custom live cover applied"
+                    is AppResult.Error ->
+                        _userMessage.value =
+                            result.error.cause?.message
+                                ?: result.error.message.ifBlank { "Invalid video file" }
+                }
+            }
+        }
+
+        fun clearOpenPlaylistLiveCover() {
+            val playlistId = openPlaylistId.value ?: return
+            viewModelScope.launch {
+                (playlistRepository.clearPlaylistLiveCover(playlistId) as? AppResult.Error)?.let {
                     _userMessage.value = it.error.localizedMessage(localized())
                 }
             }

@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -88,6 +89,8 @@ import kotlin.math.abs
 import com.erhu.erhu.core.common.R as CommonR
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
+import com.erhu.erhu.core.database.repository.AnimatedArtworkRepository
+import com.erhu.erhu.core.database.repository.LibraryRepository
 import com.erhu.erhu.core.designsystem.artwork.SongArtwork
 import com.erhu.erhu.core.designsystem.component.PressIconButton
 import com.erhu.erhu.core.designsystem.component.favoriteIcon
@@ -118,6 +121,9 @@ import com.erhu.erhu.feature.library.SwapIcon
 import com.erhu.erhu.feature.library.collectPlaybackDuration
 import com.erhu.erhu.feature.library.collectPlaybackPosition
 import com.erhu.erhu.feature.library.collectStablePlaybackState
+import com.erhu.erhu.feature.library.components.AnimatedAlbumCoverPlayer
+import com.erhu.erhu.feature.library.components.rememberAnimatedArtworkPath
+import com.erhu.erhu.feature.library.components.rememberCoverVideoHost
 import com.erhu.erhu.feature.library.rememberLyricsColors
 import com.erhu.erhu.ui.layout.CoverScreenMetrics
 import com.erhu.erhu.ui.layout.computeCoverScreenMetrics
@@ -143,6 +149,8 @@ fun ClamshellCoverPlayer(
     onShufflePlayLibrary: () -> Unit,
     hasAudioPermission: Boolean,
     modifier: Modifier = Modifier,
+    libraryRepository: LibraryRepository? = null,
+    animatedArtworkRepository: AnimatedArtworkRepository? = null,
     customArtworkPath: String? = null,
     isCustomAnimated: Boolean = false,
 ) {
@@ -238,7 +246,9 @@ fun ClamshellCoverPlayer(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. Full-bleed edge-to-edge artwork + backdrop capture for frosted glass controls
+        // 1. Full-bleed edge-to-edge static artwork captured into backdrop for frosted glass controls.
+        // Live video sits OUTSIDE glassBackdropSource and AnimatedTrack so GlassBackdrop never
+        // records/blurs 30-60fps video frames and only one TextureView ever attaches to CoverVideoHost.
         Box(
             modifier =
                 Modifier
@@ -264,30 +274,67 @@ fun ClamshellCoverPlayer(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-
-            // Top vignette (for top-left pill readability) + rich bottom scrim (for controls/text)
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            drawRect(
-                                brush =
-                                    Brush.verticalGradient(
-                                        colorStops =
-                                            arrayOf(
-                                                0.00f to scrimBase.copy(alpha = 0.34f),
-                                                0.22f to Color.Transparent,
-                                                0.44f to Color.Transparent,
-                                                0.66f to scrimBase.copy(alpha = 0.62f),
-                                                0.84f to scrimBase.copy(alpha = 0.90f),
-                                                1.00f to scrimBase.copy(alpha = 0.97f),
-                                            ),
-                                    ),
-                            )
-                        },
-            )
         }
+
+        // 1b. Live artwork overlay outside the backdrop recorder, deferred past track-slide settle.
+        run {
+            val coverVideo = rememberCoverVideoHost()
+            val overrideLivePath = com.erhu.erhu.feature.library.LocalOverrideLiveCoverPath.current
+            var settledAlbumKey by remember { mutableStateOf<String?>(null) }
+            val albumId by produceState<Long?>(initialValue = null, libraryRepository, song.id) {
+                if (libraryRepository == null) {
+                    value = null
+                    return@produceState
+                }
+                val albumKey = "${song.album}|${song.artist}"
+                if (settledAlbumKey != null && settledAlbumKey != albumKey) {
+                    // Let the track-change slide finish before spinning up a new video decoder.
+                    value = null
+                    kotlinx.coroutines.delay(300L)
+                }
+                settledAlbumKey = albumKey
+                libraryRepository.getAlbumIdForSong(song.id).collect { value = it }
+            }
+            val liveCoverPath =
+                if (!overrideLivePath.isNullOrBlank()) {
+                    overrideLivePath
+                } else if (animatedArtworkRepository != null && customArtworkPath.isNullOrBlank()) {
+                    rememberAnimatedArtworkPath(albumId, animatedArtworkRepository)
+                } else {
+                    null
+                }
+            if (liveCoverPath != null) {
+                AnimatedAlbumCoverPlayer(
+                    filePath = liveCoverPath,
+                    isPlaying = lyricsExpansion.value < 0.99f,
+                    host = coverVideo,
+                    modifier = Modifier.fillMaxSize(),
+                ) {}
+            }
+        }
+
+        // Top vignette (for top-left pill readability) + rich bottom scrim (for controls/text)
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(
+                            brush =
+                                Brush.verticalGradient(
+                                    colorStops =
+                                        arrayOf(
+                                            0.00f to scrimBase.copy(alpha = 0.34f),
+                                            0.22f to Color.Transparent,
+                                            0.44f to Color.Transparent,
+                                            0.66f to scrimBase.copy(alpha = 0.62f),
+                                            0.84f to scrimBase.copy(alpha = 0.90f),
+                                            1.00f to scrimBase.copy(alpha = 0.97f),
+                                        ),
+                                ),
+                        )
+                    },
+        )
 
         // 2. Interactive foreground layer (top-left Now Playing pill, bottom controls, morphing bottom Lyrics sheet)
         CompositionLocalProvider(LocalGlassBackdrop provides coverBackdrop) {

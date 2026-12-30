@@ -60,8 +60,7 @@ class HlsMp4Assembler
                 if (isSingleFile) {
                     val url = segments.first().url
                     val req = Request.Builder().url(url).build()
-                    val res = client.newCall(req).execute()
-                    res.use {
+                    executeWithRetry(req) { res ->
                         if (!res.isSuccessful) throw Exception("Failed to fetch single fMP4: ${res.code}")
                         val body = res.body ?: throw Exception("Empty body")
                         totalBytes = copyLimited(body.byteStream(), out, totalBytes)
@@ -74,8 +73,7 @@ class HlsMp4Assembler
                             builder.header("Range", "bytes=${seg.byteOffset}-$end")
                         }
                         val req = builder.build()
-                        val res = client.newCall(req).execute()
-                        res.use {
+                        executeWithRetry(req) { res ->
                             if (!res.isSuccessful && res.code != 206) throw Exception("Failed to fetch segment: ${res.code}")
                             val body = res.body ?: throw Exception("Empty segment body")
                             totalBytes = copyLimited(body.byteStream(), out, totalBytes)
@@ -96,6 +94,30 @@ class HlsMp4Assembler
             val job = currentCoroutineContext()
             VerifiedArtworkPublisher().publish(tmpFile, destFile) { staged ->
                 ArtworkVideoValidator.validate(staged) { job.ensureActive() }
+            }
+        }
+
+        /** Executes [request], retrying once on transient 5xx or IO failures. */
+        private suspend fun executeWithRetry(
+            request: Request,
+            handle: suspend (okhttp3.Response) -> Unit,
+        ) {
+            var attempt = 0
+            while (true) {
+                attempt++
+                try {
+                    client.newCall(request).execute().use { res ->
+                        if (attempt == 1 && res.code >= 500) {
+                            kotlinx.coroutines.delay(300L)
+                            return@use
+                        }
+                        handle(res)
+                        return
+                    }
+                } catch (e: java.io.IOException) {
+                    if (attempt >= 2) throw e
+                    kotlinx.coroutines.delay(300L)
+                }
             }
         }
 

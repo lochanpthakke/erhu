@@ -128,8 +128,8 @@ class AnimatedArtworkRepositoryImpl
                             )
                         ).copy(
                             albumId = albumId,
-                            catalogAlbumId = catalogAlbumId,
-                            storefront = storefront,
+                            catalogAlbumId = catalogAlbumId.ifBlank { entity?.catalogAlbumId },
+                            storefront = storefront.ifBlank { entity?.storefront },
                             status = AnimatedArtStatus.DOWNLOADING.name,
                             updatedAtEpochMs = now,
                         )
@@ -178,6 +178,54 @@ class AnimatedArtworkRepositoryImpl
                         dao.upsert(finalEntity)
                         AppResult.Error((dlResult as AppResult.Error).error)
                     }
+                }
+            }
+
+        override suspend fun importCustomLiveCover(
+            albumId: Long,
+            albumArtist: String,
+            album: String,
+            sourceFile: File,
+        ): AppResult<LocalAnimatedArtwork> =
+            withContext(dispatchers.io) {
+                appResultOf {
+                    val destFile = fileStore.getSquareFile(albumId, album, albumArtist)
+                    val tmpFile = File(fileStore.baseDir, "${albumId}_custom_live.mp4.tmp")
+                    fileStore.baseDir.mkdirs()
+                    try {
+                        sourceFile.copyTo(tmpFile, overwrite = true)
+                        com.erhu.erhu.core.network.apple.ArtworkVideoValidator.validate(tmpFile) {}
+                        if (destFile.exists()) destFile.delete()
+                        if (!tmpFile.renameTo(destFile)) {
+                            tmpFile.copyTo(destFile, overwrite = true)
+                            tmpFile.delete()
+                        }
+                    } catch (e: Throwable) {
+                        tmpFile.delete()
+                        throw e
+                    }
+
+                    val now = System.currentTimeMillis()
+                    val existing = dao.getByAlbumId(albumId)
+                    val finalEntity =
+                        (
+                            existing ?: AnimatedArtworkEntity(
+                                albumId = albumId,
+                                normalizedArtist = AlbumTagNormalizer.fold(albumArtist),
+                                normalizedAlbum = AlbumTagNormalizer.fold(AlbumTagNormalizer.cleanAlbumTitle(album)),
+                                status = AnimatedArtStatus.AVAILABLE.name,
+                                updatedAtEpochMs = now,
+                            )
+                        ).copy(
+                            albumId = albumId,
+                            hasSquare = true,
+                            squareFileName = destFile.name,
+                            status = AnimatedArtStatus.AVAILABLE.name,
+                            updatedAtEpochMs = now,
+                        )
+                    dao.upsert(finalEntity)
+                    offers.remove(albumId)
+                    finalEntity.toDomainModel(fileStore)
                 }
             }
 

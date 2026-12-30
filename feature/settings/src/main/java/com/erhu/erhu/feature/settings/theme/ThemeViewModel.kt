@@ -46,6 +46,7 @@ class ThemeViewModel
         val textDisplayPreferences = themeRepository.textDisplayPreferences
         val autoDownloadLyrics = themeRepository.autoDownloadLyrics
         val portraitImmersiveMode = themeRepository.portraitImmersiveMode
+        val playlistLiveCoverOverride = themeRepository.playlistLiveCoverOverride
         val useStarFavoriteIcon = themeRepository.useStarFavoriteIcon
         val customColorsEnabled = themeRepository.customColorsEnabled
         val customPillColor = themeRepository.customPillColor
@@ -74,6 +75,10 @@ class ThemeViewModel
         suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean) = themeRepository.setMarquee(field, enabled)
         suspend fun setAutoDownloadLyrics(enabled: Boolean) = themeRepository.setAutoDownloadLyrics(enabled)
         suspend fun setPortraitImmersiveMode(enabled: Boolean) = themeRepository.setPortraitImmersiveMode(enabled)
+
+        fun setPlaylistLiveCoverOverride(enabled: Boolean) {
+            viewModelScope.launch { themeRepository.setPlaylistLiveCoverOverride(enabled) }
+        }
 
         fun setUseStarFavoriteIcon(enabled: Boolean) {
             viewModelScope.launch { themeRepository.setUseStarFavoriteIcon(enabled) }

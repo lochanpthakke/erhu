@@ -20,6 +20,7 @@ interface ThemeRepository {
     val textDisplayPreferences: StateFlow<com.erhu.erhu.core.model.TextDisplayPreferences>
     val autoDownloadLyrics: StateFlow<Boolean>
     val portraitImmersiveMode: StateFlow<Boolean>
+    val playlistLiveCoverOverride: StateFlow<Boolean>
     val useStarFavoriteIcon: StateFlow<Boolean>
     val customColorsEnabled: StateFlow<Boolean>
     val customPillColor: StateFlow<Int?>
@@ -48,6 +49,7 @@ interface ThemeRepository {
     suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit>
     suspend fun setAutoDownloadLyrics(enabled: Boolean): AppResult<Unit>
     suspend fun setPortraitImmersiveMode(enabled: Boolean): AppResult<Unit>
+    suspend fun setPlaylistLiveCoverOverride(enabled: Boolean): AppResult<Unit>
     suspend fun setUseStarFavoriteIcon(enabled: Boolean): AppResult<Unit>
     suspend fun setCustomColorsEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setCustomPillColor(argb: Int?): AppResult<Unit>

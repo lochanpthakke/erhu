@@ -807,6 +807,9 @@ internal fun HeroAnimatedArtwork(
     }
 }
 
+/** Optional playlist custom live cover path overriding album live covers when enabled in Audio & Playback settings. */
+val LocalOverrideLiveCoverPath = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
 @Composable
 private fun AnimatedCoverOverlay(
     song: Song,
@@ -816,6 +819,7 @@ private fun AnimatedCoverOverlay(
     coverVideo: CoverVideoHost?,
     modifier: Modifier = Modifier,
 ) {
+    val overridePath = LocalOverrideLiveCoverPath.current
     // Deferred until track-change card motion settles so animated-cover Room queries don't compete with swipes.
     val albumId by produceState<Long?>(initialValue = null, libraryRepository, song.id) {
         kotlinx.coroutines.delay(TRACK_CHANGE_SETTLE_MS)
@@ -836,11 +840,11 @@ private fun AnimatedCoverOverlay(
             showVideo = true
         }
     }
-    val livePath = rememberAnimatedArtworkPath(albumId, animatedArtworkRepository)
+    val livePath = overridePath ?: rememberAnimatedArtworkPath(albumId, animatedArtworkRepository)
     val activePath = livePath.takeIf { showVideo && visible } ?: return
     AnimatedAlbumCoverPlayer(
         filePath = activePath,
-        isPlaying = isPlaying,
+        isPlaying = true,
         modifier = modifier,
         host = coverVideo,
     ) {}

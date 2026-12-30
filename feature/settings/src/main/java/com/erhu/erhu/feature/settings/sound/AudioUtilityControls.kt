@@ -166,11 +166,13 @@ internal fun AudioUtilityControls(
 @Composable
 internal fun PlaybackSettingsScreen(
     vm: SoundViewModel,
+    themeViewModel: com.erhu.erhu.feature.settings.theme.ThemeViewModel,
     title: String,
     onBack: () -> Unit,
 ) {
     val locale = AppLocaleManager.activeLocale(LocalContext.current)
     val sound by vm.soundSettings.collectAsState()
+    val playlistLiveCoverOverride by themeViewModel.playlistLiveCoverOverride.collectAsState()
     val transition by vm.transitionConfig.collectAsState()
     val playback by vm.playbackState.collectAsState()
     val u = sound.utilities
@@ -261,6 +263,14 @@ internal fun PlaybackSettingsScreen(
                         checked = u.skipSilence,
                         onCheckedChange = { checked -> vm.updateUtilities { it.copy(skipSilence = checked) } },
                         summary = stringResource(CommonR.string.playback_skip_silence_summary),
+                    )
+                }
+                row {
+                    SettingsSwitchRow(
+                        title = "Playlist live cover in Now Playing",
+                        checked = playlistLiveCoverOverride,
+                        onCheckedChange = themeViewModel::setPlaylistLiveCoverOverride,
+                        summary = "Override the album live cover with the playlist's custom live cover during playback",
                     )
                 }
             }

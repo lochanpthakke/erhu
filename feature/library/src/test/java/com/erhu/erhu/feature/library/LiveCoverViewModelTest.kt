@@ -84,19 +84,33 @@ class LiveCoverViewModelTest {
         }
 
     @Test
-    fun `nothing is shown for an album without a live cover`() =
+    fun `not found is shown for an album without a live cover`() =
         runTest {
             repository.check = AppResult.Success(LiveCoverCheck.None)
 
-            assertEquals(LiveCoverUi.Hidden, viewModel().state.value)
+            assertEquals(LiveCoverUi.NotFound(), viewModel().state.value)
         }
 
     @Test
-    fun `nothing is shown when the check fails, and nothing is claimed`() =
+    fun `not found state shows error message when check fails`() =
         runTest {
             repository.check = AppResult.Error(AppError.NetworkError("offline"))
 
-            assertEquals(LiveCoverUi.Hidden, viewModel().state.value)
+            assertEquals(LiveCoverUi.NotFound(message = "offline"), viewModel().state.value)
+        }
+
+    @Test
+    fun `403 and 503 check errors map to NotFound with specific messages and status codes`() =
+        runTest {
+            repository.check = AppResult.Error(AppError.NetworkError("HTTP 403 Forbidden"))
+            val forbidden = viewModel().state.value as LiveCoverUi.NotFound
+            assertEquals(403, forbidden.statusCode)
+            assertTrue(forbidden.message.contains("403"))
+
+            repository.check = AppResult.Error(AppError.NetworkError("HTTP 503 Service Unavailable"))
+            val unavailable = viewModel().state.value as LiveCoverUi.NotFound
+            assertEquals(503, unavailable.statusCode)
+            assertTrue(unavailable.message.contains("503"))
         }
 
     @Test
@@ -309,6 +323,13 @@ class LiveCoverViewModelTest {
         override fun observePreferredOrientation(): Flow<AnimatedArtOrientation> = flowOf(AnimatedArtOrientation.SQUARE_1_1)
 
         override suspend fun setPreferredOrientation(orientation: AnimatedArtOrientation) = Unit
+
+        override suspend fun importCustomLiveCover(
+            albumId: Long,
+            albumArtist: String,
+            album: String,
+            sourceFile: java.io.File,
+        ): AppResult<LocalAnimatedArtwork> = error("unused")
 
         override suspend fun cleanupOnStartup() = Unit
     }

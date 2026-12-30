@@ -241,7 +241,7 @@ fun SettingsCategoryScreen(
                 title = title,
                 navigation = TopBarNavigation.Detail(onBack),
             )
-        "playback" -> PlaybackSettingsScreen(soundViewModel, title, onBack)
+        "playback" -> PlaybackSettingsScreen(soundViewModel, themeViewModel, title, onBack)
         "library" ->
             LibrarySettingsSubPage(
                 viewModel = libraryViewModel,

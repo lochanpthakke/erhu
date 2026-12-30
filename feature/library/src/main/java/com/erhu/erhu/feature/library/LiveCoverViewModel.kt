@@ -55,6 +55,11 @@ sealed interface LiveCoverUi {
         val message: String,
         val minutes: Int? = null,
     ) : LiveCoverUi
+
+    data class NotFound(
+        val message: String = "No live cover found for this album.",
+        val statusCode: Int? = null,
+    ) : LiveCoverUi
 }
 
 /**
@@ -180,6 +185,37 @@ class LiveCoverViewModel
             _state.value = LiveCoverUi.Offer(offer)
         }
 
+        fun retry() {
+            val current = album ?: return
+            if (_state.value !is LiveCoverUi.NotFound && _state.value !is LiveCoverUi.RateLimited) return
+            _state.value = LiveCoverUi.Searching
+            viewModelScope.launch {
+                _state.value = check(current)
+                if (_state.value is LiveCoverUi.Saved) repository.compression.prepare(current.id)
+            }
+        }
+
+        fun importCustomLiveCover(
+            sourceFile: java.io.File,
+            onResult: (String) -> Unit,
+        ) {
+            val current = album ?: return
+            viewModelScope.launch {
+                val result = repository.importCustomLiveCover(current.id, current.artist, current.title, sourceFile)
+                sourceFile.delete()
+                when (result) {
+                    is AppResult.Success -> {
+                        _state.value = check(current)
+                        if (_state.value is LiveCoverUi.Saved) repository.compression.prepare(current.id)
+                        onResult("Custom live cover applied")
+                    }
+                    is AppResult.Error -> {
+                        onResult(result.error.cause?.message ?: result.error.message.ifBlank { "Invalid video file" })
+                    }
+                }
+            }
+        }
+
         fun remove() {
             val album = album ?: return
             if (_state.value !is LiveCoverUi.Saved) return
@@ -214,12 +250,12 @@ class LiveCoverViewModel
                             minutes = minutes,
                         )
                     } else {
-                        LiveCoverUi.Hidden
+                        unavailableState(result.error.cause, result.error.message)
                     }
                 }
                 is AppResult.Success ->
                     when (val check = result.data) {
-                        LiveCoverCheck.None -> LiveCoverUi.Hidden
+                        LiveCoverCheck.None -> LiveCoverUi.NotFound()
                         is LiveCoverCheck.Downloadable -> LiveCoverUi.Offer(check)
                         is LiveCoverCheck.Downloaded -> LiveCoverUi.Saved(check)
                     }
@@ -230,7 +266,12 @@ class LiveCoverViewModel
                 is LiveCoverUi.Offer -> state.offer
                 is LiveCoverUi.Downloading -> state.offer
                 is LiveCoverUi.Failed -> state.offer
-                LiveCoverUi.Hidden, LiveCoverUi.Searching, is LiveCoverUi.Saved, is LiveCoverUi.RateLimited -> null
+                LiveCoverUi.Hidden,
+                LiveCoverUi.Searching,
+                is LiveCoverUi.Saved,
+                is LiveCoverUi.RateLimited,
+                is LiveCoverUi.NotFound,
+                -> null
             }
     }
 
@@ -241,6 +282,36 @@ internal fun rateLimitMinutes(cause: Throwable?): Int? {
             .filterIsInstance<com.erhu.erhu.core.network.apple.RateLimitException>()
             .firstOrNull() ?: return null
     return limit.minutesLeft()
+}
+
+/** Maps non-429 lookup errors to [LiveCoverUi.NotFound] with specific 403/503 messages when detected. */
+internal fun unavailableState(
+    cause: Throwable?,
+    message: String?,
+): LiveCoverUi.NotFound {
+    val combined =
+        buildString {
+            if (!message.isNullOrBlank()) append(message).append(' ')
+            generateSequence(cause) { it.cause }.forEach {
+                it.message?.let { m -> append(m).append(' ') }
+            }
+        }
+    return when {
+        Regex("""\b403\b""").containsMatchIn(combined) ->
+            LiveCoverUi.NotFound(
+                message = "Apple Music denied access (403). Try again later.",
+                statusCode = 403,
+            )
+        Regex("""\b503\b""").containsMatchIn(combined) ->
+            LiveCoverUi.NotFound(
+                message = "Apple Music is temporarily unavailable (503). Try again later.",
+                statusCode = 503,
+            )
+        !message.isNullOrBlank() ->
+            LiveCoverUi.NotFound(message = message)
+        else ->
+            LiveCoverUi.NotFound(message = "Couldn't check for a live cover right now.")
+    }
 }
 
 /** What to tell the user when a live cover download failed. */

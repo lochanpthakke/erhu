@@ -57,6 +57,14 @@ interface AnimatedArtworkRepository {
 
     suspend fun deleteArtwork(albumId: Long)
 
+    /** Validates and saves a user-picked local MP4 video as the album's live cover. */
+    suspend fun importCustomLiveCover(
+        albumId: Long,
+        albumArtist: String,
+        album: String,
+        sourceFile: java.io.File,
+    ): AppResult<LocalAnimatedArtwork>
+
     /**
      * Whether album [albumId] has a live cover to offer: saved already, downloadable, or none.
      * Answers from what is stored when it can; otherwise asks Apple (without downloading) and

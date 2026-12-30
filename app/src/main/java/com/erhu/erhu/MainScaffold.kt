@@ -253,6 +253,7 @@ fun MainScaffold(
     val selectedTheme by themeViewModel.appTheme.collectAsState()
     val textDisplayPreferences by themeViewModel.textDisplayPreferences.collectAsState()
     val useStarFavoriteIcon by themeViewModel.useStarFavoriteIcon.collectAsState()
+    val playlistLiveCoverOverride by themeViewModel.playlistLiveCoverOverride.collectAsState()
     val customColorsEnabled by themeViewModel.customColorsEnabled.collectAsState()
     val customPillColorArgb by themeViewModel.customPillColor.collectAsState()
     val customIconColorArgb by themeViewModel.customIconColor.collectAsState()
@@ -388,11 +389,27 @@ fun MainScaffold(
     // One setter for the whole app: a static local whose value changed on every recomposition
     // of this shell (a new lambda each time) recomposed every screen below it, e.g. on each
     // track change or when a detail page reported its artwork mid-transition.
+    val activePlaylistId by remember(playbackState) {
+        derivedStateOf {
+            playbackState.value.currentCollection
+                ?.takeIf { it.kind == CollectionKind.PLAYLIST }
+                ?.id
+        }
+    }
+    val overridePlaylistLiveCover by produceState<String?>(initialValue = null, playlistLiveCoverOverride, activePlaylistId) {
+        val id = activePlaylistId
+        if (playlistLiveCoverOverride && id != null) {
+            playlistsViewModel.observePlaylistLiveCover(id).collect { value = it }
+        } else {
+            value = null
+        }
+    }
     val setFocusedArtwork = remember { { uri: String? -> focusedArtworkUri.value = uri } }
     CompositionLocalProvider(
         LocalSetFocusedArtworkUri provides setFocusedArtwork,
         com.erhu.erhu.core.designsystem.component.LocalTextDisplayPreferences provides textDisplayPreferences,
         com.erhu.erhu.core.designsystem.component.LocalUseStarFavoriteIcon provides useStarFavoriteIcon,
+        com.erhu.erhu.feature.library.LocalOverrideLiveCoverPath provides overridePlaylistLiveCover,
     ) {
         ErhuTheme(
             themeManifest = currentTheme,
@@ -577,6 +594,8 @@ fun MainScaffold(
                     onToggleFavorite = { libraryViewModel.toggleFavorite(it) },
                     onShufflePlayLibrary = { libraryViewModel.shufflePlayLibrary() },
                     hasAudioPermission = isLibraryContentShown,
+                    libraryRepository = libraryViewModel.libraryRepository,
+                    animatedArtworkRepository = libraryViewModel.animatedArtworkRepository,
                     customArtworkPath = activeCustomArtwork?.filePath,
                     isCustomAnimated = activeCustomArtwork?.isAnimated == true,
                 )
@@ -881,6 +900,8 @@ fun MainScaffold(
                                                     onAddToPlaylist = {
                                                         playbackState.value.currentSong?.let { songForPlaylist = it }
                                                     },
+                                                    libraryRepository = libraryViewModel.libraryRepository,
+                                                    animatedArtworkRepository = libraryViewModel.animatedArtworkRepository,
                                                     customArtworkPath = currentCustomArtwork?.filePath,
                                                     isCustomAnimated = currentCustomArtwork?.isAnimated == true,
                                                     lyrics = libraryViewModel.currentSongLyrics.collectAsState(),

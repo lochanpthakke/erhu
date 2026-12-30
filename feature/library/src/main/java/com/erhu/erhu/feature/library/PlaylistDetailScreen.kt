@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -115,6 +116,7 @@ fun PlaylistDetailScreen(
 ) {
     LaunchedEffect(playlistId) { viewModel.openPlaylist(playlistId) }
     val playlist by viewModel.openPlaylist.collectAsState()
+    val liveCoverPath by viewModel.openPlaylistLiveCoverPath.collectAsState()
     val currentSongId by libraryViewModel.currentSongId.collectAsState()
     val candidates by libraryViewModel.metadataCandidates.collectAsState()
 
@@ -138,11 +140,28 @@ fun PlaylistDetailScreen(
     var isSearching by rememberSaveable(playlistId) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(playlistId) { mutableStateOf("") }
     var pickedCoverUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val coverPicker =
         androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.GetContent(),
         ) { uri: android.net.Uri? ->
             if (uri != null) pickedCoverUri = uri
+        }
+    val liveCoverPicker =
+        androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ) { uri: android.net.Uri? ->
+            if (uri != null) {
+                val tmp = java.io.File(context.cacheDir, "picked_playlist_live_$playlistId.mp4")
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    viewModel.setOpenPlaylistLiveCover(tmp)
+                } catch (_: Exception) {
+                    tmp.delete()
+                }
+            }
         }
     androidx.activity.compose.BackHandler(enabled = isSearching) {
         isSearching = false
@@ -286,7 +305,10 @@ fun PlaylistDetailScreen(
                                 }
                                 PlaylistMenu(
                                     songs = songs,
+                                    hasLiveCover = liveCoverPath != null,
                                     onChangeCover = { coverPicker.launch("image/*") },
+                                    onSetLiveCover = { liveCoverPicker.launch(arrayOf("video/mp4")) },
+                                    onRemoveLiveCover = { viewModel.clearOpenPlaylistLiveCover() },
                                     onEdit = { showEditor = true },
                                     onDelete = { confirmDelete = true },
                                 )
@@ -351,6 +373,7 @@ fun PlaylistDetailScreen(
                         PlaylistHeader(
                             playlist = current,
                             songs = songs,
+                            liveCoverPath = liveCoverPath,
                             onCoverClick = { coverPicker.launch("image/*") },
                             onPlay = { viewModel.playOpenPlaylist() },
                             onShuffle = { viewModel.shuffleOpenPlaylist() },
@@ -513,6 +536,7 @@ fun PlaylistDetailScreen(
 private fun PlaylistHeader(
     playlist: Playlist,
     songs: List<Song>,
+    liveCoverPath: String?,
     onCoverClick: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
@@ -524,8 +548,10 @@ private fun PlaylistHeader(
                 .padding(start = Spacing.screenGutter, end = Spacing.screenGutter, bottom = Spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PlaylistCover(
-            playlist = playlist,
+        val covered = LocalPlayerTransition.current?.isOpen == true
+        com.erhu.erhu.feature.library.components.AnimatedAlbumCoverPlayer(
+            filePath = liveCoverPath.takeUnless { covered },
+            isPlaying = true,
             modifier =
                 Modifier
                     .widthIn(max = ArtworkSize.heroMax)
@@ -533,7 +559,12 @@ private fun PlaylistHeader(
                     .aspectRatio(1f)
                     .clip(Radius.largeShape)
                     .clickable(onClick = onCoverClick),
-        )
+        ) {
+            PlaylistCover(
+                playlist = playlist,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Spacer(modifier = Modifier.height(Spacing.lg))
         Text(
             text = playlist.name,
@@ -606,7 +637,10 @@ private fun PlaylistActions(
 @Composable
 private fun PlaylistMenu(
     songs: List<Song>,
+    hasLiveCover: Boolean,
     onChangeCover: () -> Unit,
+    onSetLiveCover: () -> Unit,
+    onRemoveLiveCover: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -630,6 +664,24 @@ private fun PlaylistMenu(
                     onChangeCover()
                 },
             )
+            GlassMenuItem(
+                icon = Icons.Default.VideoLibrary,
+                text = { Text("Set custom live cover") },
+                onClick = {
+                    expanded = false
+                    onSetLiveCover()
+                },
+            )
+            if (hasLiveCover) {
+                GlassMenuItem(
+                    icon = Icons.Default.DeleteOutline,
+                    text = { Text("Remove live cover") },
+                    onClick = {
+                        expanded = false
+                        onRemoveLiveCover()
+                    },
+                )
+            }
             GlassMenuItem(
                 icon = Icons.Default.Edit,
                 text = { Text(stringResource(CommonR.string.playlist_edit)) },

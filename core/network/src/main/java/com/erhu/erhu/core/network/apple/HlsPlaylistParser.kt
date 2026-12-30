@@ -58,7 +58,12 @@ object HlsPlaylistParser {
                     i++
                     continue
                 }
-                if (codecs.startsWith("dvh1") || codecs.startsWith("dvhe")) {
+                // Skip Dolby Vision and 10-bit HEVC Main10 (hvc1.2 / hev1.2); keep H.264 and 8-bit HEVC (hvc1.1 / hev1.1).
+                if (codecs.startsWith("dvh1") ||
+                    codecs.startsWith("dvhe") ||
+                    codecs.startsWith("hvc1.2.") ||
+                    codecs.startsWith("hev1.2.")
+                ) {
                     i++
                     continue
                 }

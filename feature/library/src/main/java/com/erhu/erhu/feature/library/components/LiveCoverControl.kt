@@ -2,6 +2,7 @@ package com.erhu.erhu.feature.library.components
 
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -30,12 +31,10 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,11 +48,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -78,6 +82,7 @@ import com.erhu.erhu.core.database.repository.LiveCoverCheck
 import com.erhu.erhu.core.database.repository.LiveCoverVariant
 import com.erhu.erhu.core.designsystem.artwork.AlbumArtwork
 import com.erhu.erhu.core.designsystem.component.GlassMenu
+import com.erhu.erhu.core.designsystem.component.GlassMenuAnchor
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.model.AnimatedArtOrientation
 import com.erhu.erhu.core.model.ArtworkCompressionState
@@ -147,6 +152,7 @@ fun LiveCoverControl(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onRemove: () -> Unit,
+    onRetry: () -> Unit = {},
     onSelectVariant: ((LiveCoverVariant) -> Unit)? = null,
     modifier: Modifier = Modifier,
     compression: ArtworkCompressionState = ArtworkCompressionState(),
@@ -160,12 +166,13 @@ fun LiveCoverControl(
         exit = fadeOut() + scaleOut(targetScale = 0.8f),
         modifier = modifier,
     ) {
-        Box {
+        GlassMenuAnchor {
             LiveCoverButton(state = state, onClick = { open = true })
             GlassMenu(
                 expanded = open && state != LiveCoverUi.Hidden,
                 onDismissRequest = { open = false },
                 label = stringResource(CommonR.string.live_cover_title),
+                albumMotionPilot = true,
             ) {
                 LiveCoverCard(
                     state,
@@ -173,6 +180,7 @@ fun LiveCoverControl(
                     onDownload,
                     onCancel,
                     onRemove,
+                    onRetry,
                     onSelectVariant,
                     compression,
                     onCompress,
@@ -197,7 +205,7 @@ private fun LiveCoverButton(
     ) {
         when (state) {
             is LiveCoverUi.Downloading ->
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                SmoothSpinner(modifier = Modifier.size(18.dp))
             is LiveCoverUi.Saved ->
                 Icon(Icons.Filled.DownloadDone, contentDescription = stringResource(CommonR.string.live_cover_cd_saved))
             LiveCoverUi.Searching -> LiveCoverSearchingIcon()
@@ -215,6 +223,12 @@ private fun LiveCoverButton(
                         modifier = Modifier.size(16.dp).align(Alignment.BottomEnd),
                     )
                 }
+            is LiveCoverUi.NotFound ->
+                Icon(
+                    imageVector = DownloadArrowBarIcon,
+                    contentDescription = state.message,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                )
             else -> Icon(DownloadArrowBarIcon, contentDescription = stringResource(CommonR.string.live_cover_cd_download))
         }
     }
@@ -223,12 +237,13 @@ private fun LiveCoverButton(
 @Composable
 private fun LiveCoverSearchingIcon() {
     val transition = rememberInfiniteTransition(label = "liveCoverSearch")
-    val fill by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(SEARCH_FILL_DURATION_MS, easing = LinearEasing)),
-        label = "downloadIconFill",
-    )
+    val fill =
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(SEARCH_FILL_DURATION_MS, easing = LinearEasing)),
+            label = "downloadIconFill",
+        )
     val color = MaterialTheme.colorScheme.onSurface
     Box(contentAlignment = Alignment.Center) {
         Icon(DownloadArrowBarIcon, contentDescription = null, tint = color.copy(alpha = SEARCH_UNFILLED_ALPHA))
@@ -238,10 +253,78 @@ private fun LiveCoverSearchingIcon() {
             tint = color,
             modifier =
                 Modifier.drawWithContent {
-                    clipRect(bottom = size.height * fill) { this@drawWithContent.drawContent() }
+                    clipRect(bottom = size.height * fill.value) { this@drawWithContent.drawContent() }
                 },
         )
     }
+}
+
+@Composable
+private fun SmoothSpinner(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "liveCoverSpinner")
+    val angle =
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 850, easing = LinearEasing)),
+            label = "spinnerAngle",
+        )
+    val color = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    Box(
+        modifier =
+            modifier.drawWithCache {
+                val strokePx = 2.2.dp.toPx()
+                val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                onDrawBehind {
+                    drawCircle(color = trackColor, style = stroke)
+                    drawArc(
+                        color = color,
+                        startAngle = angle.value,
+                        sweepAngle = 100f,
+                        useCenter = false,
+                        style = stroke,
+                    )
+                }
+            },
+    )
+}
+
+@Composable
+private fun SmoothIndeterminateBar(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "liveCoverProgress")
+    val phase =
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 1150, easing = FastOutSlowInEasing)),
+            label = "progressPhase",
+        )
+    val color = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    Box(
+        modifier =
+            modifier
+                .height(4.dp)
+                .drawWithCache {
+                    val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                    val barFraction = 0.36f
+                    onDrawBehind {
+                        drawRoundRect(color = trackColor, cornerRadius = radius)
+                        val p = phase.value
+                        val barWidth = size.width * barFraction
+                        val startX = -barWidth + (size.width + barWidth) * p
+                        clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
+                            drawRoundRect(
+                                color = color,
+                                topLeft = Offset(startX, 0f),
+                                size = Size(barWidth, size.height),
+                                cornerRadius = radius,
+                            )
+                        }
+                    }
+                },
+    )
 }
 
 @Composable
@@ -251,6 +334,7 @@ private fun LiveCoverCard(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onRemove: () -> Unit,
+    onRetry: () -> Unit,
     onSelectVariant: ((LiveCoverVariant) -> Unit)? = null,
     compression: ArtworkCompressionState,
     onCompress: () -> Unit,
@@ -263,7 +347,12 @@ private fun LiveCoverCard(
             is LiveCoverUi.Offer -> state.offer
             is LiveCoverUi.Downloading -> state.offer
             is LiveCoverUi.Failed -> state.offer
-            LiveCoverUi.Hidden, LiveCoverUi.Searching, is LiveCoverUi.Saved, is LiveCoverUi.RateLimited -> null
+            LiveCoverUi.Hidden,
+            LiveCoverUi.Searching,
+            is LiveCoverUi.Saved,
+            is LiveCoverUi.RateLimited,
+            is LiveCoverUi.NotFound,
+            -> null
         }
     val variants = offer?.variants.orEmpty()
 
@@ -318,7 +407,7 @@ private fun LiveCoverCard(
         }
 
         Spacer(modifier = Modifier.height(Spacing.md))
-        if (!compression.running) LiveCoverActions(state, onDownload, onCancel, onRemove)
+        if (!compression.running) LiveCoverActions(state, onDownload, onCancel, onRemove, onRetry)
         if (state is LiveCoverUi.Saved) {
             ArtworkCompressionControl(compression, onCompress, onCancelCompression)
         }
@@ -505,6 +594,7 @@ private fun LiveCoverActions(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onRemove: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     when (state) {
         is LiveCoverUi.Offer ->
@@ -518,7 +608,7 @@ private fun LiveCoverActions(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(CommonR.string.live_cover_downloading), style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(Spacing.xs))
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    SmoothIndeterminateBar(modifier = Modifier.fillMaxWidth())
                 }
                 TextButton(onClick = onCancel) { Text(stringResource(CommonR.string.action_cancel)) }
             }
@@ -556,6 +646,18 @@ private fun LiveCoverActions(
                     } ?: state.message
                 Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+        is LiveCoverUi.NotFound ->
+            Column {
+                Text(
+                    text = state.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(Spacing.sm))
+                FilledTonalButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(CommonR.string.action_try_again))
+                }
+            }
         LiveCoverUi.Hidden, LiveCoverUi.Searching -> Unit
     }
 }
@@ -575,7 +677,15 @@ private fun localizedFailureMessage(state: LiveCoverUi.Failed): String {
                 )
             } ?: state.message
         LiveCoverFailureKind.DOWNLOAD_FAILED -> {
-            val detail = state.error?.localizedMessage(context) ?: state.error?.message
+            val detail =
+                when (val err = state.error) {
+                    is com.erhu.erhu.core.common.result.AppError.Unknown ->
+                        err.cause?.message?.takeIf { it.isNotBlank() }
+                            ?: err.message.takeIf { it.isNotBlank() }
+                            ?: state.message.takeIf { it.isNotBlank() }
+                    null -> state.message.takeIf { it.isNotBlank() }
+                    else -> err.localizedMessage(context).takeIf { it.isNotBlank() } ?: err.message
+                }
             if (detail.isNullOrBlank()) {
                 stringResource(CommonR.string.live_cover_download_failed)
             } else {
@@ -598,6 +708,14 @@ private fun details(state: LiveCoverUi): String {
             is LiveCoverUi.Downloading -> offerParts(state.offer, size)
             is LiveCoverUi.Failed -> offerParts(state.offer, size)
             is LiveCoverUi.RateLimited -> listOf(stringResource(CommonR.string.live_cover_rate_limited))
+            is LiveCoverUi.NotFound ->
+                listOf(
+                    when (state.statusCode) {
+                        403 -> "Access denied (403)"
+                        503 -> "Unavailable (503)"
+                        else -> "Not found"
+                    },
+                )
             LiveCoverUi.Searching -> listOf(stringResource(R.string.live_cover_searching))
             LiveCoverUi.Hidden -> emptyList()
         }

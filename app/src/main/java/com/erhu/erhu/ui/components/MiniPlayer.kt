@@ -47,7 +47,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.erhu.erhu.feature.library.LyricsActions
@@ -68,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.erhu.erhu.core.database.repository.AnimatedArtworkRepository
+import com.erhu.erhu.core.database.repository.LibraryRepository
 import com.erhu.erhu.core.designsystem.artwork.SongArtwork
 import com.erhu.erhu.core.designsystem.component.BottomChrome
 import com.erhu.erhu.core.designsystem.component.PressIconButton
@@ -89,6 +94,9 @@ import com.erhu.erhu.feature.library.SwapIcon
 import com.erhu.erhu.feature.library.collectPlaybackDuration
 import com.erhu.erhu.feature.library.collectPlaybackPosition
 import com.erhu.erhu.feature.library.collectStablePlaybackState
+import com.erhu.erhu.feature.library.components.AnimatedAlbumCoverPlayer
+import com.erhu.erhu.feature.library.components.rememberAnimatedArtworkPath
+import com.erhu.erhu.feature.library.components.rememberCoverVideoHost
 import com.erhu.erhu.feature.library.playerDrag
 
 @Composable
@@ -314,6 +322,8 @@ fun LandscapeNowPlayingCard(
     onCardClick: () -> Unit,
     onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier,
+    libraryRepository: LibraryRepository? = null,
+    animatedArtworkRepository: AnimatedArtworkRepository? = null,
     customArtworkPath: String? = null,
     isCustomAnimated: Boolean = false,
     lyrics: androidx.compose.runtime.State<SongLyrics?>? = null,
@@ -457,34 +467,72 @@ fun LandscapeNowPlayingCard(
                 contentAlignment = Alignment.Center,
             ) {
                 val artSide = minOf(maxWidth, maxHeight).coerceAtLeast(72.dp)
-                AnimatedTrack(
-                    song = song,
-                    index = playbackState.currentIndex,
-                    shuffle = playbackState.shuffleModeEnabled,
-                    animate = !fullyExpanded,
-                ) { track ->
-                    SongArtwork(
-                        song = track,
-                        contentDescription =
-                            androidx.compose.ui.res.stringResource(
-                                com.erhu.erhu.core.common.R.string.cd_album_artwork,
-                            ),
-                        customArtworkPath = customArtworkPath,
-                        isAnimated = isCustomAnimated,
-                        deferUpdateWhile = { transition?.isSettledOpen == true },
-                        modifier =
-                            Modifier
-                                .onGloballyPositioned { coordinates ->
-                                    if (transition != null) {
-                                        val bounds = coordinates.boundsInRoot()
-                                        if (transition.miniArtworkBounds != bounds) {
-                                            transition.miniArtworkBounds = bounds
-                                        }
+                val coverVideo = rememberCoverVideoHost()
+                val coveredByPlayer = (transition?.fraction ?: 0f) > 0f
+                val overrideLivePath = com.erhu.erhu.feature.library.LocalOverrideLiveCoverPath.current
+                var settledAlbumKey by remember { mutableStateOf<String?>(null) }
+                val albumId by produceState<Long?>(initialValue = null, libraryRepository, song.id) {
+                    if (libraryRepository == null) {
+                        value = null
+                        return@produceState
+                    }
+                    val albumKey = "${song.album}|${song.artist}"
+                    if (settledAlbumKey != null && settledAlbumKey != albumKey) {
+                        value = null
+                        kotlinx.coroutines.delay(300L)
+                    }
+                    settledAlbumKey = albumKey
+                    libraryRepository.getAlbumIdForSong(song.id).collect { value = it }
+                }
+                val liveCoverPath =
+                    when {
+                        coveredByPlayer -> null
+                        !overrideLivePath.isNullOrBlank() -> overrideLivePath
+                        animatedArtworkRepository != null && customArtworkPath.isNullOrBlank() ->
+                            rememberAnimatedArtworkPath(albumId, animatedArtworkRepository)
+                        else -> null
+                    }
+                Box(
+                    modifier =
+                        Modifier
+                            .onGloballyPositioned { coordinates ->
+                                if (transition != null) {
+                                    val bounds = coordinates.boundsInRoot()
+                                    if (transition.miniArtworkBounds != bounds) {
+                                        transition.miniArtworkBounds = bounds
                                     }
-                                }.graphicsLayer { alpha = if ((transition?.fraction ?: 0f) > 0f) 0f else 1f }
-                                .size(artSide)
-                                .clip(Radius.mediumShape),
-                    )
+                                }
+                            }.graphicsLayer { alpha = if (coveredByPlayer) 0f else 1f }
+                            .size(artSide)
+                            .clip(Radius.mediumShape),
+                ) {
+                    AnimatedTrack(
+                        song = song,
+                        index = playbackState.currentIndex,
+                        shuffle = playbackState.shuffleModeEnabled,
+                        animate = !fullyExpanded,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { track ->
+                        SongArtwork(
+                            song = track,
+                            contentDescription =
+                                androidx.compose.ui.res.stringResource(
+                                    com.erhu.erhu.core.common.R.string.cd_album_artwork,
+                                ),
+                            customArtworkPath = customArtworkPath,
+                            isAnimated = isCustomAnimated,
+                            deferUpdateWhile = { transition?.isSettledOpen == true },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (liveCoverPath != null) {
+                        AnimatedAlbumCoverPlayer(
+                            filePath = liveCoverPath,
+                            isPlaying = true,
+                            host = coverVideo,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {}
+                    }
                 }
             }
 

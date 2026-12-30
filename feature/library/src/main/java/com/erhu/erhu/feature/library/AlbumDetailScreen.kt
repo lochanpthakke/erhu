@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -206,6 +207,28 @@ fun AlbumDetailScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOpened by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val liveCoverViewModel: LiveCoverViewModel = hiltViewModel()
+    val liveCoverVideoPicker =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri: Uri? ->
+            val currentAlbum = detail?.album
+            if (uri != null && currentAlbum != null) {
+                liveCoverViewModel.bind(currentAlbum)
+                val tmp = java.io.File(context.cacheDir, "picked_album_live_${currentAlbum.id}.mp4")
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    liveCoverViewModel.importCustomLiveCover(tmp) { msg ->
+                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    tmp.delete()
+                    android.widget.Toast.makeText(context, e.message ?: "Could not read video", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent(),
@@ -344,6 +367,14 @@ fun AlbumDetailScreen(
                                             onClick = {
                                                 menuExpanded = false
                                                 imagePickerLauncher.launch("image/*")
+                                            },
+                                        )
+                                        GlassMenuItem(
+                                            icon = Icons.Default.VideoLibrary,
+                                            text = { Text("Set custom live cover") },
+                                            onClick = {
+                                                menuExpanded = false
+                                                liveCoverVideoPicker.launch(arrayOf("video/mp4"))
                                             },
                                         )
                                         GlassMenuItem(
@@ -662,6 +693,7 @@ private fun AlbumLiveCover(
         onDownload = liveCover::download,
         onCancel = liveCover::cancel,
         onRemove = liveCover::remove,
+        onRetry = liveCover::retry,
         onSelectVariant = liveCover::selectVariant,
         compression = compression,
         onCompress = liveCover::compress,

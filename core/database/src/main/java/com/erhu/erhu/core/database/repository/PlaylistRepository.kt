@@ -63,6 +63,18 @@ interface PlaylistRepository {
     /** Back to the default playlist cover. */
     suspend fun clearPlaylistArtwork(playlistId: Long): AppResult<Unit>
 
+    /** Local file path of the playlist's custom live cover MP4, or null if none. */
+    fun observePlaylistLiveCover(playlistId: Long): Flow<String?>
+
+    /** Validates and saves a user-picked local MP4 video as the playlist's live cover. */
+    suspend fun setPlaylistLiveCover(
+        playlistId: Long,
+        sourceFile: java.io.File,
+    ): AppResult<Unit>
+
+    /** Removes the playlist's custom live cover MP4 if set. */
+    suspend fun clearPlaylistLiveCover(playlistId: Long): AppResult<Unit>
+
     /** Records that playback was started from this playlist. */
     suspend fun markPlaylistPlayed(playlistId: Long)
 
@@ -149,6 +161,7 @@ class PlaylistRepositoryImpl
                 playlistDao.deletePlaylist(playlistId)
                 recentlyPlayedDao.delete(RecentlyPlayedEntity.KIND_PLAYLIST, playlistId)
                 artworkStore.delete(artwork)
+                artworkStore.deleteLiveCover(playlistId)
             }
 
         override suspend fun setPlaylistArtwork(
@@ -168,6 +181,27 @@ class PlaylistRepositoryImpl
                 val previous = playlistDao.getPlaylistById(playlistId)?.artworkUri
                 playlistDao.setArtwork(playlistId, null, timeSource.now())
                 artworkStore.delete(previous)
+            }
+
+        override fun observePlaylistLiveCover(playlistId: Long): Flow<String?> =
+            artworkStore.observeLiveCoverPath(playlistId)
+
+        override suspend fun setPlaylistLiveCover(
+            playlistId: Long,
+            sourceFile: java.io.File,
+        ): AppResult<Unit> =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                appResultOf(mapError = { AppError.IoError(it.message ?: "Could not save live cover", it) }) {
+                    artworkStore.saveLiveCover(playlistId, sourceFile)
+                    Unit
+                }
+            }
+
+        override suspend fun clearPlaylistLiveCover(playlistId: Long): AppResult<Unit> =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                appResultOf(mapError = { AppError.IoError("Could not remove live cover", it) }) {
+                    artworkStore.deleteLiveCover(playlistId)
+                }
             }
 
         override suspend fun markPlaylistPlayed(playlistId: Long) =
