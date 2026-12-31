@@ -54,11 +54,15 @@ class WidgetUpdater
         @OptIn(kotlinx.coroutines.FlowPreview::class)
         fun start() {
             if (!started.compareAndSet(false, true)) return
-            val displayedPlayback =
+            val basePlayback =
                 playbackController.playbackState
                     .map {
-                        WidgetDisplayState(it.currentSong, it.status, it.shuffleModeEnabled, it.positionMs / 15_000L, it.durationMs)
+                        WidgetBaseState(it.currentSong?.id, it.currentSong?.title, it.currentSong?.artist, it.status)
                     }.distinctUntilChanged()
+            val positionBucket =
+                playbackController.playbackState
+                    .map { WidgetPositionState(it.positionMs / 15_000L, it.durationMs) }
+                    .distinctUntilChanged()
             val favorite =
                 playbackController.playbackState
                     .map { it.currentSong?.id }
@@ -67,19 +71,28 @@ class WidgetUpdater
                     .distinctUntilChanged()
             kotlinx.coroutines.flow
                 .merge(
-                    kotlinx.coroutines.flow.combine(displayedPlayback, favorite, themeRepository.widgetThemeState) { _, _, _ -> Unit },
-                    requests,
-                    AppLocaleManager.localeChanges,
+                    kotlinx.coroutines.flow.combine(basePlayback, favorite) { _, _ -> true },
+                    positionBucket.map { false },
+                    requests.map { true },
+                    AppLocaleManager.localeChanges.map { true },
                 ).debounce(700L)
-                .onEach { updateAllWidgetInstances() }
+                .onEach { includeVinyl -> updateAllWidgetInstances(includeVinyl) }
                 .launchIn(scope)
         }
 
-        private suspend fun updateAllWidgetInstances() {
+        private suspend fun updateAllWidgetInstances(includeVinyl: Boolean) {
             val manager = GlanceAppWidgetManager(context)
-            for (widget in listOf(MusicWidget(), GlassMusicWidget(), VinylMusicWidget())) {
+            val widgets =
+                if (includeVinyl) {
+                    listOf(MusicWidget(), GlassMusicWidget(), VinylMusicWidget())
+                } else {
+                    listOf(MusicWidget(), GlassMusicWidget())
+                }
+            for (widget in widgets) {
                 try {
-                    for (id in manager.getGlanceIds(widget.javaClass)) {
+                    val ids = manager.getGlanceIds(widget.javaClass)
+                    if (ids.isEmpty()) continue
+                    for (id in ids) {
                         try {
                             widget.update(context, id)
                             if (com.erhu.erhu.BuildConfig.DEBUG) {
@@ -111,10 +124,14 @@ class WidgetUpdater
         }
     }
 
-internal data class WidgetDisplayState(
-    val song: com.erhu.erhu.core.model.Song?,
+internal data class WidgetBaseState(
+    val songId: Long?,
+    val title: String?,
+    val artist: String?,
     val status: com.erhu.erhu.core.model.PlaybackStatus,
-    val shuffle: Boolean,
+)
+
+internal data class WidgetPositionState(
     val positionBucket: Long,
     val durationMs: Long,
 )

@@ -189,10 +189,11 @@ class AnimatedArtworkNetworkDataSourceImpl
             withContext(dispatchers.io) {
                 appResultOf {
                     val req = Request.Builder().url(masterUrl).build()
-                    val res = client.newCall(req).execute()
-                    if (!res.isSuccessful) throw Exception("Failed to fetch master m3u8: ${res.code}")
-                    val masterContent = res.body?.string() ?: throw Exception("Empty master")
-                    res.close()
+                    val masterContent =
+                        client.newCall(req).execute().use { res ->
+                            if (!res.isSuccessful) throw Exception("Failed to fetch master m3u8: ${res.code}")
+                            res.body?.string() ?: throw Exception("Empty master")
+                        }
 
                     HlsPlaylistParser.parseMasterPlaylistVariants(masterUrl, masterContent)
                 }
@@ -218,10 +219,11 @@ class AnimatedArtworkNetworkDataSourceImpl
             withContext(dispatchers.io) {
                 appResultOf {
                     val req = Request.Builder().url(masterUrl).build()
-                    val res = client.newCall(req).execute()
-                    if (!res.isSuccessful) throw Exception("Failed to fetch master m3u8: ${res.code}")
-                    val masterContent = res.body?.string() ?: throw Exception("Empty master")
-                    res.close()
+                    val masterContent =
+                        client.newCall(req).execute().use { res ->
+                            if (!res.isSuccessful) throw Exception("Failed to fetch master m3u8: ${res.code}")
+                            res.body?.string() ?: throw Exception("Empty master")
+                        }
 
                     val variantUrl =
                         HlsPlaylistParser.selectBestVariantUrl(masterUrl, masterContent, AnimatedArtworkConfig.maxShortEdgePx)
@@ -243,10 +245,11 @@ class AnimatedArtworkNetworkDataSourceImpl
             withContext(dispatchers.io) {
                 appResultOf {
                     val varReq = Request.Builder().url(variantUrl).build()
-                    val varRes = client.newCall(varReq).execute()
-                    if (!varRes.isSuccessful) throw Exception("Failed to fetch media m3u8: ${varRes.code}")
-                    val varContent = varRes.body?.string() ?: throw Exception("Empty media")
-                    varRes.close()
+                    val varContent =
+                        client.newCall(varReq).execute().use { varRes ->
+                            if (!varRes.isSuccessful) throw Exception("Failed to fetch media m3u8: ${varRes.code}")
+                            varRes.body?.string() ?: throw Exception("Empty media")
+                        }
 
                     val playlist = HlsPlaylistParser.parseMediaPlaylist(variantUrl, varContent)
 

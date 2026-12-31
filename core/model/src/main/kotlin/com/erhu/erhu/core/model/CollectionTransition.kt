@@ -105,6 +105,28 @@ data class TransitionPairKey(
     }
 }
 
+/**
+ * A standalone song-to-song transition created in Transition Studio outside a specific album or
+ * playlist. Applies whenever [fromSongId] is followed by [toSongId] in any queue, unless a more
+ * specific collection pair override exists.
+ */
+data class SongPairKey(
+    val fromSongId: Long,
+    val toSongId: Long,
+) {
+    val key: String get() = "s$fromSongId>s$toSongId"
+
+    companion object {
+        @Suppress("ReturnCount")
+        fun fromKey(key: String?): SongPairKey? {
+            val parts = key?.split('>')?.takeIf { it.size == 2 } ?: return null
+            val from = parts[0].takeIf { it.startsWith("s") }?.drop(1)?.toLongOrNull() ?: return null
+            val to = parts[1].takeIf { it.startsWith("s") }?.drop(1)?.toLongOrNull() ?: return null
+            return SongPairKey(from, to)
+        }
+    }
+}
+
 /** Volume curve shape. Equal power keeps the summed power of two unrelated signals steady; it does not make any pair of songs equally loud. */
 enum class TransitionCurve(
     val label: String,
@@ -135,6 +157,9 @@ enum class TransitionPreset(
 
     /** A hard cut in the centre of the window. */
     SLAM("Slam"),
+
+    /** Outgoing track echoes out through a warm delay tail as the incoming track enters. */
+    ECHO_OUT("Echo Out"),
 
     /** Hand-edited volume curves. */
     CUSTOM("Custom"),
@@ -242,6 +267,11 @@ data class TransitionSpec(
     val incomingCurve: VolumeCurve? = null,
     val bassSwap: Boolean = false,
     val bassSwapAt: Float = DEFAULT_BASS_SWAP_AT,
+    /** Cuts outgoing midrange (~1.2 kHz) during the overlap to prevent vocal clashing. */
+    val midDuck: Boolean = false,
+    /** Adds a warm stereo feedback echo tail to the outgoing track. */
+    val echoOut: Boolean = false,
+    val echoDelayMs: Int = DEFAULT_ECHO_DELAY_MS,
     /** Filter sweep on one or both tracks. */
     val filter: TransitionFilter = TransitionFilter.NONE,
     /**
@@ -251,6 +281,9 @@ data class TransitionSpec(
      */
     val outgoingCutMs: Int = 0,
     val incomingStartMs: Int = 0,
+    /** Independent per-track automation racks (optional; null projects cleanly from legacy fields). */
+    val outgoingTrack: TrackAutomation? = null,
+    val incomingTrack: TrackAutomation? = null,
 ) {
     /**
      * The duration that fits these two tracks with these cue points: never more than half of what
@@ -261,29 +294,59 @@ data class TransitionSpec(
         incomingDurationMs: Long,
     ): Int {
         val outgoingPlayed = (outgoingDurationMs - outgoingCutMs).coerceAtLeast(0L)
-        val incomingPlayed = (incomingDurationMs - incomingStartMs).coerceAtLeast(0L)
+        val incomingPlayed = (incomingDurationMs - incomingStartMs.coerceAtLeast(0)).coerceAtLeast(0L)
         return minOf(durationMs.toLong(), outgoingPlayed / 2, incomingPlayed / 2).toInt()
     }
 
     /** Where in the outgoing track the transition ends (its end, minus the cut). */
     fun outgoingEndMs(outgoingDurationMs: Long): Long = (outgoingDurationMs - outgoingCutMs).coerceAtLeast(0L)
 
+    /**
+     * Resolves the effective independent [TrackAutomation] for [role]: returns the explicit
+     * per-track rack if present, otherwise projects the legacy transition-level fields cleanly.
+     */
+    fun effectiveTrack(role: TransitionRole): TrackAutomation {
+        val explicit = if (role == TransitionRole.OUTGOING) outgoingTrack else incomingTrack
+        if (explicit != null) return explicit
+        val legacyVol = if (role == TransitionRole.OUTGOING) outgoingCurve else incomingCurve
+        val legacyBass = if (bassSwap) TrackAutomation.defaultBassCutCurve(role, bassSwapAt) else null
+        val legacyFilterType =
+            when (filter.settingAt(role, 0.5f)?.type) {
+                PassType.HIGH_PASS -> TrackFilterType.HIGH_PASS
+                PassType.LOW_PASS -> TrackFilterType.LOW_PASS
+                null -> TrackFilterType.NONE
+            }
+        val legacyFilterCurve = if (legacyFilterType != TrackFilterType.NONE) TrackAutomation.defaultFilterCurve(role) else null
+        return TrackAutomation(
+            volumeCurve = if (curve == TransitionCurve.CUSTOM) legacyVol else null,
+            bassCutCurve = legacyBass,
+            midDuck = midDuck && role == TransitionRole.OUTGOING,
+            filterType = legacyFilterType,
+            filterCurve = legacyFilterCurve,
+            echoOut = echoOut && role == TransitionRole.OUTGOING,
+            echoDelayMs = echoDelayMs,
+        )
+    }
+
     fun gain(
         role: TransitionRole,
         t: Float,
     ): Float {
+        val explicitVol = (if (role == TransitionRole.OUTGOING) outgoingTrack else incomingTrack)?.volumeCurve
+        if (explicitVol != null) return explicitVol.gainAt(t)
         val custom = if (role == TransitionRole.OUTGOING) outgoingCurve else incomingCurve
         return if (curve == TransitionCurve.CUSTOM && custom != null) custom.gainAt(t) else CurveMath.gain(curve, role, t)
     }
 
     /**
-     * Low-shelf gain in dB for [role] at [t], or 0 without a bass swap. The outgoing track keeps its
-     * bass until the swap point and loses it over a short ramp; the incoming track gains it there.
+     * Low-shelf gain in dB for [role] at [t], or 0 without a bass cut/swap.
      */
     fun bassDb(
         role: TransitionRole,
         t: Float,
     ): Float {
+        val explicit = if (role == TransitionRole.OUTGOING) outgoingTrack else incomingTrack
+        if (explicit != null) return explicit.bassDbAt(t)
         if (!bassSwap) return 0f
         val ramp = ((t - (bassSwapAt - BASS_RAMP / 2)) / BASS_RAMP).coerceIn(0f, 1f)
         return when (role) {
@@ -292,6 +355,21 @@ data class TransitionSpec(
         }
     }
 
+    /** Filter setting for [role] at [t], honoring per-track independent filter curves. */
+    fun filterSettingAt(
+        role: TransitionRole,
+        t: Float,
+    ): FilterSetting? {
+        val explicit = if (role == TransitionRole.OUTGOING) outgoingTrack else incomingTrack
+        return if (explicit != null) explicit.filterSettingAt(t) else filter.settingAt(role, t)
+    }
+
+    /** Speed ratio for [role] at [t] (1.0f when no tempo curve is configured). */
+    fun tempoRatioAt(
+        role: TransitionRole,
+        t: Float,
+    ): Float = effectiveTrack(role).tempoRatioAt(t)
+
     /** A valid version of this spec: duration clamped and rounded, broken custom curves replaced by the preset's curves. */
     fun sanitized(): TransitionSpec {
         val swap = bassSwapAt.takeIf { it.isFinite() }?.coerceIn(MIN_BASS_SWAP_AT, MAX_BASS_SWAP_AT) ?: DEFAULT_BASS_SWAP_AT
@@ -299,8 +377,11 @@ data class TransitionSpec(
             copy(
                 durationMs = clampDuration(durationMs),
                 bassSwapAt = swap,
+                echoDelayMs = echoDelayMs.coerceIn(MIN_ECHO_DELAY_MS, MAX_ECHO_DELAY_MS),
                 outgoingCutMs = outgoingCutMs.coerceIn(0, MAX_CUE_MS),
-                incomingStartMs = incomingStartMs.coerceIn(0, MAX_CUE_MS),
+                incomingStartMs = incomingStartMs.coerceIn(-MAX_DURATION_MS, MAX_CUE_MS),
+                outgoingTrack = outgoingTrack?.sanitized(TransitionRole.OUTGOING),
+                incomingTrack = incomingTrack?.sanitized(TransitionRole.INCOMING),
             )
         val customValid =
             curve == TransitionCurve.CUSTOM &&
@@ -315,15 +396,15 @@ data class TransitionSpec(
     }
 
     companion object {
-        /** Duration presets: 0.5, 1, 2, 4, 6 and 8 seconds. Custom durations are allowed within [MIN_DURATION_MS]..[MAX_DURATION_MS]. */
-        val DURATION_PRESETS_MS: List<Int> = listOf(500, 1_000, 2_000, 4_000, 6_000, 8_000)
+        /** Duration presets: Cut (0.05s) through 16s. Custom durations are allowed within [MIN_DURATION_MS]..[MAX_DURATION_MS]. */
+        val DURATION_PRESETS_MS: List<Int> = listOf(50, 500, 1_000, 2_000, 4_000, 6_000, 8_000, 12_000, 16_000)
         const val DEFAULT_DURATION_MS = 2_000
-        const val MIN_DURATION_MS = 500
-        const val MAX_DURATION_MS = 12_000
+        const val MIN_DURATION_MS = 50
+        const val MAX_DURATION_MS = 24_000
 
         /** Cue points are kept within an hour; the planner fits them to the actual tracks. */
         const val MAX_CUE_MS = 3_600_000
-        const val DURATION_STEP_MS = 100
+        const val DURATION_STEP_MS = 10
 
         const val BASS_CUT_DB = -24f
         const val BASS_SHELF_HZ = 200f
@@ -333,6 +414,12 @@ data class TransitionSpec(
         const val DEFAULT_BASS_SWAP_AT = 0.5f
         const val MIN_BASS_SWAP_AT = 0.1f
         const val MAX_BASS_SWAP_AT = 0.9f
+
+        const val DEFAULT_ECHO_DELAY_MS = 350
+        const val MIN_ECHO_DELAY_MS = 100
+        const val MAX_ECHO_DELAY_MS = 800
+        const val MID_DUCK_HZ = 1_200f
+        const val MID_DUCK_DB = -12f
 
         fun clampDuration(ms: Int): Int =
             (Math.round(ms.toFloat() / DURATION_STEP_MS) * DURATION_STEP_MS).coerceIn(MIN_DURATION_MS, MAX_DURATION_MS)
@@ -372,6 +459,14 @@ data class TransitionSpec(
                     VolumeShape.OVERLAP.applyTo(EqMove.CENTER_BASS_SWAP.applyTo(plain)).copy(filter = TransitionFilter.HIGH_PASS_IN_OUT)
                 TransitionPreset.MELT -> plain.copy(filter = TransitionFilter.LOW_PASS_OUT)
                 TransitionPreset.SLAM -> VolumeShape.CENTER_CUT.applyTo(plain)
+                TransitionPreset.ECHO_OUT ->
+                    plain.copy(
+                        curve = TransitionCurve.CUSTOM,
+                        outgoingCurve = VolumeCurve.of(0f to 1f, 0.35f to 0f, 1f to 0f),
+                        incomingCurve = VolumeCurve.of(0f to 0f, 0.45f to 1f, 1f to 1f),
+                        echoOut = true,
+                        echoDelayMs = base.echoDelayMs.coerceIn(MIN_ECHO_DELAY_MS, MAX_ECHO_DELAY_MS),
+                    )
                 TransitionPreset.CUSTOM ->
                     base.copy(
                         preset = preset,
@@ -414,12 +509,16 @@ data class TransitionConfig(
     val global: GlobalTransitionSettings = GlobalTransitionSettings(),
     val collections: Map<CollectionRef, TransitionChoice> = emptyMap(),
     val pairs: Map<TransitionPairKey, TransitionChoice> = emptyMap(),
+    /** Standalone song-to-song transitions (applies in any queue when those two songs play back to back). */
+    val songPairs: Map<SongPairKey, TransitionChoice> = emptyMap(),
     /** Pauses a collection without deleting its default or exact-pair edits. */
     val disabledCollections: Set<CollectionRef> = emptySet(),
 ) {
     fun collection(ref: CollectionRef): TransitionChoice = collections[ref] ?: TransitionChoice.Inherit
 
     fun pair(key: TransitionPairKey): TransitionChoice = pairs[key] ?: TransitionChoice.Inherit
+
+    fun songPair(key: SongPairKey): TransitionChoice = songPairs[key] ?: TransitionChoice.Inherit
 
     /** Independent of the global safety switch; reflects this collection's saved configuration. */
     fun collectionEnabled(ref: CollectionRef): Boolean =
@@ -446,7 +545,7 @@ data class TransitionConfig(
 }
 
 /** Which level decided a boundary. */
-enum class TransitionSource { MASTER_OFF, PAIR, COLLECTION, GLOBAL_DEFAULT }
+enum class TransitionSource { MASTER_OFF, PAIR, SONG_PAIR, COLLECTION, GLOBAL_DEFAULT }
 
 data class ResolvedTransition(
     /** The transition to play, or null for the normal (gapless) boundary. */
@@ -455,18 +554,31 @@ data class ResolvedTransition(
 )
 
 /**
- * Precedence: the master switch, then the exact pair, then the collection, then the global
- * default. A level set to Off stops there (it never falls through to a more general "on").
- * Only a boundary between two entries started from the same collection uses that collection's
- * pair and collection settings; every other boundary (ordinary queue, two collections, entries
- * added one by one) uses the global default.
+ * Precedence: the master switch, then the exact collection pair, then a standalone song-to-song
+ * pair, then the collection default, then the global default. A level set to Off stops there (it
+ * never falls through to a more general "on").
  */
 object TransitionResolver {
+    fun resolve(
+        config: TransitionConfig,
+        outgoing: QueueOrigin?,
+        incoming: QueueOrigin?,
+    ): ResolvedTransition =
+        resolve(
+            config = config,
+            outgoing = outgoing,
+            incoming = incoming,
+            outgoingSongId = outgoing?.occurrence?.songId,
+            incomingSongId = incoming?.occurrence?.songId,
+        )
+
     @Suppress("ReturnCount") // one return per precedence level
     fun resolve(
         config: TransitionConfig,
         outgoing: QueueOrigin?,
         incoming: QueueOrigin?,
+        outgoingSongId: Long?,
+        incomingSongId: Long?,
     ): ResolvedTransition {
         if (!config.global.masterEnabled) return ResolvedTransition(null, TransitionSource.MASTER_OFF)
         val collection = outgoing?.collection?.takeIf { it == incoming?.collection }
@@ -474,6 +586,12 @@ object TransitionResolver {
             if (collection in config.disabledCollections) return ResolvedTransition(null, TransitionSource.COLLECTION)
             val pair = config.pair(TransitionPairKey(collection, outgoing.occurrence, incoming.occurrence))
             if (pair != TransitionChoice.Inherit) return ResolvedTransition(pair.specOrNull(), TransitionSource.PAIR)
+        }
+        if (outgoingSongId != null && incomingSongId != null) {
+            val songPair = config.songPair(SongPairKey(outgoingSongId, incomingSongId))
+            if (songPair != TransitionChoice.Inherit) return ResolvedTransition(songPair.specOrNull(), TransitionSource.SONG_PAIR)
+        }
+        if (collection != null) {
             val own = config.collection(collection)
             if (own != TransitionChoice.Inherit) return ResolvedTransition(own.specOrNull(), TransitionSource.COLLECTION)
         }

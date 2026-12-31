@@ -43,17 +43,32 @@ object ArtworkLoader {
         }
 
     /**
-     * The most recently loaded bitmap per song or album art URI, any size.
+     * Most recently loaded cache key per song or album art URI, any size.
+     * Stores keys (not strong Bitmap references) so eviction from [bitmapCache] immediately frees memory.
      */
-    private val latestBySong = LruCache<String, Bitmap>(LATEST_CACHE_ENTRIES)
+    private val latestBySong = LruCache<String, String>(LATEST_CACHE_ENTRIES)
+
+    private fun latestBitmap(
+        keyCache: LruCache<String, String>,
+        bitmapStore: LruCache<String, Bitmap>,
+        uri: String,
+    ): Bitmap? {
+        val targetKey = keyCache.get(uri) ?: return null
+        val bmp = bitmapStore.get(targetKey)
+        if (bmp == null || bmp.isRecycled) {
+            keyCache.remove(uri)
+            return null
+        }
+        return bmp
+    }
 
     /** Any already-loaded bitmap for [songUri] or [albumArtUri], without loading anything. */
     fun peek(
         songUri: String,
         albumArtUri: String? = null,
     ): Bitmap? =
-        latestBySong.get(songUri)
-            ?: albumArtUri?.let { latestBySong.get(it) }
+        latestBitmap(latestBySong, bitmapCache, songUri)
+            ?: albumArtUri?.let { latestBitmap(latestBySong, bitmapCache, it) }
 
     /** Exact software cache entry for notification IPC, without decoding or resizing on main. */
     fun peekAtSize(songUri: String, albumArtUri: String?, sizePx: Int): Bitmap? {
@@ -75,8 +90,8 @@ object ArtworkLoader {
             ): Int = (value.byteCount / BYTES_PER_KB).coerceAtLeast(1)
         }
 
-    /** The most recently loaded display copy per song, any size (see [peek]). */
-    private val latestDisplayBySong = LruCache<String, Bitmap>(LATEST_CACHE_ENTRIES)
+    /** Most recently loaded display cache key per song, any size (see [peek]). */
+    private val latestDisplayBySong = LruCache<String, String>(LATEST_CACHE_ENTRIES)
 
     /** Exact hardware display cache entry for [sizePx]'s bucket, without decoding or uploading. */
     fun peekForDisplayAtSize(
@@ -96,9 +111,23 @@ object ArtworkLoader {
         albumArtUri: String? = null,
     ): Bitmap? {
         val remoteKey = albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) }
-        return remoteKey?.let { latestDisplayBySong.get(it) }
-            ?: latestDisplayBySong.get(songUri)
+        return remoteKey?.let { latestBitmap(latestDisplayBySong, displayCache, it) }
+            ?: latestBitmap(latestDisplayBySong, displayCache, songUri)
             ?: peek(songUri, albumArtUri)
+    }
+
+    /** Releases cached artwork bitmaps under memory pressure or when the UI is hidden. */
+    fun trimMemory(level: Int) {
+        when {
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                displayCache.evictAll()
+                bitmapCache.evictAll()
+            }
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                displayCache.evictAll()
+                bitmapCache.trimToSize(bitmapCache.maxSize() / 2)
+            }
+        }
     }
 
     /** Canonical display cache tiers so preloaded hero covers hit on every screen density/width. */
@@ -110,16 +139,20 @@ object ArtworkLoader {
         }
 
     /** Never downgrade a song's latest cached cover to a smaller thumbnail (e.g., list row or mini player). */
-    private fun putIfAtLeastAsLarge(
-        cache: LruCache<String, Bitmap>,
-        key: String,
+    private fun putKeyIfAtLeastAsLarge(
+        keyCache: LruCache<String, String>,
+        bitmapStore: LruCache<String, Bitmap>,
+        uri: String,
+        cacheKey: String,
         bitmap: Bitmap,
     ) {
-        val existing = cache.get(key)
-        if (existing == null || existing.isRecycled || maxOf(bitmap.width, bitmap.height) >= maxOf(existing.width, existing.height)) {
-            cache.put(key, bitmap)
+        val existing = latestBitmap(keyCache, bitmapStore, uri)
+        if (existing == null || maxOf(bitmap.width, bitmap.height) >= maxOf(existing.width, existing.height)) {
+            keyCache.put(uri, cacheKey)
         }
     }
+
+    private val inFlightLoads = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Bitmap?>>()
 
     /**
      * [load], as a hardware bitmap for on-screen artwork. Its pixels cannot be read or drawn on a
@@ -138,8 +171,10 @@ object ArtworkLoader {
         val cacheKeySource = customArtworkPath ?: albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) } ?: songUri
         val key = "$cacheKeySource@$targetPx"
         displayCache.get(key)?.let {
-            putIfAtLeastAsLarge(latestDisplayBySong, cacheKeySource, it)
-            if (cacheKeySource != songUri && songUri.isNotBlank()) putIfAtLeastAsLarge(latestDisplayBySong, songUri, it)
+            putKeyIfAtLeastAsLarge(latestDisplayBySong, displayCache, cacheKeySource, key, it)
+            if (cacheKeySource != songUri && songUri.isNotBlank()) {
+                putKeyIfAtLeastAsLarge(latestDisplayBySong, displayCache, songUri, key, it)
+            }
             return it
         }
         val bitmap =
@@ -151,8 +186,10 @@ object ArtworkLoader {
                 traced("Artwork upload") { bitmap.copy(Bitmap.Config.HARDWARE, false) ?: bitmap }
             }
         displayCache.put(key, shown)
-        putIfAtLeastAsLarge(latestDisplayBySong, cacheKeySource, shown)
-        if (cacheKeySource != songUri && songUri.isNotBlank()) putIfAtLeastAsLarge(latestDisplayBySong, songUri, shown)
+        putKeyIfAtLeastAsLarge(latestDisplayBySong, displayCache, cacheKeySource, key, shown)
+        if (cacheKeySource != songUri && songUri.isNotBlank()) {
+            putKeyIfAtLeastAsLarge(latestDisplayBySong, displayCache, songUri, key, shown)
+        }
         return shown
     }
 
@@ -165,25 +202,35 @@ object ArtworkLoader {
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
     /** Drops cached artwork (and "no artwork" results) for a song whose file changed. */
-    fun invalidate(songUri: String) {
-        latestBySong.remove(songUri)
-        latestDisplayBySong.remove(songUri)
-        val prefix = "$songUri@"
-        displayCache
-            .snapshot()
-            .keys
-            .filter { it.startsWith(prefix) }
-            .forEach { displayCache.remove(it) }
-        bitmapCache
-            .snapshot()
-            .keys
-            .filter { it.startsWith(prefix) }
-            .forEach { bitmapCache.remove(it) }
-        missCache
-            .snapshot()
-            .keys
-            .filter { it.startsWith(prefix) }
-            .forEach { missCache.remove(it) }
+    fun invalidate(
+        songUri: String,
+        albumArtUri: String? = null,
+        customArtworkPath: String? = null,
+    ) {
+        val targets =
+            listOfNotNull(songUri, albumArtUri, customArtworkPath)
+                .filter { it.isNotBlank() }
+                .distinct()
+        targets.forEach { target ->
+            latestBySong.remove(target)
+            latestDisplayBySong.remove(target)
+            val prefix = "$target@"
+            displayCache
+                .snapshot()
+                .keys
+                .filter { it.startsWith(prefix) }
+                .forEach { displayCache.remove(it) }
+            bitmapCache
+                .snapshot()
+                .keys
+                .filter { it.startsWith(prefix) }
+                .forEach { bitmapCache.remove(it) }
+            missCache
+                .snapshot()
+                .keys
+                .filter { it.startsWith(prefix) }
+                .forEach { missCache.remove(it) }
+        }
         _revision.update { it + 1L }
     }
 
@@ -199,17 +246,16 @@ object ArtworkLoader {
         val cacheKeySource = customArtworkPath ?: albumArtUri?.takeIf { it.startsWith(REMOTE_ARTWORK_PREFIX) } ?: songUri
         val key = "$cacheKeySource@$sizePx"
         bitmapCache.get(key)?.let {
-            putIfAtLeastAsLarge(latestBySong, cacheKeySource, it)
+            putKeyIfAtLeastAsLarge(latestBySong, bitmapCache, cacheKeySource, key, it)
             if (!albumArtUri.isNullOrBlank()) {
-                putIfAtLeastAsLarge(latestBySong, albumArtUri, it)
+                putKeyIfAtLeastAsLarge(latestBySong, bitmapCache, albumArtUri, key, it)
             }
             return it
         }
         // Reuse an already-decoded larger software bitmap in memory (< 1 ms) instead of re-opening
         // the MP3 file with MediaMetadataRetriever for smaller sizes (512, 192, 64, 32).
         val largerCached =
-            latestBySong
-                .get(cacheKeySource)
+            latestBitmap(latestBySong, bitmapCache, cacheKeySource)
                 ?.takeIf { !it.isRecycled && it.config != Bitmap.Config.HARDWARE && maxOf(it.width, it.height) >= sizePx }
         if (largerCached != null) {
             val derived =
@@ -252,9 +298,9 @@ object ArtworkLoader {
             }
         if (bitmap != null) {
             bitmapCache.put(key, bitmap)
-            putIfAtLeastAsLarge(latestBySong, cacheKeySource, bitmap)
+            putKeyIfAtLeastAsLarge(latestBySong, bitmapCache, cacheKeySource, key, bitmap)
             if (!albumArtUri.isNullOrBlank()) {
-                putIfAtLeastAsLarge(latestBySong, albumArtUri, bitmap)
+                putKeyIfAtLeastAsLarge(latestBySong, bitmapCache, albumArtUri, key, bitmap)
             }
         } else if (!failedForNow) {
             missCache.put(key, true)
@@ -265,13 +311,26 @@ object ArtworkLoader {
     private fun loadFromFile(
         path: String,
         sizePx: Int,
-    ): Bitmap? =
-        try {
-            val bytes = java.io.File(path).readBytes()
-            decodeSampled(bytes, sizePx)
+    ): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= sizePx && bounds.outHeight / (sample * 2) >= sizePx) {
+                sample *= 2
+            }
+            val options =
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    if (bounds.outMimeType == "image/jpeg") inPreferredConfig = Bitmap.Config.RGB_565
+                }
+            val decoded = BitmapFactory.decodeFile(path, options) ?: return null
+            scaleDownIfNeeded(decoded, sizePx, recycleOriginal = true)
         } catch (e: Exception) {
             null
         }
+    }
 
     /**
      * Fetches the bytes of a cover held by a remote library, given its `erhu-remote-art://` URI.
@@ -353,24 +412,24 @@ object ArtworkLoader {
         transient: () -> Unit,
     ): Bitmap? =
         try {
-            val parsedUri = Uri.parse(uri)
-            val bytes =
-                when (parsedUri.scheme) {
-                    "http", "https" -> {
-                        val connection =
-                            java.net.URL(uri).openConnection().apply {
-                                connectTimeout = NETWORK_TIMEOUT_MS
-                                readTimeout = NETWORK_TIMEOUT_MS
-                            }
-                        connection.getInputStream().use { it.readBytes() }
-                    }
-                    null, "file" ->
-                        java.io
-                            .File(parsedUri.path ?: uri)
-                            .takeIf { it.isFile }
-                            ?.readBytes()
-                    else -> context.contentResolver.openInputStream(parsedUri)?.use { it.readBytes() }
+        val parsedUri = Uri.parse(uri)
+        val bytes =
+            when (parsedUri.scheme) {
+                "http", "https" -> {
+                    val connection =
+                        java.net.URL(uri).openConnection().apply {
+                            connectTimeout = NETWORK_TIMEOUT_MS
+                            readTimeout = NETWORK_TIMEOUT_MS
+                        }
+                    connection.getInputStream().use { readBounded(it, MAX_REMOTE_IMAGE_BYTES) }
                 }
+                null, "file" ->
+                    java.io
+                        .File(parsedUri.path ?: uri)
+                        .takeIf { it.isFile && it.length() <= MAX_REMOTE_IMAGE_BYTES }
+                        ?.readBytes()
+                else -> context.contentResolver.openInputStream(parsedUri)?.use { readBounded(it, MAX_REMOTE_IMAGE_BYTES) }
+            }
             val decoded = bytes?.let { decodeSampled(it, sizePx) }
             // Bytes that do not decode were most likely cut short.
             if (bytes != null && decoded == null) transient()
@@ -381,6 +440,23 @@ object ArtworkLoader {
             transient()
             null
         }
+
+    private fun readBounded(
+        input: java.io.InputStream,
+        maxBytes: Int,
+    ): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
+    }
 
     private fun isImageUri(uri: String): Boolean =
         uri.startsWith("http://") ||
@@ -462,6 +538,7 @@ object ArtworkLoader {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val decodeDispatcher = Dispatchers.IO.limitedParallelism(DECODE_PARALLELISM)
 
+    private const val MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024
     private const val NETWORK_TIMEOUT_MS = 10_000
     private const val DECODE_PARALLELISM = 6
     private val RETRY_DELAYS_MS = listOf(1_500L, 4_000L, 10_000L)
@@ -499,7 +576,12 @@ object ArtworkLoader {
         while (bounds.outWidth / (sample * 2) >= sizePx && bounds.outHeight / (sample * 2) >= sizePx) {
             sample *= 2
         }
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val options =
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                // Opaque JPEGs never have alpha; RGB_565 halves RAM, GPU upload, and IPC size.
+                if (bounds.outMimeType == "image/jpeg") inPreferredConfig = Bitmap.Config.RGB_565
+            }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
         return scaleDownIfNeeded(decoded, sizePx, recycleOriginal = true)
     }

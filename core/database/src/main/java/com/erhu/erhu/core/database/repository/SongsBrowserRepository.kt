@@ -10,6 +10,7 @@ import com.erhu.erhu.core.model.SongBrowserEntry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -39,7 +40,8 @@ class SongsBrowserRepository
                             it.lastPlayed,
                         )
                     }
-                }.flowOn(Dispatchers.Default)
+                }.distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
 
         private val backfillMutex = Mutex()
 

@@ -125,10 +125,11 @@ class LibraryBuilderAnalyzer
                 }
             val ext = file.name?.substringAfterLast('.', "")?.lowercase() ?: ""
 
-            val title = jaudioTaggerEnricher.readTextTag(sourcePath, FieldKey.TITLE) ?: "Unknown Title"
-            val artist = jaudioTaggerEnricher.readTextTag(sourcePath, FieldKey.ARTIST) ?: "Unknown Artist"
-            val album = jaudioTaggerEnricher.readTextTag(sourcePath, FieldKey.ALBUM) ?: "Unknown Album"
-            val albumArtist = jaudioTaggerEnricher.readTextTag(sourcePath, FieldKey.ALBUM_ARTIST)
+            val tags = jaudioTaggerEnricher.readCoreTags(sourcePath)
+            val title = tags.title ?: "Unknown Title"
+            val artist = tags.artist ?: "Unknown Artist"
+            val album = tags.album ?: "Unknown Album"
+            val albumArtist = tags.albumArtist
 
             val primaryArtist =
                 PrimaryArtistExtractor.extractPrimaryArtist(albumArtist)
@@ -166,6 +167,16 @@ class LibraryBuilderAnalyzer
         }
 
         private fun resolveFilePath(uri: Uri): String? {
+            if (uri.authority == "com.android.externalstorage.documents") {
+                try {
+                    val docId = DocumentsContract.getDocumentId(uri)
+                    if (docId.startsWith("primary:")) {
+                        return "/storage/emulated/0/" + docId.substringAfter(":")
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
             try {
                 context.contentResolver.query(uri, arrayOf("_data"), null, null, null)?.use { cursor ->
                     if (cursor.moveToFirst()) {
@@ -189,7 +200,8 @@ class LibraryBuilderAnalyzer
 
         private companion object {
             const val TAG = "LibraryBuilderMover"
+            val FILENAME_SANITIZE_REGEX = Regex("[\\\\/:*?\"<>|]")
         }
 
-        private fun sanitizeFileName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        private fun sanitizeFileName(name: String): String = name.replace(FILENAME_SANITIZE_REGEX, "_").trim()
     }

@@ -29,17 +29,20 @@ object SearchNormalizer {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return PreparedQuery("", "", emptyList())
         val rawLower = trimmed.lowercase(Locale.ROOT)
-        val normalized = normalize(trimmed)
-        val tokens = normalizeWords(trimmed).split(' ').filter { it.isNotEmpty() }
+        val accentFree = stripAccents(rawLower)
+        val normalized = NON_ALNUM.replace(accentFree, "")
+        val tokens = MULTI_SPACE.replace(NON_ALNUM_OR_SPACE.replace(accentFree, " "), " ").trim().split(' ').filter { it.isNotEmpty() }
         return PreparedQuery(rawLower, normalized, tokens)
     }
 
     fun index(text: String): IndexedText {
         if (text.isBlank()) return IndexedText("", "", "")
+        val rawLower = text.lowercase(Locale.ROOT)
+        val accentFree = stripAccents(rawLower)
         return IndexedText(
-            rawLower = text.lowercase(Locale.ROOT),
-            normalized = normalize(text),
-            words = normalizeWords(text),
+            rawLower = rawLower,
+            normalized = NON_ALNUM.replace(accentFree, ""),
+            words = MULTI_SPACE.replace(NON_ALNUM_OR_SPACE.replace(accentFree, " "), " ").trim(),
         )
     }
 
@@ -66,23 +69,34 @@ object SearchNormalizer {
         return 0
     }
 
-    /**
-     * Normalizes text for search matching by translating leetspeak symbols, stripping
-     * diacritics/accents, and removing punctuation.
-     */
-    fun normalize(text: String): String {
-        if (text.isBlank()) return ""
+    private fun stripAccents(lower: String): String {
+        val hasSpecial =
+            lower.any { it == '$' || it == '@' || it == '!' || it == '3' || it == '0' || it == '&' || it.code > 127 }
+        if (!hasSpecial) return lower
         val leetspeak =
-            text
+            lower
                 .replace("$", "s")
                 .replace("@", "a")
                 .replace("!", "i")
                 .replace("3", "e")
                 .replace("0", "o")
                 .replace("&", "and")
-        val decomposed = Normalizer.normalize(leetspeak.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-        val accentFree = COMBINING_MARKS.replace(decomposed, "")
-        return NON_ALNUM.replace(accentFree, "")
+        val decomposed =
+            if (leetspeak.any { it.code > 127 }) {
+                Normalizer.normalize(leetspeak, Normalizer.Form.NFD)
+            } else {
+                leetspeak
+            }
+        return if (decomposed === leetspeak) leetspeak else COMBINING_MARKS.replace(decomposed, "")
+    }
+
+    /**
+     * Normalizes text for search matching by translating leetspeak symbols, stripping
+     * diacritics/accents, and removing punctuation.
+     */
+    fun normalize(text: String): String {
+        if (text.isBlank()) return ""
+        return NON_ALNUM.replace(stripAccents(text.lowercase(Locale.ROOT)), "")
     }
 
     /**
@@ -90,17 +104,7 @@ object SearchNormalizer {
      */
     fun normalizeWords(text: String): String {
         if (text.isBlank()) return ""
-        val leetspeak =
-            text
-                .replace("$", "s")
-                .replace("@", "a")
-                .replace("!", "i")
-                .replace("3", "e")
-                .replace("0", "o")
-                .replace("&", "and")
-        val decomposed = Normalizer.normalize(leetspeak.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-        val accentFree = COMBINING_MARKS.replace(decomposed, "")
-        return MULTI_SPACE.replace(NON_ALNUM_OR_SPACE.replace(accentFree, " "), " ").trim()
+        return MULTI_SPACE.replace(NON_ALNUM_OR_SPACE.replace(stripAccents(text.lowercase(Locale.ROOT)), " "), " ").trim()
     }
 
     /**

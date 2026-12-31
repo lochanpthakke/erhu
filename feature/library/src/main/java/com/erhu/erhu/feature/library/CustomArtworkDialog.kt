@@ -152,26 +152,16 @@ fun CustomArtworkDialog(
                 contentAlignment = Alignment.Center,
             ) {
                 if (selectedUri != null) {
-                    val imageLoader =
-                        remember(context) {
-                            coil.ImageLoader
-                                .Builder(context)
-                                .components {
-                                    if (android.os.Build.VERSION.SDK_INT >= 28) {
-                                        add(ImageDecoderDecoder.Factory())
-                                    } else {
-                                        add(GifDecoder.Factory())
-                                    }
-                                }.build()
-                        }
-                    AsyncImage(
-                        model =
+                    val request =
+                        remember(context, selectedUri) {
                             ImageRequest
                                 .Builder(context)
                                 .data(selectedUri)
                                 .crossfade(true)
-                                .build(),
-                        imageLoader = imageLoader,
+                                .build()
+                        }
+                    AsyncImage(
+                        model = request,
                         contentDescription = stringResource(CommonR.string.custom_artwork_title),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),

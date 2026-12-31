@@ -54,8 +54,9 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Glance stores widget implementation names across process death/app updates.
+# Glance stores widget implementation names and ActionCallback FQCNs across process death/app updates.
 -keepnames class com.lochanpthakke.empee3.widget.** extends androidx.glance.appwidget.GlanceAppWidget
+-keepnames class com.lochanpthakke.empee3.widget.** implements androidx.glance.appwidget.action.ActionCallback
 
 # SMBJ / MBassy optional Java desktop dependencies not present on Android
 -dontwarn javax.el.**

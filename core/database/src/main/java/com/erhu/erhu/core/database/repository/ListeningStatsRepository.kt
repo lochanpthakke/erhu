@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -173,7 +174,7 @@ class ListeningStatsRepository
                         firstOfYear.atStartOfDay(zoneSource.zone()).toInstant().toEpochMilli()
                     }
                 }
-            val endTime = now
+            val endTime = Long.MAX_VALUE
             val currentMonthKey = currentMonth().toString()
 
             val eventRankings =
@@ -189,45 +190,48 @@ class ListeningStatsRepository
                     )
                 }
 
-            val fallbackRankings =
-                combine(
-                    dao.observeTopSongs(currentMonthKey, limit),
-                    dao.observeTopAlbums(currentMonthKey, limit),
-                    dao.observeTopArtists(currentMonthKey, limit),
-                ) { songs, albums, artists ->
-                    Triple(
-                        songs.map { RankedSong(it.song.toDomainModel(), it.plays) },
-                        albums.map { RankedAlbum(it.album.toDomainModel(), it.plays) },
-                        artists.map { RankedArtist(it.artist.toDomainModel(), it.plays) },
-                    )
-                }
-
             // The monthly aggregates only stand in for "this month", whose range they cover exactly:
-            // a rolling 7 or 30 days without listening events has no plays, not the month's.
+            // non-monthly periods never subscribe to the 4 fallback queries.
             val rankings =
-                combine(eventRankings, fallbackRankings) { eventData, fallbackData ->
-                    if (eventData.first.isNotEmpty() || eventData.second.isNotEmpty() || eventData.third.isNotEmpty()) {
-                        eventData
-                    } else if (period == StatsPeriod.THIS_MONTH) {
-                        fallbackData
-                    } else {
-                        eventData
+                if (period == StatsPeriod.THIS_MONTH) {
+                    val fallbackRankings =
+                        combine(
+                            dao.observeTopSongs(currentMonthKey, limit),
+                            dao.observeTopAlbums(currentMonthKey, limit),
+                            dao.observeTopArtists(currentMonthKey, limit),
+                        ) { songs, albums, artists ->
+                            Triple(
+                                songs.map { RankedSong(it.song.toDomainModel(), it.plays) },
+                                albums.map { RankedAlbum(it.album.toDomainModel(), it.plays) },
+                                artists.map { RankedArtist(it.artist.toDomainModel(), it.plays) },
+                            )
+                        }
+                    combine(eventRankings, fallbackRankings) { eventData, fallbackData ->
+                        if (eventData.first.isNotEmpty() || eventData.second.isNotEmpty() || eventData.third.isNotEmpty()) {
+                            eventData
+                        } else {
+                            fallbackData
+                        }
                     }
+                } else {
+                    eventRankings
                 }
 
             val totalsFlow =
-                combine(eventDao.observePeriodTotals(startTime, endTime), dao.observeTotals(currentMonthKey)) { eventTotals, monthTotals ->
-                    if (eventTotals.plays > 0) {
-                        eventTotals
-                    } else if (period == StatsPeriod.THIS_MONTH) {
-                        com.erhu.erhu.core.database.dao.PeriodTotals(
-                            plays = monthTotals.plays,
-                            listenedMs = monthTotals.listenedMs,
-                            uniqueTracks = monthTotals.uniqueTracks,
-                        )
-                    } else {
-                        eventTotals
+                if (period == StatsPeriod.THIS_MONTH) {
+                    combine(eventDao.observePeriodTotals(startTime, endTime), dao.observeTotals(currentMonthKey)) { eventTotals, monthTotals ->
+                        if (eventTotals.plays > 0) {
+                            eventTotals
+                        } else {
+                            com.erhu.erhu.core.database.dao.PeriodTotals(
+                                plays = monthTotals.plays,
+                                listenedMs = monthTotals.listenedMs,
+                                uniqueTracks = monthTotals.uniqueTracks,
+                            )
+                        }
                     }
+                } else {
+                    eventDao.observePeriodTotals(startTime, endTime)
                 }
 
             return combine(rankings, totalsFlow) { (songs, albums, artists), totals ->
@@ -240,7 +244,7 @@ class ListeningStatsRepository
                     totalListenedMs = totals.listenedMs,
                     uniqueTracks = totals.uniqueTracks,
                 )
-            }
+            }.distinctUntilChanged()
         }
 
         private fun localDate(epochMs: Long): LocalDate =

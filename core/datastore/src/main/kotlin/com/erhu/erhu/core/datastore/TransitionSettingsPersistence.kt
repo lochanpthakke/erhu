@@ -6,6 +6,7 @@ import com.erhu.erhu.core.common.result.appResultOf
 import com.erhu.erhu.core.datastore.proto.PlaybackStateProto
 import com.erhu.erhu.core.model.CollectionRef
 import com.erhu.erhu.core.model.GlobalTransitionSettings
+import com.erhu.erhu.core.model.SongPairKey
 import com.erhu.erhu.core.model.TransitionChoice
 import com.erhu.erhu.core.model.TransitionConfig
 import com.erhu.erhu.core.model.TransitionPairKey
@@ -36,6 +37,12 @@ interface TransitionSettingsPersistence {
     /** [TransitionChoice.Inherit] removes the pair's entry. */
     suspend fun savePair(
         pair: TransitionPairKey,
+        choice: TransitionChoice,
+    ): AppResult<Unit>
+
+    /** [TransitionChoice.Inherit] removes the standalone song-to-song entry. */
+    suspend fun saveSongPair(
+        pair: SongPairKey,
         choice: TransitionChoice,
     ): AppResult<Unit>
 }
@@ -76,6 +83,15 @@ class TransitionSettingsPersistenceImpl(
     ): AppResult<Unit> =
         appResultOf {
             dataStore.updateData { choice.applyToPair(pair, it) }
+            Unit
+        }
+
+    override suspend fun saveSongPair(
+        pair: SongPairKey,
+        choice: TransitionChoice,
+    ): AppResult<Unit> =
+        appResultOf {
+            dataStore.updateData { choice.applyToSongPair(pair, it) }
             Unit
         }
 }

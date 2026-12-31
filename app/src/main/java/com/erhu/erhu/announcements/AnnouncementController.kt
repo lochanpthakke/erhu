@@ -51,7 +51,7 @@ class AnnouncementController
             foreground.value = true
             // Opening the app must discover new notices even when a push was missed.
             // The periodic/background refresh can still reuse the cached feed.
-            scope.launch { refresh(force = true) }
+            scope.launch { refresh(force = false) }
         }
 
         fun paused() {
@@ -67,7 +67,7 @@ class AnnouncementController
         }
 
         fun retry() {
-            scope.launch { refresh(force = true) }
+            scope.launch { refresh(force = false) }
         }
 
         suspend fun refresh(
@@ -87,18 +87,16 @@ class AnnouncementController
                         return@withLock true
                     }
                     val found = client.fetch(id).filter { it.eligible(installed, System.currentTimeMillis()) }
+                    var retained = emptySet<String>()
                     store.update { current ->
-                        current.copy(
-                            items = if (id == null) found else (current.items.filterNot { it.id == id } + found).takeLast(100),
-                            lastSync = if (id == null) System.currentTimeMillis() else current.lastSync,
-                        )
+                        val updated =
+                            current.copy(
+                                items = if (id == null) found else (current.items.filterNot { it.id == id } + found).takeLast(100),
+                                lastSync = if (id == null) System.currentTimeMillis() else current.lastSync,
+                            )
+                        retained = updated.items.mapTo(HashSet()) { it.id }
+                        updated
                     }
-                    val retained =
-                        store.data
-                            .first()
-                            .items
-                            .map { it.id }
-                            .toSet()
                     val notifications = context.getSystemService(android.app.NotificationManager::class.java)
                     before.items.filter { it.id !in retained }.forEach { notifications.cancel(it.id, 0) }
                     fresh.value = true

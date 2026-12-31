@@ -5,12 +5,16 @@ import android.net.Uri
 import android.provider.MediaStore
 import com.erhu.erhu.core.common.dispatcher.DispatcherProvider
 import com.erhu.erhu.core.common.logging.Logger
+import com.erhu.erhu.core.common.storage.SmbDownloadedFiles
 import com.erhu.erhu.core.database.repository.WaveformCacheStore
 import com.erhu.erhu.core.model.BandLevels
 import com.erhu.erhu.core.model.BandWaveformLoad
+import com.erhu.erhu.core.model.RemoteProvider
+import com.erhu.erhu.core.model.RemoteRef
 import com.erhu.erhu.core.model.Song
 import com.erhu.erhu.core.model.Waveform
 import com.erhu.erhu.core.model.WaveformLoad
+import com.erhu.erhu.core.network.remote.smb.SmbLibrary
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,13 +43,18 @@ class WaveformRepository
     constructor(
         @param:ApplicationContext private val context: Context,
         private val cache: WaveformCacheStore,
+        private val smb: SmbLibrary,
         private val logger: Logger,
         dispatcherProvider: DispatcherProvider,
     ) {
         private val io = dispatcherProvider.io
-        private val decodeDispatcher = dispatcherProvider.io.limitedParallelism(1)
+        /** Dedicated 2-thread pool for short center-pill band segments so they never wait behind full-track decodes. */
+        private val segmentDispatcher = dispatcherProvider.io.limitedParallelism(2)
+        /** 2-thread pool for full-track overview waveforms (cached in Room). */
+        private val decodeDispatcher = dispatcherProvider.io.limitedParallelism(2)
         private val decodes = SingleFlight<SourceFingerprint, Waveform?>(CoroutineScope(SupervisorJob() + decodeDispatcher))
         private val decoder = WaveformDecoder(context)
+        private val smbSizeCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         /** Recent windows (few hundred floats each), so reopening an editor does not decode again. */
         private val segments =
@@ -80,8 +89,16 @@ class WaveformRepository
             val source = fingerprint(song) ?: return BandWaveformLoad.Unavailable
             val key = "${source.uri}|${source.sizeBytes}|${source.dateModified}|$startMs|$endMs|$bins"
             synchronized(segments) { segments[key] }?.let { return BandWaveformLoad.Ready(it) }
+            val smbRef = smbRefFor(source.uri)
             return try {
-                val levels = withContext(decodeDispatcher) { decoder.decodeBands(Uri.parse(source.uri), startMs, endMs, bins) }
+                val levels =
+                    withContext(segmentDispatcher) {
+                        if (smbRef != null) {
+                            decoder.decodeBands({ smb.open(smbRef) }, startMs, endMs, bins)
+                        } else {
+                            decoder.decodeBands(Uri.parse(source.uri), startMs, endMs, bins)
+                        }
+                    }
                 levels?.also { synchronized(segments) { segments[key] = it } }?.let { BandWaveformLoad.Ready(it) }
                     ?: BandWaveformLoad.Unavailable
             } catch (e: CancellationException) {
@@ -121,7 +138,14 @@ class WaveformRepository
             source: SourceFingerprint,
             durationMs: Long,
         ): Waveform? {
-            val waveform = decoder.decode(Uri.parse(source.uri), WAVEFORM_BINS, durationMs)?.let(::Waveform) ?: return null
+            val smbRef = smbRefFor(source.uri)
+            val levels =
+                if (smbRef != null) {
+                    decoder.decode({ smb.open(smbRef) }, WAVEFORM_BINS, durationMs)
+                } else {
+                    decoder.decode(Uri.parse(source.uri), WAVEFORM_BINS, durationMs)
+                }
+            val waveform = levels?.let(::Waveform) ?: return null
             try {
                 cache.put(waveform.toCache(songId, source))
             } catch (e: CancellationException) {
@@ -132,18 +156,43 @@ class WaveformRepository
             return waveform
         }
 
+        private fun smbRefFor(rawUri: String): RemoteRef? =
+            RemoteRef.parseStream(rawUri)?.takeIf { it.provider == RemoteProvider.SMB }
+
         /**
          * Size and modification time of the audio behind [song]: from MediaStore for content URIs,
-         * from the file itself otherwise. Null when the file is gone or cannot be read.
+         * from downloaded/SMB stream for SMB tracks, or from the local file otherwise.
          */
-        @Suppress("TooGenericExceptionCaught")
+        @Suppress("TooGenericExceptionCaught", "ReturnCount")
         private fun fingerprint(song: Song): SourceFingerprint? {
-            val uri = song.uri.takeIf { it.isNotBlank() }?.let(Uri::parse)
+            val raw = song.uri.takeIf { it.isNotBlank() } ?: return null
+            val smbRef = smbRefFor(raw)
+            if (smbRef != null) {
+                val downloaded = SmbDownloadedFiles.available(context, smbRef.streamUri())
+                if (downloaded != null) {
+                    return if (downloaded.scheme == "content") {
+                        contentFingerprint(downloaded.toString(), downloaded)
+                    } else {
+                        fileFingerprint(downloaded.toString(), downloaded.path)
+                    }
+                }
+                val cachedSize = smbSizeCache[raw]
+                if (cachedSize != null) return SourceFingerprint(raw, cachedSize, 0L)
+                return try {
+                    val ds = smb.open(smbRef)
+                    val size = try { ds.size.coerceAtLeast(0L) } finally { runCatching { ds.close() } }
+                    smbSizeCache[raw] = size
+                    SourceFingerprint(raw, size, 0L)
+                } catch (e: Exception) {
+                    logger.w(TAG, "Cannot open SMB audio for song ${song.id}: ${e.message}")
+                    null
+                }
+            }
+            val uri = Uri.parse(raw)
             return try {
                 when {
-                    uri == null -> null
-                    uri.scheme == "content" -> contentFingerprint(song.uri, uri)
-                    else -> fileFingerprint(song.uri, uri.path ?: song.filePath)
+                    uri.scheme == "content" -> contentFingerprint(raw, uri)
+                    else -> fileFingerprint(raw, uri.path ?: song.filePath)
                 }
             } catch (e: Exception) {
                 // SecurityException (no permission), IllegalArgumentException (bad URI), provider failures.

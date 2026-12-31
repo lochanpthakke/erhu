@@ -33,7 +33,7 @@ import com.erhu.erhu.core.sound.model.SoundSettings
 @OptIn(UnstableApi::class)
 internal class PlayerTransitionHost(
     private val player: ExoPlayer,
-    private val resolve: (QueueOrigin?, QueueOrigin?) -> ResolvedTransition,
+    private val resolve: (QueueOrigin?, QueueOrigin?, Long?, Long?) -> ResolvedTransition,
     private val abLoopEnabled: () -> Boolean,
 ) : TransitionHost {
     private val handler = Handler(Looper.getMainLooper())
@@ -53,6 +53,7 @@ internal class PlayerTransitionHost(
         player.playWhenReady &&
             player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
     override val speed: Float get() = player.playbackParameters.speed
+    override val pitch: Float get() = player.playbackParameters.pitch
     override val volume: Float get() = player.volume
 
     override fun boundary(): BoundaryInfo? {
@@ -61,8 +62,18 @@ internal class PlayerTransitionHost(
         val next = if (nextIndex >= 0) player.getMediaItemAt(nextIndex) else null
         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: current.libraryDurationMs()
         return BoundaryInfo(
-            // Resolved from the two entries' own origins: pair, then collection, then global default.
-            spec = if (next == null) null else resolve(current.queueOrigin(), next.queueOrigin()).spec,
+            // Resolved from the two entries' origins and song IDs: collection pair, song pair, collection, global.
+            spec =
+                if (next == null) {
+                    null
+                } else {
+                    resolve(
+                        current.queueOrigin(),
+                        next.queueOrigin(),
+                        current.mediaId.toLongOrNull(),
+                        next.mediaId.toLongOrNull(),
+                    ).spec
+                },
             nextIndex = nextIndex,
             repeatMode = player.repeatMode.toDomainRepeatMode(),
             abLoopEnabled = abLoopEnabled(),
@@ -99,6 +110,13 @@ internal class PlayerTransitionHost(
         positionMs: Long,
     ) {
         if (index in 0 until player.mediaItemCount) player.seekTo(index, positionMs)
+    }
+
+    override fun setSpeedAndPitch(
+        speed: Float,
+        pitch: Float,
+    ) {
+        player.playbackParameters = PlaybackParameters(speed, pitch)
     }
 }
 
@@ -142,6 +160,7 @@ internal class ExoTailPlayer(
             .setHandleAudioBecomingNoisy(false)
             .build()
     private var listener: TailListener? = null
+    private var readyListener: (() -> Unit)? = null
     private var audibleReported = false
     private var released = false
     private var endMessage: Cancellable? = null
@@ -158,6 +177,10 @@ internal class ExoTailPlayer(
                 DefaultAudioSink
                     .Builder(context)
                     .setAudioProcessors(arrayOf(gain, eq))
+                    // Use Android's native AudioTrack PlaybackParams (API 26+) for speed/pitch ramps:
+                    // avoids Media3 1.5.1's Sonic.insertPitchPeriod ArrayIndexOutOfBoundsException on
+                    // rapid speed < 1.0 changes and prevents AudioProcessingPipeline flushes mid-ramp.
+                    .setEnableAudioTrackPlaybackParams(true)
                     .build()
         }
 
@@ -171,10 +194,17 @@ internal class ExoTailPlayer(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) listener?.onFinished()
+                if (playbackState == Player.STATE_READY) {
+                    val pendingReady = readyListener
+                    readyListener = null
+                    pendingReady?.invoke()
+                } else if (playbackState == Player.STATE_ENDED) {
+                    listener?.onFinished()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                android.util.Log.w("ExoTailPlayer", "Tail/preview player error (${error.errorCodeName})", error)
                 listener?.onError()
             }
         }
@@ -233,12 +263,24 @@ internal class ExoTailPlayer(
                 .createMessage { _, _ -> this.listener?.onFinished() }
                 .setLooper(Looper.getMainLooper())
                 .setPosition(0, endMs + END_MARGIN_MS)
+                .setDeleteAfterDelivery(true)
                 .send()
         endMessage = Cancellable { message.cancel() }
     }
 
+    /** Runs [action] once this player reaches [Player.STATE_READY] (or immediately if already ready). */
+    fun whenReady(action: () -> Unit): Cancellable {
+        if (released) return Cancellable {}
+        if (player.playbackState == Player.STATE_READY) {
+            action()
+            return Cancellable {}
+        }
+        readyListener = action
+        return Cancellable { if (readyListener === action) readyListener = null }
+    }
+
     /** Current position of this player (main thread). */
-    val positionMs: Long get() = if (released) 0L else player.currentPosition
+    override val positionMs: Long get() = if (released) 0L else player.currentPosition
 
     /** Runs [action] once when this player's playback reaches [positionMs] (media time). */
     fun atPosition(
@@ -251,6 +293,7 @@ internal class ExoTailPlayer(
                 .createMessage { _, _ -> if (!released) action() }
                 .setLooper(Looper.getMainLooper())
                 .setPosition(0, positionMs)
+                .setDeleteAfterDelivery(true)
                 .send()
         return Cancellable { message.cancel() }
     }
@@ -274,10 +317,20 @@ internal class ExoTailPlayer(
         }
     }
 
+    override fun setSpeedAndPitch(
+        speed: Float,
+        pitch: Float,
+    ) {
+        if (!released) {
+            player.playbackParameters = PlaybackParameters(speed, pitch)
+        }
+    }
+
     override fun release() {
         if (released) return
         released = true
         listener = null
+        readyListener = null
         endMessage?.cancel()
         // The platform ramps a volume change, so stopping does not click.
         player.volume = 0f

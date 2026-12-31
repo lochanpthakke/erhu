@@ -257,14 +257,20 @@ private fun ConnectCard(
 
 @Composable
 private fun rememberQrBitmap(content: String): ImageBitmap? =
-    remember(content) {
-        runCatching {
-            val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, QR_PIXELS, QR_PIXELS, mapOf(EncodeHintType.MARGIN to 1))
-            val pixels =
-                IntArray(matrix.width * matrix.height) { i -> if (matrix.get(i % matrix.width, i / matrix.width)) BLACK else WHITE }
-            Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888).asImageBitmap()
-        }.getOrNull()
-    }
+    androidx.compose.runtime.produceState<ImageBitmap?>(initialValue = null, content) {
+        value =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching {
+                    // Encode at native module size (0x0); Image scales crisply with FilterQuality.None (~150x smaller RAM).
+                    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 1))
+                    val pixels =
+                        IntArray(matrix.width * matrix.height) { i ->
+                            if (matrix.get(i % matrix.width, i / matrix.width)) BLACK else WHITE
+                        }
+                    Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.RGB_565).asImageBitmap()
+                }.getOrNull()
+            }
+    }.value
 
 private const val BLACK = 0xFF000000.toInt()
 private const val WHITE = 0xFFFFFFFF.toInt()

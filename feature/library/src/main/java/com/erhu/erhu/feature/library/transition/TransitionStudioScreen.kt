@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AssistChip
@@ -84,6 +86,9 @@ internal fun TransitionStudioScreen(
 ) {
     val ui by viewModel.ui.collectAsState()
     val draft by viewModel.draft.collectAsState()
+    val previewState by viewModel.previewState.collectAsState()
+    val previewingKey by viewModel.previewingKey.collectAsState()
+    val detectedBpms by viewModel.detectedBpms.collectAsState()
     val state = ui ?: return
     val isAlbum = state.input.collection.kind == CollectionKind.ALBUM
     BackHandler(enabled = draft == null, onBack = onClose)
@@ -160,7 +165,18 @@ internal fun TransitionStudioScreen(
                         onReset = viewModel::resetPair,
                     )
                     state.pairs.getOrNull(index)?.let { pair ->
-                        PairConnector(pair, enabled = state.global.masterEnabled) { viewModel.openEditor(EditorTarget.Pair(pair)) }
+                        val isPlayingThis =
+                            previewingKey == pair.key.key && previewState is com.erhu.erhu.core.playback.transition.PreviewState.Playing
+                        val bpmA = detectedBpms[pair.from.song.id] ?: pair.from.song.bpm
+                        val bpmB = detectedBpms[pair.to.song.id] ?: pair.to.song.bpm
+                        PairConnector(
+                            pair = pair,
+                            enabled = state.global.masterEnabled,
+                            isPlaying = isPlayingThis,
+                            bpmLabel = if (bpmA != null && bpmB != null) "$bpmA→$bpmB BPM" else null,
+                            onPreview = { viewModel.toggleListPreview(pair.key.key, pair.from.song, pair.to.song, pair.resolved) },
+                            onClick = { viewModel.openEditor(EditorTarget.Pair(pair)) },
+                        )
                     }
                 }
             }
@@ -256,26 +272,49 @@ private fun TimelineTrack(
 }
 
 @Composable
+@Suppress("LongParameterList")
 private fun PairConnector(
     pair: StudioPair,
     enabled: Boolean,
+    isPlaying: Boolean,
+    bpmLabel: String?,
+    onPreview: () -> Unit,
     onClick: () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 20.dp)) {
         Box(
             Modifier
                 .width(2.dp)
-                .height(40.dp)
+                .height(44.dp)
                 .background(MaterialTheme.colorScheme.outlineVariant),
         )
-        Spacer(Modifier.width(Spacing.lg))
+        Spacer(Modifier.width(Spacing.md))
+        IconButton(onClick = onPreview, modifier = Modifier.size(36.dp)) {
+            Icon(
+                if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                contentDescription = if (isPlaying) "Stop preview" else "Preview transition",
+                tint = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         AssistChip(onClick = onClick, label = { Text(localizedPairLabel(pair.choice)) }, enabled = true)
         Spacer(Modifier.width(Spacing.sm))
-        Text(
-            if (enabled) localizedSpecSummary(pair.resolved) else stringResource(R.string.transition_off_master_switch),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (enabled) localizedSpecSummary(pair.resolved) else stringResource(R.string.transition_off_master_switch),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (bpmLabel != null) {
+                Text(
+                    bpmLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
     }
 }
 

@@ -6,10 +6,15 @@ package com.erhu.erhu.core.datastore
 import com.erhu.erhu.core.datastore.proto.CollectionTransitionProto
 import com.erhu.erhu.core.datastore.proto.GlobalTransitionProto
 import com.erhu.erhu.core.datastore.proto.PlaybackStateProto
+import com.erhu.erhu.core.datastore.proto.TrackAutomationProto
 import com.erhu.erhu.core.datastore.proto.TransitionSpecProto
+import com.erhu.erhu.core.model.AutomationCurve
 import com.erhu.erhu.core.model.CollectionRef
 import com.erhu.erhu.core.model.CurvePoint
 import com.erhu.erhu.core.model.GlobalTransitionSettings
+import com.erhu.erhu.core.model.SongPairKey
+import com.erhu.erhu.core.model.TrackAutomation
+import com.erhu.erhu.core.model.TrackFilterType
 import com.erhu.erhu.core.model.TransitionChoice
 import com.erhu.erhu.core.model.TransitionConfig
 import com.erhu.erhu.core.model.TransitionCurve
@@ -39,6 +44,11 @@ fun PlaybackStateProto.toTransitionConfig(): TransitionConfig =
         pairs =
             pairTransitionsMap.entries
                 .mapNotNull { (key, proto) -> TransitionPairKey.fromKey(key)?.let { it to proto.toChoice() } }
+                .filter { it.second != TransitionChoice.Inherit }
+                .toMap(),
+        songPairs =
+            songPairTransitionsMap.entries
+                .mapNotNull { (key, proto) -> SongPairKey.fromKey(key)?.let { it to proto.toChoice() } }
                 .filter { it.second != TransitionChoice.Inherit }
                 .toMap(),
     )
@@ -72,11 +82,35 @@ internal fun TransitionSpecProto.toDomain(): TransitionSpec {
         incomingCurve = curveOf(inTList, inGainList),
         bassSwap = bassSwap,
         bassSwapAt = bassSwapAt.takeIf { it > 0f } ?: defaults.bassSwapAt,
+        midDuck = midDuck,
+        echoOut = echoOut,
+        echoDelayMs = echoDelayMs.takeIf { it > 0 } ?: defaults.echoDelayMs,
         filter = enumOr(filter, TransitionFilter.NONE),
         outgoingCutMs = outgoingCutMs,
         incomingStartMs = incomingStartMs,
+        outgoingTrack = if (hasOutgoingTrack()) outgoingTrack.toDomain() else null,
+        incomingTrack = if (hasIncomingTrack()) incomingTrack.toDomain() else null,
     ).sanitized()
 }
+
+private fun TrackAutomationProto.toDomain(): TrackAutomation =
+    TrackAutomation(
+        volumeCurve = curveOf(volTList, volValList),
+        bassCutCurve = autoCurveOf(bassTList, bassValList),
+        midDuck = midDuck,
+        filterType = enumOr(filterType, TrackFilterType.NONE),
+        filterCurve = autoCurveOf(filterTList, filterValList),
+        tempoCurve = autoCurveOf(tempoTList, tempoValList),
+        keyLock = if (hasKeyLock()) keyLock else true,
+        echoOut = echoOut,
+        echoDelayMs = echoDelayMs.takeIf { it > 0 } ?: TransitionSpec.DEFAULT_ECHO_DELAY_MS,
+    )
+
+private fun autoCurveOf(
+    times: List<Float>,
+    values: List<Float>,
+): AutomationCurve? =
+    if (times.isEmpty() || times.size != values.size) null else AutomationCurve(times.zip(values) { t, v -> CurvePoint(t, v) })
 
 private fun curveOf(
     times: List<Float>,
@@ -93,6 +127,9 @@ internal fun TransitionSpec.toProto(): TransitionSpecProto {
             .setCurve(clean.curve.name)
             .setBassSwap(clean.bassSwap)
             .setBassSwapAt(clean.bassSwapAt)
+            .setMidDuck(clean.midDuck)
+            .setEchoOut(clean.echoOut)
+            .setEchoDelayMs(clean.echoDelayMs)
             .setFilter(clean.filter.name)
             .setOutgoingCutMs(clean.outgoingCutMs)
             .setIncomingStartMs(clean.incomingStartMs)
@@ -102,6 +139,24 @@ internal fun TransitionSpec.toProto(): TransitionSpecProto {
     clean.incomingCurve?.points?.let { points ->
         builder.addAllInT(points.map { it.t }).addAllInGain(points.map { it.gain })
     }
+    clean.outgoingTrack?.let { builder.setOutgoingTrack(it.toProto()) }
+    clean.incomingTrack?.let { builder.setIncomingTrack(it.toProto()) }
+    return builder.build()
+}
+
+private fun TrackAutomation.toProto(): TrackAutomationProto {
+    val builder =
+        TrackAutomationProto
+            .newBuilder()
+            .setMidDuck(midDuck)
+            .setFilterType(filterType.name)
+            .setKeyLock(keyLock)
+            .setEchoOut(echoOut)
+            .setEchoDelayMs(echoDelayMs)
+    volumeCurve?.points?.let { pts -> builder.addAllVolT(pts.map { it.t }).addAllVolVal(pts.map { it.gain }) }
+    bassCutCurve?.points?.let { pts -> builder.addAllBassT(pts.map { it.t }).addAllBassVal(pts.map { it.gain }) }
+    filterCurve?.points?.let { pts -> builder.addAllFilterT(pts.map { it.t }).addAllFilterVal(pts.map { it.gain }) }
+    tempoCurve?.points?.let { pts -> builder.addAllTempoT(pts.map { it.t }).addAllTempoVal(pts.map { it.gain }) }
     return builder.build()
 }
 
@@ -150,6 +205,22 @@ fun TransitionChoice.applyToPair(
                 removePairTransitions(pair.key)
             } else {
                 putPairTransitions(pair.key, toProto())
+            }
+        }.build()
+
+fun TransitionChoice.applyToSongPair(
+    pair: SongPairKey,
+    state: PlaybackStateProto,
+): PlaybackStateProto =
+    state
+        .toBuilder()
+        .apply {
+            if (this@applyToSongPair ==
+                TransitionChoice.Inherit
+            ) {
+                removeSongPairTransitions(pair.key)
+            } else {
+                putSongPairTransitions(pair.key, toProto())
             }
         }.build()
 

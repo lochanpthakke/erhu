@@ -27,7 +27,9 @@ import com.erhu.erhu.feature.settings.component.MinimalSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -174,16 +176,10 @@ internal fun PlaybackSettingsScreen(
     val sound by vm.soundSettings.collectAsState()
     val playlistLiveCoverOverride by themeViewModel.playlistLiveCoverOverride.collectAsState()
     val transition by vm.transitionConfig.collectAsState()
-    val playback by vm.playbackState.collectAsState()
+    val playback = vm.playbackState.collectAsStateWithLifecycle()
+    val hasCurrentSong by remember(playback) { derivedStateOf { playback.value.currentSong != null } }
     val u = sound.utilities
     var minutes by remember { mutableStateOf("30") }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(u.sleepDeadlineMs) {
-        while (u.sleepDeadlineMs > 0) {
-            now = System.currentTimeMillis()
-            delay(1000)
-        }
-    }
     SettingsPage(title, TopBarNavigation.Detail(onBack)) {
         UtilitySection(
             title = stringResource(CommonR.string.playback_transitions_section),
@@ -281,20 +277,7 @@ internal fun PlaybackSettingsScreen(
         ) {
             SettingsPanel {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    Text(
-                        when {
-                            u.sleepAtTrackEnd -> stringResource(CommonR.string.playback_sleep_at_track_end)
-                            u.sleepDeadlineMs > 0 -> {
-                                val remainingMin = (((u.sleepDeadlineMs - now).coerceAtLeast(0) / 1000 + 59) / 60).toInt()
-                                pluralStringResource(
-                                    CommonR.plurals.playback_sleep_minutes_remaining,
-                                    remainingMin,
-                                    remainingMin,
-                                )
-                            }
-                            else -> stringResource(CommonR.string.playback_sleep_off)
-                        },
-                    )
+                    SleepTimerStatusText(sleepAtTrackEnd = u.sleepAtTrackEnd, sleepDeadlineMs = u.sleepDeadlineMs)
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         listOf(15, 30, 60).forEach { value ->
                             TextButton({ vm.setSleepMinutes(value) }, modifier = Modifier.weight(1f)) {
@@ -323,7 +306,7 @@ internal fun PlaybackSettingsScreen(
                     TextButton(
                         { vm.updateUtilities { it.copy(sleepDeadlineMs = 0, sleepAtTrackEnd = true) } },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = playback.currentSong != null,
+                        enabled = hasCurrentSong,
                     ) { Text(stringResource(CommonR.string.playback_sleep_end_of_track)) }
                     TextButton(
                         { vm.updateUtilities { it.copy(sleepDeadlineMs = 0, sleepAtTrackEnd = false) } },
@@ -391,6 +374,34 @@ private fun UtilitySlider(
             )
         }
     }
+}
+
+@Composable
+private fun SleepTimerStatusText(
+    sleepAtTrackEnd: Boolean,
+    sleepDeadlineMs: Long,
+) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sleepDeadlineMs) {
+        while (sleepDeadlineMs > 0) {
+            now = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+    Text(
+        when {
+            sleepAtTrackEnd -> stringResource(CommonR.string.playback_sleep_at_track_end)
+            sleepDeadlineMs > 0 -> {
+                val remainingMin = (((sleepDeadlineMs - now).coerceAtLeast(0) / 1000 + 59) / 60).toInt()
+                pluralStringResource(
+                    CommonR.plurals.playback_sleep_minutes_remaining,
+                    remainingMin,
+                    remainingMin,
+                )
+            }
+            else -> stringResource(CommonR.string.playback_sleep_off)
+        },
+    )
 }
 
 @Composable

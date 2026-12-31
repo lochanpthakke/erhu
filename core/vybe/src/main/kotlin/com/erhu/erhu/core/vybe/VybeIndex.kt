@@ -121,13 +121,17 @@ class VybeIndexFile(
         if (!compatible()) return
         val current = latestRecords(keep)
         val tmp = File(file.path + ".tmp")
-        DataOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { out ->
-            writeHeader(out)
-            forEachRecord(withVectors = true) { index, id, hash, vector ->
-                if (current[id] == index) writeRecord(out, IndexedSong(id, hash, vector))
+        try {
+            DataOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { out ->
+                writeHeader(out)
+                forEachRecord(withVectors = true) { index, id, hash, vector ->
+                    if (current[id] == index) writeRecord(out, IndexedSong(id, hash, vector))
+                }
             }
+            replaceWith(tmp)
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
-        replaceWith(tmp)
     }
 
     /** Number of records on disk (live or superseded): for deciding when to [compact]. */

@@ -126,9 +126,16 @@ class FilenameCleaner
                 }
             }
 
+            /** Cached compiled regexes for watermark tokens so batch scans don't recompile 16+ patterns per file. */
+            private val blocklistRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
             /** Builds a case-insensitive boundary regex that works with brackets, dots, hyphens, and underscores. */
-            fun buildBlocklistRegex(token: String): Regex =
-                Regex("(?i)(?<![A-Za-z0-9])" + Regex.escape(token.trim()) + "(?![A-Za-z0-9])")
+            fun buildBlocklistRegex(token: String): Regex {
+                val trimmed = token.trim()
+                return blocklistRegexCache.getOrPut(trimmed) {
+                    Regex("(?i)(?<![A-Za-z0-9])" + Regex.escape(trimmed) + "(?![A-Za-z0-9])")
+                }
+            }
 
             /** True when [text] contains [token] as a standalone watermark token (avoiding substring false positives). */
             fun containsBlocklistToken(

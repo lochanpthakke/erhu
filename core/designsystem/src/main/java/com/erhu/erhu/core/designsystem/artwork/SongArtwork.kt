@@ -52,25 +52,28 @@ fun SongArtwork(
     ) {
         val context = LocalContext.current
 
-        if (isAnimated && !customArtworkPath.isNullOrBlank()) {
-            AsyncImage(
-                model =
-                    ImageRequest
-                        .Builder(context)
-                        .data(File(customArtworkPath))
-                        .crossfade(true)
-                        .decoderFactory(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                                ImageDecoderDecoder.Factory()
-                            } else {
-                                GifDecoder.Factory()
-                            },
-                        ).build(),
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+            if (isAnimated && !customArtworkPath.isNullOrBlank()) {
+                val request =
+                    remember(context, customArtworkPath) {
+                        ImageRequest
+                            .Builder(context)
+                            .data(File(customArtworkPath))
+                            .crossfade(true)
+                            .decoderFactory(
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                    ImageDecoderDecoder.Factory()
+                                } else {
+                                    GifDecoder.Factory()
+                                },
+                            ).build()
+                    }
+                AsyncImage(
+                    model = request,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
             val cacheKey = customArtworkPath ?: song?.uri
             val revision by ArtworkLoader.revision.collectAsState()
             val bitmap by produceState(

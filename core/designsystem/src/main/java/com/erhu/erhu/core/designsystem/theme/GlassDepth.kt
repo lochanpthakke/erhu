@@ -35,6 +35,7 @@ private val FLOAT_SHADOW_OFFSET = 3.dp
  * its own shadow. Needs hardware blur of mask filters (Android 9+); skipped
  * below that rather than drawing a hard shadow.
  */
+@androidx.compose.runtime.Composable
 internal fun Modifier.glassFloatShadow(
     enabled: Boolean,
     shape: Shape,

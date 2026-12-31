@@ -45,7 +45,7 @@ internal fun PresetCards(
             add(PresetChoice.Off to offLabel)
             TransitionPreset.entries
                 .filter { it != TransitionPreset.CUSTOM }
-                .forEach { add(PresetChoice.Preset(it) to stringResource(it.labelRes())) }
+                .forEach { add(PresetChoice.Preset(it) to presetDisplayLabel(it)) }
             if (draft.mode == EditorMode.CUSTOM && draft.spec.preset == TransitionPreset.CUSTOM) {
                 add(PresetChoice.Preset(TransitionPreset.CUSTOM) to customLabel)
             }
@@ -56,19 +56,9 @@ internal fun PresetCards(
             EditorMode.OFF -> PresetChoice.Off
             EditorMode.CUSTOM -> PresetChoice.Preset(draft.spec.preset)
         }
-    Column(modifier = Modifier.padding(top = Spacing.md)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = Spacing.lg)) {
-            HorizontalDivider(Modifier.weight(1f))
-            Text(
-                stringResource(R.string.transition_presets_heading),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.md),
-            )
-            HorizontalDivider(Modifier.weight(1f))
-        }
+    Column(modifier = Modifier.padding(top = Spacing.sm)) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md),
+            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
             items(cards, key = { it.second }) { (choice, label) ->
@@ -93,7 +83,7 @@ internal fun PresetCard(
         shape = RoundedCornerShape(14.dp),
         color = if (selected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (selected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.size(width = 112.dp, height = 56.dp),
+        modifier = Modifier.size(width = 118.dp, height = 58.dp),
     ) {
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             if (showSparkle) {

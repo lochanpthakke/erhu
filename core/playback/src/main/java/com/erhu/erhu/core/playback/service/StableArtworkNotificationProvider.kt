@@ -38,7 +38,7 @@ internal class StableArtworkNotificationProvider(
         val artwork = loader.cachedArtwork(session.player.mediaMetadata)
         if (artwork != null) {
             lastArtwork = artwork
-            return withArtwork(result, artwork)
+            return if (result.notification.getLargeIcon() != null) result else withArtwork(result, artwork)
         }
         val previous = lastArtwork
         if (previous != null && loader.isPending(session.player.mediaMetadata)) {

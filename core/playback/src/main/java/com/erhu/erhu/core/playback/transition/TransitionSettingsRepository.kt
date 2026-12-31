@@ -9,6 +9,7 @@ import com.erhu.erhu.core.model.CollectionRef
 import com.erhu.erhu.core.model.GlobalTransitionSettings
 import com.erhu.erhu.core.model.QueueOrigin
 import com.erhu.erhu.core.model.ResolvedTransition
+import com.erhu.erhu.core.model.SongPairKey
 import com.erhu.erhu.core.model.TransitionChoice
 import com.erhu.erhu.core.model.TransitionConfig
 import com.erhu.erhu.core.model.TransitionPairKey
@@ -57,7 +58,9 @@ class TransitionSettingsRepository
         fun resolve(
             outgoing: QueueOrigin?,
             incoming: QueueOrigin?,
-        ): ResolvedTransition = TransitionResolver.resolve(_config.value, outgoing, incoming)
+            outgoingSongId: Long? = outgoing?.occurrence?.songId,
+            incomingSongId: Long? = incoming?.occurrence?.songId,
+        ): ResolvedTransition = TransitionResolver.resolve(_config.value, outgoing, incoming, outgoingSongId, incomingSongId)
 
         fun setGlobal(settings: GlobalTransitionSettings) {
             val clean =
@@ -109,6 +112,18 @@ class TransitionSettingsRepository
                 config.copy(pairs = if (clean == TransitionChoice.Inherit) config.pairs - pair else config.pairs + (pair to clean))
             }
             save { persistence.savePair(pair, clean) }
+        }
+
+        /** Standalone song-to-song transition (applies whenever these two songs play back to back). */
+        fun setSongPair(
+            pair: SongPairKey,
+            choice: TransitionChoice,
+        ) {
+            val clean = choice.sanitized()
+            _config.update { config ->
+                config.copy(songPairs = if (clean == TransitionChoice.Inherit) config.songPairs - pair else config.songPairs + (pair to clean))
+            }
+            save { persistence.saveSongPair(pair, clean) }
         }
 
         private fun save(write: suspend () -> AppResult<Unit>) {

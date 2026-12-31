@@ -50,6 +50,18 @@ class VybeModelStore
             return true
         }
 
+        /** Writes the verification marker after an already-verified install so we don't re-hash 175 MiB. */
+        fun markVerified() {
+            if (!model.isFile || model.length() != MODEL_BYTES) return
+            val marker = File(directory, "verified-model")
+            val identity = "$MODEL_SHA256|${model.length()}|${model.lastModified()}"
+            try {
+                marker.writeText(identity)
+            } catch (error: java.io.IOException) {
+                android.util.Log.w("VybeModel", "Could not cache model verification", error)
+            }
+        }
+
         @Suppress("ReturnCount")
         suspend fun ensure(onStatus: (VybeStatus) -> Unit): Boolean {
             if (withContext(Dispatchers.IO) { isInstalled() }) return true
@@ -97,6 +109,7 @@ class VybeModelStore
 
         fun cancel() {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            archive.delete()
         }
 
         companion object {

@@ -50,7 +50,9 @@ object PlayerProviderModule {
                         .setAudioProcessors(
                             arrayOf(transitionGain, customEqAudioProcessor, TeeAudioProcessor(VisualizerTapSink(audioTap))),
                         ).setEnableFloatOutput(enableFloatOutput)
-                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        // Native AudioTrack PlaybackParams avoids Media3 Sonic.insertPitchPeriod crash
+                        // and pipeline flushes during live tempo-ramped transitions.
+                        .setEnableAudioTrackPlaybackParams(true)
                         .build()
             }
         val musicAttributes =

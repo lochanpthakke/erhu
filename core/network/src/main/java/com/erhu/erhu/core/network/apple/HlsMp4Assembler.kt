@@ -60,7 +60,7 @@ class HlsMp4Assembler
                 if (isSingleFile) {
                     val url = segments.first().url
                     val req = Request.Builder().url(url).build()
-                    executeWithRetry(req) { res ->
+                    executeWithRetry(req, out) { res ->
                         if (!res.isSuccessful) throw Exception("Failed to fetch single fMP4: ${res.code}")
                         val body = res.body ?: throw Exception("Empty body")
                         totalBytes = copyLimited(body.byteStream(), out, totalBytes)
@@ -73,7 +73,7 @@ class HlsMp4Assembler
                             builder.header("Range", "bytes=${seg.byteOffset}-$end")
                         }
                         val req = builder.build()
-                        executeWithRetry(req) { res ->
+                        executeWithRetry(req, out) { res ->
                             if (!res.isSuccessful && res.code != 206) throw Exception("Failed to fetch segment: ${res.code}")
                             val body = res.body ?: throw Exception("Empty segment body")
                             totalBytes = copyLimited(body.byteStream(), out, totalBytes)
@@ -97,11 +97,13 @@ class HlsMp4Assembler
             }
         }
 
-        /** Executes [request], retrying once on transient 5xx or IO failures. */
+        /** Executes [request], retrying once on transient 5xx or IO failures without corrupting [out]. */
         private suspend fun executeWithRetry(
             request: Request,
+            out: FileOutputStream,
             handle: suspend (okhttp3.Response) -> Unit,
         ) {
+            val startPos = out.channel.position()
             var attempt = 0
             while (true) {
                 attempt++
@@ -115,6 +117,8 @@ class HlsMp4Assembler
                         return
                     }
                 } catch (e: java.io.IOException) {
+                    out.channel.truncate(startPos)
+                    out.channel.position(startPos)
                     if (attempt >= 2) throw e
                     kotlinx.coroutines.delay(300L)
                 }

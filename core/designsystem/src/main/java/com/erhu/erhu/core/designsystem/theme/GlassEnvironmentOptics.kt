@@ -207,6 +207,7 @@ private const val SHADE = 0.15f
  * separation, the rim light and the shade. The mechanism is the same for every surface.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@androidx.compose.runtime.Composable
 internal fun Modifier.environmentFrost(
     shape: Shape,
     glass: GlassTokens,

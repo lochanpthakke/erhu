@@ -58,17 +58,17 @@ class TransferRegistry(
     fun progress(
         id: Long,
         receivedBytes: Long,
-    ) = move(id, setOf(TransferStatus.RECEIVING)) { it.copy(receivedBytes = receivedBytes) }
+    ) = move(id, RECEIVING_ONLY) { it.copy(receivedBytes = receivedBytes) }
 
     fun finalizing(id: Long) =
-        move(id, setOf(TransferStatus.RECEIVING)) {
+        move(id, RECEIVING_ONLY) {
             it.copy(status = TransferStatus.FINALIZING, receivedBytes = it.sizeBytes)
         }
 
     fun completed(
         id: Long,
         savedName: String,
-    ) = move(id, setOf(TransferStatus.FINALIZING)) { it.copy(status = TransferStatus.COMPLETED, name = savedName, message = null) }
+    ) = move(id, FINALIZING_ONLY) { it.copy(status = TransferStatus.COMPLETED, name = savedName, message = null) }
 
     fun duplicate(id: Long) = move(id, ACTIVE) { it.copy(status = TransferStatus.DUPLICATE, message = strings.duplicateMessage) }
 
@@ -79,9 +79,17 @@ class TransferRegistry(
 
     fun cancelled(id: Long) = move(id, ACTIVE) { it.copy(status = TransferStatus.CANCELLED, message = strings.cancelledMessage) }
 
-    /** Ends every unfinished file (the session is stopping). */
+    /** Ends every unfinished file (the session is stopping) in one list update. */
     fun cancelAllActive() {
-        _items.value.filter { !it.status.isTerminal }.forEach { cancelled(it.id) }
+        _items.update { list ->
+            list.map { item ->
+                if (!item.status.isTerminal) {
+                    item.copy(status = TransferStatus.CANCELLED, message = strings.cancelledMessage)
+                } else {
+                    item
+                }
+            }
+        }
     }
 
     fun clear() {
@@ -96,6 +104,7 @@ class TransferRegistry(
     ): Boolean {
         var applied = false
         _items.update { list ->
+            applied = false
             list.map { item ->
                 if (item.id == id && item.status in from) {
                     applied = true
@@ -109,6 +118,8 @@ class TransferRegistry(
     }
 
     private companion object {
+        val RECEIVING_ONLY = setOf(TransferStatus.RECEIVING)
+        val FINALIZING_ONLY = setOf(TransferStatus.FINALIZING)
         val ACTIVE = setOf(TransferStatus.RECEIVING, TransferStatus.FINALIZING)
     }
 }

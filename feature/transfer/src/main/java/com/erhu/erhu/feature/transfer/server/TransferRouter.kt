@@ -307,12 +307,13 @@ class TransferRouter(
             return total
         }
 
-        /** Discards [count] bytes; false when the connection ended or failed first. */
+        /** Discards [count] bytes (capped at 1 MiB so rejected large uploads close quickly); false when too large or failed. */
         @Suppress("SwallowedException")
         internal fun skip(
             input: InputStream,
             count: Long,
         ): Boolean {
+            if (count > MAX_DRAIN_BYTES) return false
             val scratch = ByteArray(BUFFER_BYTES)
             var left = count
             return try {
@@ -326,5 +327,7 @@ class TransferRouter(
                 false
             }
         }
+
+        private const val MAX_DRAIN_BYTES = 1L * 1024L * 1024L
     }
 }

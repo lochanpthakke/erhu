@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.erhu.erhu.core.common.R as CommonR
@@ -67,40 +68,50 @@ class WifiTransferService : Service() {
             started = true
             scope.launch { coordinator.startServer() }
             scope.launch {
-                combine(coordinator.state, coordinator.items) { state, items -> state to items }.collect { (state, items) ->
+                combine(coordinator.state, coordinator.items) { state, items ->
                     when (state) {
-                        is TransferServerState.Stopped -> {
-                            ServiceCompat.stopForeground(this@WifiTransferService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                            stopSelf()
-                        }
-                        TransferServerState.Starting -> Unit
-                        is TransferServerState.Running -> {
-                            val activeContext = AppLocaleManager.localizedContext(this@WifiTransferService)
-                            val receiving = items.count { it.status == TransferStatus.RECEIVING || it.status == TransferStatus.FINALIZING }
-                            val saved = items.count { it.status == TransferStatus.COMPLETED }
-                            val text =
-                                when {
-                                    receiving > 0 ->
-                                        activeContext.resources.getQuantityString(
-                                            CommonR.plurals.transfer_service_receiving,
-                                            receiving,
-                                            receiving,
-                                            saved,
-                                        )
-                                    saved > 0 ->
-                                        activeContext.resources.getQuantityString(
-                                            CommonR.plurals.transfer_service_saved_waiting,
-                                            saved,
-                                            saved,
-                                            state.address,
-                                        )
-                                    else ->
-                                        activeContext.getString(CommonR.string.transfer_service_waiting, state.address)
-                                }
-                            notify(notification(activeContext, activeContext.getString(CommonR.string.transfer_service_on_title), text))
+                        is TransferServerState.Stopped -> TransferNotificationSummary.Stopped
+                        TransferServerState.Starting -> TransferNotificationSummary.Starting
+                        is TransferServerState.Running ->
+                            TransferNotificationSummary.Running(
+                                address = state.address,
+                                receiving = items.count { it.status == TransferStatus.RECEIVING || it.status == TransferStatus.FINALIZING },
+                                saved = items.count { it.status == TransferStatus.COMPLETED },
+                            )
+                    }
+                }.distinctUntilChanged()
+                    .collect { summary ->
+                        when (summary) {
+                            TransferNotificationSummary.Stopped -> {
+                                ServiceCompat.stopForeground(this@WifiTransferService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                                stopSelf()
+                            }
+                            TransferNotificationSummary.Starting -> Unit
+                            is TransferNotificationSummary.Running -> {
+                                val activeContext = AppLocaleManager.localizedContext(this@WifiTransferService)
+                                val text =
+                                    when {
+                                        summary.receiving > 0 ->
+                                            activeContext.resources.getQuantityString(
+                                                CommonR.plurals.transfer_service_receiving,
+                                                summary.receiving,
+                                                summary.receiving,
+                                                summary.saved,
+                                            )
+                                        summary.saved > 0 ->
+                                            activeContext.resources.getQuantityString(
+                                                CommonR.plurals.transfer_service_saved_waiting,
+                                                summary.saved,
+                                                summary.saved,
+                                                summary.address,
+                                            )
+                                        else ->
+                                            activeContext.getString(CommonR.string.transfer_service_waiting, summary.address)
+                                    }
+                                notify(notification(activeContext, activeContext.getString(CommonR.string.transfer_service_on_title), text))
+                            }
                         }
                     }
-                }
             }
         }
         return START_NOT_STICKY
@@ -185,4 +196,16 @@ class WifiTransferService : Service() {
             }
         }
     }
+}
+
+private sealed interface TransferNotificationSummary {
+    data object Stopped : TransferNotificationSummary
+
+    data object Starting : TransferNotificationSummary
+
+    data class Running(
+        val address: String,
+        val receiving: Int,
+        val saved: Int,
+    ) : TransferNotificationSummary
 }

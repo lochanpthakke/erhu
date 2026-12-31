@@ -47,6 +47,10 @@ object SoundCapsule
 object Equalizer
 
 @Serializable
+@SerialName("com.lochanpthakke.empee3.navigation.TransitionStudio")
+object TransitionStudio
+
+@Serializable
 @SerialName("com.lochanpthakke.empee3.navigation.MetadataEditor")
 object MetadataEditor
 
@@ -57,8 +61,6 @@ object LibraryBuilder
 @Serializable
 @SerialName("com.lochanpthakke.empee3.navigation.ArtworkManager")
 object ArtworkManager
-
-typealias ArtworkFetcher = ArtworkManager
 
 /** Wi-Fi Transfer: receive music from a computer's browser over the local network. */
 @Serializable

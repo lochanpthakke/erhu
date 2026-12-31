@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.erhu.erhu.core.common.R
 import com.erhu.erhu.core.common.locale.AppLocaleManager
 import com.erhu.erhu.core.common.locale.LocaleFormatters
+import com.erhu.erhu.core.designsystem.component.TransitionStudioIcon
 import com.erhu.erhu.core.designsystem.foundation.IconSize
 import com.erhu.erhu.core.designsystem.foundation.Spacing
 import com.erhu.erhu.core.model.CollectionKind
@@ -77,7 +78,7 @@ internal fun CollectionTransitionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            Icons.Outlined.Tune,
+            TransitionStudioIcon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(IconSize.small),
@@ -141,7 +142,7 @@ internal fun CollectionTransitionConnector(
         AssistChip(
             onClick = onOpen,
             label = { Text(localizedPairLabel(pair.choice)) },
-            leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(IconSize.small)) },
+            leadingIcon = { Icon(TransitionStudioIcon, contentDescription = null, modifier = Modifier.size(IconSize.small)) },
             trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
             modifier =
                 Modifier.semantics {

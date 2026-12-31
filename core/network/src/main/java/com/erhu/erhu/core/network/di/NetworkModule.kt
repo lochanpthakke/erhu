@@ -9,9 +9,11 @@ import com.erhu.erhu.core.network.api.MusicBrainzApi
 import com.erhu.erhu.core.network.apple.AppleMusicCatalogApi
 import com.erhu.erhu.core.network.apple.AppleWebClient
 import com.erhu.erhu.core.network.apple.ItunesSearchApi
+import android.content.Context
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -38,7 +40,7 @@ object NetworkModule {
             client,
             json,
             com.erhu.erhu.core.network.artwork
-                .AlbumArtworkCache(java.io.File(context.filesDir, "album-artwork-v1")),
+                .AlbumArtworkCache(java.io.File(context.cacheDir, "album-artwork-v1")),
             images,
             audioDbKey =
                 com.erhu.erhu.core.network.BuildConfig.THEAUDIODB_API_KEY.ifBlank {
@@ -57,7 +59,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient {
+    fun provideOkHttpClient(
+        @ApplicationContext context: Context,
+    ): OkHttpClient {
         // Request lines carry query strings: keep API keys out of logcat, and disable in release builds.
         val logging =
             HttpLoggingInterceptor { message -> HttpLoggingInterceptor.Logger.DEFAULT.log(redactSecrets(message)) }.apply {
@@ -71,8 +75,10 @@ object NetworkModule {
         return OkHttpClient
             .Builder()
             .dns(ResilientDns())
+            .cache(okhttp3.Cache(java.io.File(context.cacheDir, "http-cache"), 16L * 1024 * 1024))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .addInterceptor(logging)
             .build()
     }

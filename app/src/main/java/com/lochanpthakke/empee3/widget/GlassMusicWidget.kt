@@ -131,20 +131,36 @@ class GlassMusicWidget : GlanceAppWidget() {
         id: GlanceId,
     ) {
         provideContent {
-            // Throttle position updates to 15-second buckets to eliminate high-frequency SystemUI re-inflation (flickering)
-            val throttledPlaybackFlow =
+            val widgetFlow =
                 remember(context) {
                     context
                         .playbackController()
                         .playbackState
                         .map { state ->
-                            val bucketedPosition = (state.positionMs / 15000) * 15000
-                            state.copy(positionMs = bucketedPosition)
+                            GlassWidgetState(
+                                song = state.currentSong,
+                                isPlaying =
+                                    state.status == PlaybackStatus.PLAYING ||
+                                        state.status == PlaybackStatus.BUFFERING,
+                                positionMs = (state.positionMs / 15_000L) * 15_000L,
+                                durationMs = state.durationMs,
+                            )
                         }.distinctUntilChanged()
                 }
-            val initialState = remember(context) { context.playbackController().playbackState.value }
-            val playbackState by throttledPlaybackFlow.collectAsState(initial = initialState)
-            val song = playbackState.currentSong
+            val initialState =
+                remember(context) {
+                    val state = context.playbackController().playbackState.value
+                    GlassWidgetState(
+                        song = state.currentSong,
+                        isPlaying =
+                            state.status == PlaybackStatus.PLAYING ||
+                                state.status == PlaybackStatus.BUFFERING,
+                        positionMs = (state.positionMs / 15_000L) * 15_000L,
+                        durationMs = state.durationMs,
+                    )
+                }
+            val widgetState by widgetFlow.collectAsState(initial = initialState)
+            val song = widgetState.song
             val isFavorite by produceState(initialValue = false, song?.id) {
                 if (song != null) {
                     context.libraryRepository().observeIsFavorite(song.id).collect { value = it }
@@ -167,13 +183,11 @@ class GlassMusicWidget : GlanceAppWidget() {
                 title = song?.title ?: AppLocaleManager.localizedContext(context).getString(R.string.widget_idle_title),
                 artist = song?.artist.orEmpty(),
                 artwork = artwork,
-                isPlaying =
-                    playbackState.status == PlaybackStatus.PLAYING ||
-                        playbackState.status == PlaybackStatus.BUFFERING,
+                isPlaying = widgetState.isPlaying,
                 isFavorite = isFavorite,
                 hasSong = song != null,
-                positionMs = playbackState.positionMs,
-                durationMs = playbackState.durationMs,
+                positionMs = widgetState.positionMs,
+                durationMs = widgetState.durationMs,
             )
         }
     }
@@ -191,20 +205,26 @@ class GlassMusicWidget : GlanceAppWidget() {
     ) {
         val widgetSize = LocalSize.current
         val compact = widgetSize.height < 180.dp
-        val background = remember(widgetSize) { renderGlassBackground(widgetSize) }
+        val background by produceState<Bitmap?>(initialValue = glassBackgroundCache[widgetSize], widgetSize) {
+            value =
+                glassBackgroundCache[widgetSize]
+                    ?: withContext(Dispatchers.Default) {
+                        renderGlassBackground(widgetSize).also { glassBackgroundCache[widgetSize] = it }
+                    }
+        }
         val white = ColorProvider(day = Color.White, night = Color.White)
         val muted = ColorProvider(day = Color.White.copy(alpha = 0.7f), night = Color.White.copy(alpha = 0.7f))
         val artSide = if (compact) 48.dp else COVER_SIDE_DP.dp
-        Box(
+        val rootModifier =
             GlanceModifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .background(
-                    ImageProvider(background),
-                    contentScale = ContentScale.FillBounds,
-                ).appWidgetBackground()
-                .clickable(actionStartActivity<MainActivity>()),
-        ) {
+                .let { mod ->
+                    val bg = background
+                    if (bg != null) mod.background(ImageProvider(bg), contentScale = ContentScale.FillBounds) else mod
+                }.appWidgetBackground()
+                .clickable(actionStartActivity<MainActivity>())
+        Box(rootModifier) {
             Column(GlanceModifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 val localizedContext = AppLocaleManager.localizedContext(LocalContext.current)
                 val locale = AppLocaleManager.activeLocale(localizedContext)
@@ -403,3 +423,12 @@ class GlassMusicWidget : GlanceAppWidget() {
         return bitmap
     }
 }
+
+private val glassBackgroundCache = java.util.concurrent.ConcurrentHashMap<androidx.compose.ui.unit.DpSize, Bitmap>()
+
+private data class GlassWidgetState(
+    val song: com.erhu.erhu.core.model.Song?,
+    val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+)

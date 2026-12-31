@@ -138,7 +138,7 @@ class TransitionEditingTest {
         assertEquals(TransitionPreset.FADE, reset.preset)
         assertTrue(TransitionEditing.applyPreset(reset, TransitionPreset.BASS_SWAP).bassSwap)
         assertEquals(TransitionPreset.FADE, TransitionEditing.setBassSwap(TransitionSpec.preset(TransitionPreset.BASS_SWAP), false).preset)
-        assertEquals(12_000, TransitionEditing.setDuration(fade, 40_000).durationMs)
+        assertEquals(TransitionSpec.MAX_DURATION_MS, TransitionEditing.setDuration(fade, 40_000).durationMs)
         assertEquals(0.9f, TransitionEditing.setBassSwapAt(fade, 2f).bassSwapAt, 0f)
     }
 
@@ -171,7 +171,8 @@ class TransitionEditingTest {
         // Incoming lane slid left by 8 s: it starts 8 s in; sliding back past 0 stops at the start.
         spec = TransitionEditing.shiftCue(spec, TransitionRole.INCOMING, -8_000f, 200_000, 180_000)
         assertEquals(8_000, spec.incomingStartMs)
-        assertEquals(0, TransitionEditing.shiftCue(spec, TransitionRole.INCOMING, 60_000f, 200_000, 180_000).incomingStartMs)
+        // Incoming lane can scroll past the pill's left edge (negative = delayed entry inside the pill, up to duration - 100ms).
+        assertEquals(-(fade.durationMs - 100), TransitionEditing.shiftCue(spec, TransitionRole.INCOMING, 60_000f, 200_000, 180_000).incomingStartMs)
         assertEquals(0, TransitionEditing.shiftCue(spec, TransitionRole.OUTGOING, -60_000f, 200_000, 180_000).outgoingCutMs)
         // At least a second of each track always plays.
         assertEquals(179_000, TransitionEditing.shiftCue(spec, TransitionRole.INCOMING, -999_999f, 200_000, 180_000).incomingStartMs)

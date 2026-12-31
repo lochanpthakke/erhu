@@ -52,8 +52,10 @@ import com.erhu.erhu.core.common.locale.LocaleFormatters
 import com.erhu.erhu.core.designsystem.artwork.ArtworkLoader
 import com.erhu.erhu.core.designsystem.theme.DominantColorExtractor
 import com.erhu.erhu.core.model.PlaybackStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private const val ALBUM_ART_SIZE_PX = 400
@@ -83,6 +85,7 @@ class MusicWidget : GlanceAppWidget() {
                 title = localized.getString(R.string.widget_idle_title),
                 artist = localized.getString(R.string.widget_idle_hint),
                 artwork = null,
+                accent = Color(0xFFD2B48C),
                 isPlaying = false,
                 isFavorite = false,
                 hasSong = false,
@@ -109,20 +112,36 @@ class MusicWidget : GlanceAppWidget() {
         id: GlanceId,
     ) {
         provideContent {
-            // Throttle position updates to 15-second buckets to eliminate high-frequency SystemUI re-inflation (flickering)
-            val throttledPlaybackFlow =
+            val widgetFlow =
                 remember(context) {
                     context
                         .playbackController()
                         .playbackState
                         .map { state ->
-                            val bucketedPosition = (state.positionMs / 15000) * 15000
-                            state.copy(positionMs = bucketedPosition)
+                            MusicWidgetState(
+                                song = state.currentSong,
+                                isPlaying =
+                                    state.status == PlaybackStatus.PLAYING ||
+                                        state.status == PlaybackStatus.BUFFERING,
+                                positionMs = (state.positionMs / 15_000L) * 15_000L,
+                                durationMs = state.durationMs,
+                            )
                         }.distinctUntilChanged()
                 }
-            val initialState = remember(context) { context.playbackController().playbackState.value }
-            val playbackState by throttledPlaybackFlow.collectAsState(initial = initialState)
-            val song = playbackState.currentSong
+            val initialState =
+                remember(context) {
+                    val state = context.playbackController().playbackState.value
+                    MusicWidgetState(
+                        song = state.currentSong,
+                        isPlaying =
+                            state.status == PlaybackStatus.PLAYING ||
+                                state.status == PlaybackStatus.BUFFERING,
+                        positionMs = (state.positionMs / 15_000L) * 15_000L,
+                        durationMs = state.durationMs,
+                    )
+                }
+            val widgetState by widgetFlow.collectAsState(initial = initialState)
+            val song = widgetState.song
             val isFavorite by produceState(initialValue = false, song?.id) {
                 if (song != null) {
                     context.libraryRepository().observeIsFavorite(song.id).collect { value = it }
@@ -130,25 +149,30 @@ class MusicWidget : GlanceAppWidget() {
                     value = false
                 }
             }
-            val artwork by produceState<Bitmap?>(initialValue = null, song?.id) {
-                if (song != null) {
-                    value = ArtworkLoader.load(context, song.uri, song.artworkUri, ALBUM_ART_SIZE_PX)
-                } else {
-                    value = null
-                }
+            val art by produceState(MusicWidgetArt.NONE, song?.id) {
+                value =
+                    if (song == null) {
+                        MusicWidgetArt.NONE
+                    } else {
+                        val raw = ArtworkLoader.load(context, song.uri, song.artworkUri, ALBUM_ART_SIZE_PX)
+                        val accent =
+                            withContext(Dispatchers.Default) {
+                                raw?.let { DominantColorExtractor.extractColors(it).accentColor } ?: Color(0xFFD2B48C)
+                            }
+                        MusicWidgetArt(raw, accent)
+                    }
             }
 
             WidgetContent(
                 title = song?.title ?: AppLocaleManager.localizedContext(context).getString(R.string.widget_idle_title),
                 artist = song?.artist.orEmpty(),
-                artwork = artwork,
-                isPlaying =
-                    playbackState.status == PlaybackStatus.PLAYING ||
-                        playbackState.status == PlaybackStatus.BUFFERING,
+                artwork = art.bitmap,
+                accent = art.accent,
+                isPlaying = widgetState.isPlaying,
                 isFavorite = isFavorite,
                 hasSong = song != null,
-                positionMs = playbackState.positionMs,
-                durationMs = playbackState.durationMs,
+                positionMs = widgetState.positionMs,
+                durationMs = widgetState.durationMs,
             )
         }
     }
@@ -158,6 +182,7 @@ class MusicWidget : GlanceAppWidget() {
         title: String,
         artist: String,
         artwork: Bitmap?,
+        accent: Color,
         isPlaying: Boolean,
         isFavorite: Boolean,
         hasSong: Boolean,
@@ -170,7 +195,6 @@ class MusicWidget : GlanceAppWidget() {
         val controlsTopPadding = (widgetSize.height - 174.dp).coerceIn(0.dp, 8.dp)
         // A square fills the right half at 2:1. Cap it on tall widgets to leave room for the text.
         val artworkSize = minOf(widgetSize.height, widgetSize.width * MAX_ARTWORK_WIDTH_FRACTION)
-        val accent = remember(artwork) { artwork?.let { DominantColorExtractor.extractColors(it).accentColor } ?: Color(0xFFD2B48C) }
         val tint = ColorProvider(day = accent, night = accent)
         val muted = ColorProvider(day = accent.copy(alpha = 0.7f), night = accent.copy(alpha = 0.7f))
         val track = ColorProvider(day = accent.copy(alpha = 0.2f), night = accent.copy(alpha = 0.2f))
@@ -305,4 +329,20 @@ class MusicWidget : GlanceAppWidget() {
         ms: Long,
         locale: Locale,
     ): String = LocaleFormatters.formatDurationClock(ms, locale)
+}
+
+private data class MusicWidgetState(
+    val song: com.erhu.erhu.core.model.Song?,
+    val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+)
+
+private data class MusicWidgetArt(
+    val bitmap: Bitmap?,
+    val accent: Color,
+) {
+    companion object {
+        val NONE = MusicWidgetArt(null, Color(0xFFD2B48C))
+    }
 }

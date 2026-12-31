@@ -1,9 +1,17 @@
 package com.erhu.erhu.core.network.bpm
 
+import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
+import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.Uri
+import com.erhu.erhu.core.common.storage.SmbDownloadedFiles
+import com.erhu.erhu.core.model.RemoteProvider
+import com.erhu.erhu.core.model.RemoteRef
+import com.erhu.erhu.core.network.remote.smb.SmbLibrary
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -32,13 +40,30 @@ fun interface PcmSource {
 @Singleton
 class AudioPcmDecoder
     @Inject
-    constructor() : PcmSource {
+    constructor(
+        @param:ApplicationContext private val context: Context,
+        private val smb: SmbLibrary,
+    ) : PcmSource {
         override suspend fun decode(filePath: String): Pcm =
             withContext(Dispatchers.IO) {
                 val extractor = MediaExtractor()
                 var codec: MediaCodec? = null
+                var smbDataSource: MediaDataSource? = null
                 try {
-                    extractor.setDataSource(filePath)
+                    val smbRef = RemoteRef.parseStream(filePath)?.takeIf { it.provider == RemoteProvider.SMB }
+                    if (smbRef != null) {
+                        val downloaded = SmbDownloadedFiles.available(context, smbRef.streamUri())
+                        if (downloaded != null) {
+                            extractor.setDataSource(context, downloaded, null)
+                        } else {
+                            smbDataSource = smb.open(smbRef)
+                            extractor.setDataSource(smbDataSource)
+                        }
+                    } else if (filePath.startsWith("content://") || filePath.startsWith("file://")) {
+                        extractor.setDataSource(context, Uri.parse(filePath), null)
+                    } else {
+                        extractor.setDataSource(filePath)
+                    }
                     val track =
                         (0 until extractor.trackCount).firstOrNull { index ->
                             extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
@@ -59,6 +84,7 @@ class AudioPcmDecoder
                     runCatching { codec?.stop() }
                     runCatching { codec?.release() }
                     extractor.release()
+                    runCatching { smbDataSource?.close() }
                 }
             }
 

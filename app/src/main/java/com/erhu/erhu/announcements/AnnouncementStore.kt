@@ -30,7 +30,14 @@ class AnnouncementStore internal constructor(
     @Inject
     constructor(
         @ApplicationContext context: Context,
-    ) : this(PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("announcements") })
+    ) : this(
+        PreferenceDataStoreFactory.create(
+            corruptionHandler =
+                androidx.datastore.core.handlers.ReplaceFileCorruptionHandler {
+                    androidx.datastore.preferences.core.emptyPreferences()
+                },
+        ) { context.preferencesDataStoreFile("announcements") },
+    )
 
     private val json = Json { ignoreUnknownKeys = true }
     private val key = stringPreferencesKey("state-v1")

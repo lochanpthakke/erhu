@@ -42,14 +42,14 @@ class AppleMusicTokenProvider
                                 .url("https://music.apple.com/us/browse")
                                 .build()
 
-                        val response = client.newCall(request).execute()
-                        if (!response.isSuccessful) throw Exception("Failed to fetch browse page: ${response.code}")
-                        val html = response.body?.string() ?: throw Exception("Empty browse page")
-                        response.close()
+                        val html =
+                            client.newCall(request).execute().use { response ->
+                                if (!response.isSuccessful) throw Exception("Failed to fetch browse page: ${response.code}")
+                                response.body?.string() ?: throw Exception("Empty browse page")
+                            }
 
-                        val jsRegex = Regex("/assets/[^\"]+\\.js")
                         val jsPaths =
-                            jsRegex
+                            JS_PATH_REGEX
                                 .findAll(html)
                                 .map { it.value }
                                 .distinct()
@@ -65,18 +65,18 @@ class AppleMusicTokenProvider
                                     .Builder()
                                     .url("https://music.apple.com$path")
                                     .build()
-                            val jsResponse = client.newCall(jsRequest).execute()
-                            val jsContent = jsResponse.body?.string() ?: ""
-                            jsResponse.close()
+                            val jsContent =
+                                client.newCall(jsRequest).execute().use { jsResponse ->
+                                    jsResponse.body?.string() ?: ""
+                                }
 
-                            val jwtRegex = Regex("(eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)")
-                            val match = jwtRegex.find(jsContent)
+                            val match = JWT_REGEX.find(jsContent)
                             if (match != null) {
                                 val token = match.value
                                 try {
                                     val payloadBase64 = token.split(".")[1]
                                     val decoded = String(Base64.getUrlDecoder().decode(payloadBase64))
-                                    val json = Json { ignoreUnknownKeys = true }.parseToJsonElement(decoded).jsonObject
+                                    val json = TOKEN_JSON.parseToJsonElement(decoded).jsonObject
                                     val exp = json["exp"]?.jsonPrimitive?.longOrNull
                                     foundToken = token
                                     tokenExpMs = exp?.times(1000L)
@@ -106,5 +106,11 @@ class AppleMusicTokenProvider
                 cachedToken = null
                 validUntilMs = 0
             }
+        }
+
+        private companion object {
+            val JS_PATH_REGEX = Regex("/assets/[^\"]+\\.js")
+            val JWT_REGEX = Regex("(eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)")
+            val TOKEN_JSON = Json { ignoreUnknownKeys = true }
         }
     }

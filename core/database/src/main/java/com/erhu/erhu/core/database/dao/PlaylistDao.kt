@@ -142,7 +142,11 @@ interface PlaylistDao {
             true
         } else {
             val reordered = expectedPositions.toMutableList().apply { add(to, removeAt(from)) }
-            reordered.forEachIndexed { order, position -> setEntrySortOrder(playlistId, position, order) }
+            val start = minOf(from, to)
+            val end = maxOf(from, to)
+            for (order in start..end) {
+                setEntrySortOrder(playlistId, reordered[order], order)
+            }
             touchPlaylist(playlistId, timestamp)
             true
         }

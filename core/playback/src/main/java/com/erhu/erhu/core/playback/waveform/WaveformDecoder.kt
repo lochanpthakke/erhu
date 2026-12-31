@@ -3,6 +3,7 @@ package com.erhu.erhu.core.playback.waveform
 import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
+import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -32,7 +33,21 @@ internal class WaveformDecoder(
         uri: Uri,
         bins: Int,
         fallbackDurationMs: Long,
-    ): FloatArray? = decodeGuarded(uri, fallbackDurationMs, null) { durationUs -> WaveformAccumulator(bins, durationUs) }.finish()
+    ): FloatArray? = decodeGuarded(fallbackDurationMs, null, { it.setDataSource(context, uri, null) }) { durationUs -> WaveformAccumulator(bins, durationUs) }.finish()
+
+    /** Full-track waveform decoded from a [MediaDataSource] (e.g., an SMB share stream). */
+    suspend fun decode(
+        dataSourceFactory: () -> MediaDataSource,
+        bins: Int,
+        fallbackDurationMs: Long,
+    ): FloatArray? {
+        val ds = dataSourceFactory()
+        return try {
+            decodeGuarded(fallbackDurationMs, null, { it.setDataSource(ds) }) { durationUs -> WaveformAccumulator(bins, durationUs) }.finish()
+        } finally {
+            runCatching { ds.close() }
+        }
+    }
 
     /**
      * Three-band levels of [bins] equal slices of [startMs, endMs) only: the decoder seeks to the
@@ -46,18 +61,35 @@ internal class WaveformDecoder(
     ): BandLevels? {
         val range = LongRange(startMs * MICROS_PER_MS, endMs * MICROS_PER_MS)
         val length = (range.last - range.first).coerceAtLeast(1L)
-        return decodeGuarded(uri, 0L, range) { BandWaveformAccumulator(bins, length, range.first) }.finish()
+        return decodeGuarded(0L, range, { it.setDataSource(context, uri, null) }) { BandWaveformAccumulator(bins, length, range.first) }.finish()
+    }
+
+    /** Three-band segment decoded from a [MediaDataSource] (e.g., an SMB share stream). */
+    suspend fun decodeBands(
+        dataSourceFactory: () -> MediaDataSource,
+        startMs: Long,
+        endMs: Long,
+        bins: Int,
+    ): BandLevels? {
+        val range = LongRange(startMs * MICROS_PER_MS, endMs * MICROS_PER_MS)
+        val length = (range.last - range.first).coerceAtLeast(1L)
+        val ds = dataSourceFactory()
+        return try {
+            decodeGuarded(0L, range, { it.setDataSource(ds) }) { BandWaveformAccumulator(bins, length, range.first) }.finish()
+        } finally {
+            runCatching { ds.close() }
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
     private suspend fun <S : PcmSink> decodeGuarded(
-        uri: Uri,
         fallbackDurationMs: Long,
         rangeUs: LongRange?,
+        configureSource: (MediaExtractor) -> Unit,
         sinkFor: (durationUs: Long) -> S,
     ): S =
         try {
-            decodeOrFail(uri, fallbackDurationMs, rangeUs, sinkFor)
+            decodeOrFail(fallbackDurationMs, rangeUs, configureSource, sinkFor)
         } catch (e: CancellationException) {
             // Cancellation is a RuntimeException too: it must stay a cancellation.
             throw e
@@ -69,15 +101,15 @@ internal class WaveformDecoder(
 
     @Suppress("CyclomaticComplexMethod", "NestedBlockDepth", "LongMethod")
     private suspend fun <S : PcmSink> decodeOrFail(
-        uri: Uri,
         fallbackDurationMs: Long,
         rangeUs: LongRange?,
+        configureSource: (MediaExtractor) -> Unit,
         sinkFor: (durationUs: Long) -> S,
     ): S {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(context, uri, null)
+            configureSource(extractor)
             val track =
                 requireNotNull(
                     (0 until extractor.trackCount).firstOrNull {

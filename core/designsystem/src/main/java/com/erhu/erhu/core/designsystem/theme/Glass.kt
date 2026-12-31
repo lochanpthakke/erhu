@@ -17,7 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -524,21 +524,22 @@ fun Modifier.glassChromeFade(): Modifier {
     val base = remember(glass) { Color(glass.backgroundGradient.last()) }
     val edgeAlpha = if (isBackdropBlurSupported) FROSTED_FADE_EDGE_ALPHA else CHROME_FADE_EDGE_ALPHA
     val bottomAlpha = if (isBackdropBlurSupported) FROSTED_FADE_BOTTOM_ALPHA else CHROME_FADE_BOTTOM_ALPHA
-    return drawBehind {
+    return drawWithCache {
         val extent = CHROME_FADE_EXTENT_DP.dp.toPx()
         val total = size.height + extent
-        drawRect(
-            brush =
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    extent / total to base.copy(alpha = edgeAlpha),
-                    1f to base.copy(alpha = bottomAlpha),
-                    startY = -extent,
-                    endY = size.height,
-                ),
-            topLeft = Offset(0f, -extent),
-            size = Size(size.width, total),
-        )
+        val brush =
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                extent / total to base.copy(alpha = edgeAlpha),
+                1f to base.copy(alpha = bottomAlpha),
+                startY = -extent,
+                endY = size.height,
+            )
+        val topLeft = Offset(0f, -extent)
+        val rectSize = Size(size.width, total)
+        onDrawBehind {
+            drawRect(brush = brush, topLeft = topLeft, size = rectSize)
+        }
     }
 }
 
@@ -566,24 +567,33 @@ fun GlassBackground(
             val glowPrimary = remember(glass) { Color(glass.glowPrimary) }
             val glowSecondary = remember(glass) { Color(glass.glowSecondary) }
             val hasGlows = glowPrimary.alpha > 0f || glowSecondary.alpha > 0f
-            Modifier.drawBehind {
-                drawRect(gradient)
-                if (!hasGlows) return@drawBehind
+            Modifier.drawWithCache {
                 val radius = max(size.width, size.height) * GLOW_RADIUS_FRACTION
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(glowPrimary, Color.Transparent),
-                        center = Offset(size.width * 0.15f, size.height * 0.1f),
-                        radius = radius,
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(glowSecondary, Color.Transparent),
-                        center = Offset(size.width * 0.9f, size.height * 0.85f),
-                        radius = radius,
-                    ),
-                )
+                val primaryBrush =
+                    if (hasGlows) {
+                        Brush.radialGradient(
+                            colors = listOf(glowPrimary, Color.Transparent),
+                            center = Offset(size.width * 0.15f, size.height * 0.1f),
+                            radius = radius,
+                        )
+                    } else {
+                        null
+                    }
+                val secondaryBrush =
+                    if (hasGlows) {
+                        Brush.radialGradient(
+                            colors = listOf(glowSecondary, Color.Transparent),
+                            center = Offset(size.width * 0.9f, size.height * 0.85f),
+                            radius = radius,
+                        )
+                    } else {
+                        null
+                    }
+                onDrawBehind {
+                    drawRect(gradient)
+                    primaryBrush?.let { drawRect(it) }
+                    secondaryBrush?.let { drawRect(it) }
+                }
             }
         }
     Box(modifier = modifier.fillMaxSize().then(backdrop)) {

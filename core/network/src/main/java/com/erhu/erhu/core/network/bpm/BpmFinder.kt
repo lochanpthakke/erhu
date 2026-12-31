@@ -111,8 +111,12 @@ class BpmFinder
             val reasons = mutableListOf<String>()
             var failures = 0
             val recordingId = match.id.takeIf { it.startsWith(MUSICBRAINZ_PREFIX) }?.removePrefix(MUSICBRAINZ_PREFIX)
+            val year = match.year
             if (recordingId == null) {
                 reasons += "AcousticBrainz needs a MusicBrainz match"
+            } else if (year > 2022) {
+                // AcousticBrainz was archived/frozen in 2022; newer releases cannot have entries.
+                reasons += "AcousticBrainz archived after 2022"
             } else {
                 try {
                     when (val measured = measuredTempo(recordingId)) {

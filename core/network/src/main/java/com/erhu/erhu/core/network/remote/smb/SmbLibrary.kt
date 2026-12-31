@@ -202,10 +202,22 @@ class SmbLibrary @Inject constructor(
         } catch (e: IOException) {
             val causes = generateSequence<Throwable>(e) { it.cause }.take(12).toList()
             val status = causes.filterIsInstance<SMBApiException>().firstOrNull()?.status?.name
-            val stale = status in setOf("STATUS_USER_SESSION_DELETED", "STATUS_NETWORK_SESSION_EXPIRED",
-                "STATUS_CONNECTION_DISCONNECTED", "STATUS_NETWORK_NAME_DELETED") ||
-                causes.any { it is java.net.SocketException || it is com.hierynomus.protocol.transport.TransportException }
-            if (!hadSession || !stale) throw e
+            val sessionReplaced = causes.any { it.message == "SMB session was replaced" }
+            val stale = status in setOf(
+                "STATUS_USER_SESSION_DELETED",
+                "STATUS_NETWORK_SESSION_EXPIRED",
+                "STATUS_CONNECTION_DISCONNECTED",
+                "STATUS_NETWORK_NAME_DELETED",
+                "STATUS_FILE_CLOSED",
+                "STATUS_INVALID_HANDLE",
+                "STATUS_CANCELLED",
+            ) || causes.any {
+                it is java.net.SocketException ||
+                    it is java.net.SocketTimeoutException ||
+                    it is java.util.concurrent.TimeoutException ||
+                    it is com.hierynomus.protocol.transport.TransportException
+            }
+            if (!sessionReplaced && (!hadSession || !stale)) throw e
             openPlaybackFile(ref)
         }
     }
@@ -252,6 +264,30 @@ class SmbLibrary @Inject constructor(
 
             override fun getSize(): Long = length ?: upstream().size
 
+            private fun readBlockFromUpstream(start: Long, expected: Int): ByteArray {
+                var lastError: IOException? = null
+                repeat(2) { attempt ->
+                    try {
+                        val input = upstream()
+                        return ByteArray(expected).also { block ->
+                            var count = 0
+                            while (count < block.size) {
+                                val read = input.readAt(start + count, block, count, block.size - count)
+                                if (read <= 0) throw IOException("SMB file ended before the expected byte range")
+                                count += read
+                            }
+                        }
+                    } catch (e: IOException) {
+                        lastError = e
+                        // Drop the broken SMB handle so the retry opens a fresh session/file handle.
+                        runCatching { raw?.close() }
+                        raw = null
+                        if (attempt > 0) throw e
+                    }
+                }
+                throw lastError ?: IOException("SMB read failed")
+            }
+
             override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
                 if (size == 0) return 0
                 val total = getSize()
@@ -259,14 +295,7 @@ class SmbLibrary @Inject constructor(
                 val start = position / SmbAudioCache.BLOCK_BYTES * SmbAudioCache.BLOCK_BYTES
                 val expected = minOf(SmbAudioCache.BLOCK_BYTES.toLong(), total - start).toInt()
                 val cached = if (lastBlockPosition == start) lastBlock else audioCache.block(key, start)
-                val data = cached?.takeIf { it.size == expected } ?: ByteArray(expected).also { block ->
-                    val input = upstream()
-                    var count = 0
-                    while (count < block.size) {
-                        val read = input.readAt(start + count, block, count, block.size - count)
-                        if (read <= 0) throw IOException("SMB file ended before the expected byte range")
-                        count += read
-                    }
+                val data = cached?.takeIf { it.size == expected } ?: readBlockFromUpstream(start, expected).also { block ->
                     audioCache.rememberBlock(key, start, block)
                 }
                 lastBlockPosition = start

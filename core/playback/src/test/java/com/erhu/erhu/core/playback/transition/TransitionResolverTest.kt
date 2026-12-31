@@ -4,6 +4,7 @@ import com.erhu.erhu.core.model.CollectionRef
 import com.erhu.erhu.core.model.CurveMath
 import com.erhu.erhu.core.model.GlobalTransitionSettings
 import com.erhu.erhu.core.model.QueueOrigin
+import com.erhu.erhu.core.model.SongPairKey
 import com.erhu.erhu.core.model.TrackOccurrence
 import com.erhu.erhu.core.model.TransitionChoice
 import com.erhu.erhu.core.model.TransitionConfig
@@ -206,9 +207,9 @@ class TransitionResolverTest {
 
     @Test
     fun `durations are clamped and presets are what they say`() {
-        assertEquals(500, TransitionSpec(durationMs = 10).sanitized().durationMs)
-        assertEquals(12_000, TransitionSpec(durationMs = 99_000).sanitized().durationMs)
-        assertEquals(2_400, TransitionSpec(durationMs = 2_430).sanitized().durationMs)
+        assertEquals(50, TransitionSpec(durationMs = 10).sanitized().durationMs)
+        assertEquals(24_000, TransitionSpec(durationMs = 99_000).sanitized().durationMs)
+        assertEquals(2_430, TransitionSpec(durationMs = 2_434).sanitized().durationMs)
         assertEquals("0.5 s", TransitionSpec.durationLabel(500))
         val rise = TransitionSpec.preset(TransitionPreset.RISE, TransitionSpec(durationMs = 6_000))
         assertEquals(6_000, rise.durationMs)
@@ -220,5 +221,39 @@ class TransitionResolverTest {
         assertEquals(0f, swap.bassDb(TransitionRole.OUTGOING, 0.2f), 0f)
         assertEquals(TransitionSpec.BASS_CUT_DB, swap.bassDb(TransitionRole.OUTGOING, 0.8f), 0f)
         assertEquals(0f, TransitionSpec().bassDb(TransitionRole.INCOMING, 0.1f), 0f)
+    }
+
+    @Test
+    fun `standalone song pairs apply in any queue and yield to collection pair overrides`() {
+        val songSpec = TransitionSpec(durationMs = 4_000, preset = TransitionPreset.BASS_SWAP)
+        val collectionPairSpec = TransitionSpec(durationMs = 6_000, preset = TransitionPreset.MELT)
+        val playlist = CollectionRef.playlist(7)
+        val key = SongPairKey(10L, 20L)
+        val config =
+            TransitionConfig(
+                songPairs = mapOf(key to TransitionChoice.Custom(songSpec)),
+            )
+        // Ordinary queue (no QueueOrigin): song pair applies!
+        val ordinary = TransitionResolver.resolve(config, null, null, 10L, 20L)
+        assertEquals(songSpec, ordinary.spec)
+        assertEquals(TransitionSource.SONG_PAIR, ordinary.source)
+
+        // Collection pair override wins over standalone song pair.
+        val withCollectionOverride =
+            config.copy(
+                pairs =
+                    mapOf(
+                        TransitionPairKey(playlist, TrackOccurrence(10L, 0), TrackOccurrence(20L, 1)) to
+                            TransitionChoice.Custom(collectionPairSpec),
+                    ),
+            )
+        val fromCollection =
+            TransitionResolver.resolve(
+                withCollectionOverride,
+                QueueOrigin(playlist, TrackOccurrence(10L, 0)),
+                QueueOrigin(playlist, TrackOccurrence(20L, 1)),
+            )
+        assertEquals(collectionPairSpec, fromCollection.spec)
+        assertEquals(TransitionSource.PAIR, fromCollection.source)
     }
 }

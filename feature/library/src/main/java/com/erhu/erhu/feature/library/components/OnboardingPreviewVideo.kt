@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -30,8 +33,23 @@ fun OnboardingPreviewVideo(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var started by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> started = true
+                    Lifecycle.Event.ON_STOP -> started = false
+                    else -> Unit
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val shouldPlay = active && started
     val ended by rememberUpdatedState(onEnded)
-    val playing by rememberUpdatedState(active)
+    val playing by rememberUpdatedState(shouldPlay)
     val player =
         remember(uri) {
             ExoPlayer.Builder(context.applicationContext).build().apply {
@@ -60,9 +78,9 @@ fun OnboardingPreviewVideo(
             player.release()
         }
     }
-    LaunchedEffect(player, active, loop) {
+    LaunchedEffect(player, shouldPlay, loop) {
         player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        if (active) {
+        if (shouldPlay) {
             player.seekTo(0)
             player.play()
         } else {
@@ -70,8 +88,7 @@ fun OnboardingPreviewVideo(
         }
     }
     AndroidView(
-        factory = { ctx -> TextureView(ctx) },
-        update = { view -> player.setVideoTextureView(view) },
+        factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
         onRelease = { view -> player.clearVideoTextureView(view) },
         modifier = modifier.fillMaxSize().alpha(if (firstFrame) 1f else 0.01f),
     )

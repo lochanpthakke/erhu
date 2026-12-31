@@ -118,22 +118,46 @@ class SongsBrowserViewModel
             }
         }
 
+        private val allGenres =
+            rows
+                .map { entries ->
+                    if (entries == null) {
+                        emptyList()
+                    } else {
+                        withContext(Dispatchers.Default) {
+                            entries
+                                .flatMap { Genres.parse(it.song.genre) }
+                                .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+                                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+                        }
+                    }
+                }.distinctUntilChanged()
+
         @Suppress("ComplexCondition")
         internal val state =
-            combine(rows, options, query, moodContext, failed) { entries, prefs, text, context, error ->
-                BrowserInput(entries, prefs, text, context, error)
+            combine(rows, allGenres, options, query, moodContext, failed) { args ->
+                @Suppress("UNCHECKED_CAST")
+                BrowserInput(
+                    entries = args[0] as List<SongBrowserEntry>?,
+                    genres = args[1] as List<String>,
+                    prefs = args[2] as SongsBrowserPreferences?,
+                    text = args[3] as String,
+                    context = args[4] as MoodContext,
+                    error = args[5] as Boolean,
+                )
             }.mapLatest { input ->
                 val entries = input.entries
                 val prefs = input.prefs
                 if (entries == null || prefs == null) return@mapLatest SongsBrowserState(loading = !input.error, failed = input.error)
                 withContext(Dispatchers.Default) {
-                    val catalog =
-                        entries.map { entry ->
-                            val song = entry.song
-                            SongTags(song.id, song.title, song.artist, song.album, song.genre, entry.year, song.bpm, null)
-                        }
+                    val useVybeMood = prefs.mood != SongsMood.ALL && input.context.enabled && input.context.visible && input.context.ready
                     val moodIds =
-                        if (prefs.mood != SongsMood.ALL && input.context.enabled && input.context.visible && input.context.ready) {
+                        if (useVybeMood) {
+                            val catalog =
+                                entries.map { entry ->
+                                    val song = entry.song
+                                    SongTags(song.id, song.title, song.artist, song.album, song.genre, entry.year, song.bpm, null)
+                                }
                             val key = MoodKey(prefs.mood, input.context.version, catalog)
                             if (key == cachedKey) {
                                 cachedMatches
@@ -157,20 +181,29 @@ class SongsBrowserViewModel
                             null
                         }
                     val needle = input.text.trim()
+                    val filterByGenre = prefs.genre.isNotEmpty()
+                    val filterUntagged = prefs.genre == "untagged"
+                    val targetGenre = prefs.genre.removePrefix("genre:")
                     val filtered =
                         entries.filter { entry ->
                             val song = entry.song
-                            val genres = Genres.parse(song.genre)
                             val genreMatch =
-                                when {
-                                    prefs.genre.isEmpty() -> true
-                                    prefs.genre == "untagged" -> genres.isEmpty()
-                                    else -> genres.any { it.equals(prefs.genre.removePrefix("genre:"), ignoreCase = true) }
+                                if (!filterByGenre) {
+                                    true
+                                } else {
+                                    val genres = Genres.parse(song.genre)
+                                    if (filterUntagged) {
+                                        genres.isEmpty()
+                                    } else {
+                                        genres.any { it.equals(targetGenre, ignoreCase = true) }
+                                    }
                                 }
                             genreMatch &&
                                 (
                                     needle.isEmpty() ||
-                                        listOf(song.title, song.artist, song.album).any { it.contains(needle, ignoreCase = true) }
+                                        song.title.contains(needle, ignoreCase = true) ||
+                                        song.artist.contains(needle, ignoreCase = true) ||
+                                        song.album.contains(needle, ignoreCase = true)
                                 ) &&
                                 (
                                     prefs.mood == SongsMood.ALL ||
@@ -208,12 +241,7 @@ class SongsBrowserViewModel
                         failed = input.error,
                         songs = filtered.sortedWith(comparator).map { it.song },
                         total = entries.size,
-                        genres =
-                            entries
-                                .flatMap {
-                                    Genres.parse(it.song.genre)
-                                }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
-                                .sortedWith(String.CASE_INSENSITIVE_ORDER),
+                        genres = input.genres,
                         preferences = prefs,
                         query = input.text,
                     )
@@ -222,6 +250,7 @@ class SongsBrowserViewModel
 
         private data class BrowserInput(
             val entries: List<SongBrowserEntry>?,
+            val genres: List<String>,
             val prefs: SongsBrowserPreferences?,
             val text: String,
             val context: MoodContext,

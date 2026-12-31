@@ -80,6 +80,20 @@ fun Eq8CurveCanvas(
             }
         }
     val responseDb = remember(bands, sampleRate) { combinedResponseDb(bands, freqPoints, sampleRate) }
+    val curvePath = remember { Path() }
+    val areaPath = remember { Path() }
+    val freqLayouts =
+        remember(textMeasurer, labelColor) {
+            GRID_FREQS.map { (freq, label) ->
+                freq to textMeasurer.measure(label, TextStyle(color = labelColor, fontSize = 9.sp))
+            }
+        }
+    val bandLabelLayouts =
+        remember(textMeasurer) {
+            (1..8).map { n ->
+                textMeasurer.measure(n.toString(), TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold))
+            }
+        }
 
     // Read inside the gesture handler, which is not restarted when the bands change: restarting it
     // mid-drag (as when it was keyed to the bands) dropped the gesture and let the screen scroll.
@@ -154,7 +168,7 @@ fun Eq8CurveCanvas(
             val width = size.width
             val height = size.height
 
-            for (db in listOf(12f, 6f, 0f, -6f, -12f)) {
+            for (db in GRID_DBS) {
                 val y = gainToY(db, height)
                 drawLine(
                     color = if (db == 0f) gridColor.copy(alpha = 0.8f) else gridColor,
@@ -163,54 +177,58 @@ fun Eq8CurveCanvas(
                     strokeWidth = if (db == 0f) 1.5f else 1f,
                 )
             }
-            val gridFreqs = listOf(50f to "50", 100f to "100", 500f to "500", 1000f to "1k", 5000f to "5k", 10000f to "10k")
-            for ((freq, label) in gridFreqs) {
+            val labelOffsetX = 2.dp.toPx()
+            val labelOffsetY = height - 14.dp.toPx()
+            for ((freq, layout) in freqLayouts) {
                 val x = freqToX(freq, width)
                 drawLine(color = gridColor, start = Offset(x, 0f), end = Offset(x, height), strokeWidth = 1f)
-                drawText(
-                    textMeasurer = textMeasurer,
-                    text = label,
-                    style = TextStyle(color = labelColor, fontSize = 9.sp),
-                    topLeft = Offset(x + 2.dp.toPx(), height - 14.dp.toPx()),
-                )
+                drawText(layout, topLeft = Offset(x + labelOffsetX, labelOffsetY))
             }
 
-            val curve = Path()
+            curvePath.rewind()
             for (i in freqPoints.indices) {
                 val x = freqToX(freqPoints[i], width)
                 val y = gainToY(responseDb[i], height)
-                if (i == 0) curve.moveTo(x, y) else curve.lineTo(x, y)
+                if (i == 0) curvePath.moveTo(x, y) else curvePath.lineTo(x, y)
             }
-            val area =
-                Path().apply {
-                    addPath(curve)
-                    lineTo(width, gainToY(0f, height))
-                    lineTo(0f, gainToY(0f, height))
-                    close()
-                }
+            areaPath.rewind()
+            areaPath.addPath(curvePath)
+            val zeroY = gainToY(0f, height)
+            areaPath.lineTo(width, zeroY)
+            areaPath.lineTo(0f, zeroY)
+            areaPath.close()
             val curveAlpha = if (enabled) 1f else 0.4f
-            drawPath(area, color = fillColor.copy(alpha = fillColor.alpha * curveAlpha))
-            drawPath(curve, color = primaryColor.copy(alpha = curveAlpha), style = Stroke(width = 3.dp.toPx()))
+            drawPath(areaPath, color = fillColor.copy(alpha = fillColor.alpha * curveAlpha))
+            drawPath(curvePath, color = primaryColor.copy(alpha = curveAlpha), style = Stroke(width = 3.dp.toPx()))
 
+            val haloRadius = 16.dp.toPx()
+            val selectedRadius = 10.dp.toPx()
+            val unselectedRadius = 9.dp.toPx()
+            val unselectedStroke = Stroke(width = 2.dp.toPx())
             bands.forEachIndexed { b, band ->
                 val center = Offset(freqToX(band.frequencyHz, width), nodeY(band, height))
                 val alpha = if (band.enabled && enabled) 1f else 0.35f
                 val color = primaryColor.copy(alpha = alpha)
-                val label = "${b + 1}"
-                val labelSize = textMeasurer.measure(label, TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)).size
-                val labelAt = Offset(center.x - labelSize.width / 2f, center.y - labelSize.height / 2f)
+                val layout = bandLabelLayouts.getOrNull(b)
                 if (b == selectedBandIndex) {
-                    drawCircle(color = selectionHaloColor.copy(alpha = alpha), radius = 16.dp.toPx(), center = center)
-                    drawCircle(color = color, radius = 10.dp.toPx(), center = center)
-                    drawText(
-                        textMeasurer,
-                        label,
-                        labelAt,
-                        TextStyle(color = onPrimaryColor, fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    )
+                    drawCircle(color = selectionHaloColor.copy(alpha = alpha), radius = haloRadius, center = center)
+                    drawCircle(color = color, radius = selectedRadius, center = center)
+                    if (layout != null) {
+                        drawText(
+                            layout,
+                            color = onPrimaryColor,
+                            topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f),
+                        )
+                    }
                 } else {
-                    drawCircle(color = color, radius = 9.dp.toPx(), center = center, style = Stroke(width = 2.dp.toPx()))
-                    drawText(textMeasurer, label, labelAt, TextStyle(color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                    drawCircle(color = color, radius = unselectedRadius, center = center, style = unselectedStroke)
+                    if (layout != null) {
+                        drawText(
+                            layout,
+                            color = color,
+                            topLeft = Offset(center.x - layout.size.width / 2f, center.y - layout.size.height / 2f),
+                        )
+                    }
                 }
             }
         }
@@ -223,14 +241,17 @@ private fun nodeY(
     height: Float,
 ): Float = gainToY(if (band.type.hasGain) band.gainDb else 0f, height)
 
+private val GRID_DBS = floatArrayOf(12f, 6f, 0f, -6f, -12f)
+private val GRID_FREQS = listOf(50f to "50", 100f to "100", 500f to "500", 1000f to "1k", 5000f to "5k", 10000f to "10k")
+private val LOG_MIN_FREQ = log10(MIN_FREQ)
+private val LOG_MAX_FREQ = log10(MAX_FREQ)
+
 private fun freqToX(
     f: Float,
     width: Float,
 ): Float {
-    val logMin = log10(MIN_FREQ)
-    val logMax = log10(MAX_FREQ)
     val logF = log10(f.coerceIn(MIN_FREQ, MAX_FREQ))
-    return ((logF - logMin) / (logMax - logMin)) * width
+    return ((logF - LOG_MIN_FREQ) / (LOG_MAX_FREQ - LOG_MIN_FREQ)) * width
 }
 
 private fun xToFreq(

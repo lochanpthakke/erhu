@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Insights
@@ -75,7 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -104,6 +105,7 @@ import androidx.navigation.toRoute
 import com.erhu.erhu.core.common.artwork.ArtworkLoader
 import com.erhu.erhu.core.common.perf.Interactions
 import com.erhu.erhu.core.designsystem.component.GlassAlertDialog
+import com.erhu.erhu.core.designsystem.component.TransitionStudioIcon
 import com.erhu.erhu.core.designsystem.component.LocalAppScaffoldContainerColor
 import com.erhu.erhu.core.designsystem.component.LocalBottomChromeHeight
 import com.erhu.erhu.core.designsystem.component.ReportInteraction
@@ -188,6 +190,7 @@ import com.erhu.erhu.navigation.SettingsCategory
 import com.erhu.erhu.navigation.SmartPlaylistDetail
 import com.erhu.erhu.navigation.Songs
 import com.erhu.erhu.navigation.SoundCapsule
+import com.erhu.erhu.navigation.TransitionStudio
 import com.erhu.erhu.navigation.WifiTransfer
 import com.erhu.erhu.navigation.navEnter
 import com.erhu.erhu.navigation.navExit
@@ -219,6 +222,7 @@ private val DRAWER_DESTINATIONS =
         DrawerDestination(CommonR.string.nav_library, Icons.AutoMirrored.Filled.LibraryBooks, Library, LibrarySection.LIBRARY),
         DrawerDestination(CommonR.string.nav_sound_capsule, Icons.Default.Insights, SoundCapsule),
         DrawerDestination(CommonR.string.nav_equalizer, Icons.Default.Equalizer, Equalizer),
+        DrawerDestination(CommonR.string.menu_transition_studio, TransitionStudioIcon, TransitionStudio),
         DrawerDestination(CommonR.string.nav_auto_fix_tags, Icons.Default.EditNote, MetadataEditor),
         DrawerDestination(CommonR.string.nav_library_builder, Icons.Default.Folder, LibraryBuilder),
         DrawerDestination(CommonR.string.nav_artwork_fetcher, Icons.Default.ImageSearch, ArtworkManager),
@@ -271,14 +275,32 @@ fun MainScaffold(
     val overrideNowPlayingBgEnabled by themeViewModel.overrideNowPlayingBgEnabled.collectAsState()
     val customPrimaryFontPath by themeViewModel.customPrimaryFontPath.collectAsState()
     val customSecondaryFontPath by themeViewModel.customSecondaryFontPath.collectAsState()
-    val primaryFontFamily =
-        remember(customPrimaryFontPath) {
-            com.erhu.erhu.core.designsystem.theme.loadAppliedFontFamily(customPrimaryFontPath)
-        }
-    val secondaryFontFamily =
-        remember(customSecondaryFontPath) {
-            com.erhu.erhu.core.designsystem.theme.loadAppliedFontFamily(customSecondaryFontPath)
-        }
+    val primaryFontFamily by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily>(
+        initialValue = androidx.compose.ui.text.font.FontFamily.Default,
+        key1 = customPrimaryFontPath,
+    ) {
+        value =
+            if (customPrimaryFontPath.isBlank()) {
+                androidx.compose.ui.text.font.FontFamily.Default
+            } else {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.erhu.erhu.core.designsystem.theme.loadAppliedFontFamily(customPrimaryFontPath)
+                }
+            }
+    }
+    val secondaryFontFamily by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily>(
+        initialValue = androidx.compose.ui.text.font.FontFamily.Default,
+        key1 = customSecondaryFontPath,
+    ) {
+        value =
+            if (customSecondaryFontPath.isBlank()) {
+                androidx.compose.ui.text.font.FontFamily.Default
+            } else {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.erhu.erhu.core.designsystem.theme.loadAppliedFontFamily(customSecondaryFontPath)
+                }
+            }
+    }
     val customColors =
         remember(
             customColorsEnabled,
@@ -452,11 +474,12 @@ fun MainScaffold(
             val isOnLibrary = currentDestination?.hasRoute(Library::class) == true
             val isOnSongs = currentDestination?.hasRoute(Songs::class) == true
             val isOnIntroduction = currentDestination?.hasRoute(com.erhu.erhu.navigation.Introduction::class) == true
+            val isOnTransitionStudio = currentDestination?.hasRoute(TransitionStudio::class) == true
             // Content is drawn behind transparent system bars, so their icon colour must
             // follow the app theme rather than the system's light/dark setting.
             val view = LocalView.current
             val isDarkTheme = isOnIntroduction || currentTheme.isDark
-            SideEffect {
+            LaunchedEffect(isDarkTheme) {
                 view.context.findActivity()?.window?.let { window ->
                     WindowCompat.getInsetsController(window, view).apply {
                         isAppearanceLightStatusBars = !isDarkTheme
@@ -926,7 +949,7 @@ fun MainScaffold(
                                     containerColor = if (splitGlowActive) Color.Transparent else MaterialTheme.colorScheme.background,
                                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                                     bottomBar = {
-                                        if (!landscapeSplit && !isOnIntroduction) {
+                                        if (!landscapeSplit && !isOnIntroduction && !isOnTransitionStudio) {
                                             CompositionLocalProvider(LocalGlassBackdrop provides screensBackdrop) {
                                                 // Under glass, content scrolls beneath the chrome; the fade keeps it legible.
                                                 // Stack: mini player, then (on Library) the section navigation, then the gesture area.
@@ -1156,6 +1179,15 @@ fun MainScaffold(
                                                         viewModel = soundViewModel,
                                                         title = stringResource(CommonR.string.nav_equalizer),
                                                         navigation = TopBarNavigation.TopLevel(openDrawer),
+                                                    )
+                                                }
+                                            }
+                                            composable<TransitionStudio> {
+                                                ProvideMotionScope(this) {
+                                                    val studioVm = hiltViewModel<com.erhu.erhu.feature.library.transition.TransitionStudioViewModel>()
+                                                    com.erhu.erhu.feature.library.transition.StandaloneTransitionStudioScreen(
+                                                        viewModel = studioVm,
+                                                        onOpenDrawer = openDrawer,
                                                     )
                                                 }
                                             }
@@ -1782,40 +1814,44 @@ private fun SplitGlowBackground(
                     enabled = backdropEnabled,
                     ignoreGlobalToggle = true,
                 )
-                .drawBehind {
-                    drawRect(splitBgColor)
-                    if (splitGlowTop != null && splitGlowBottom != null) {
-                        val spread = size.height * 0.68f
-                        drawCircle(
-                            brush =
-                                androidx.compose.ui.graphics.Brush.radialGradient(
-                                    colors =
-                                        listOf(
-                                            splitGlowTop.copy(alpha = 0.92f),
-                                            splitGlowTop.copy(alpha = 0.42f),
-                                            Color.Transparent,
-                                        ),
-                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                                    radius = spread,
-                                ),
-                            radius = spread,
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f),
-                        )
-                        drawCircle(
-                            brush =
-                                androidx.compose.ui.graphics.Brush.radialGradient(
-                                    colors =
-                                        listOf(
-                                            splitGlowBottom.copy(alpha = 0.86f),
-                                            splitGlowBottom.copy(alpha = 0.38f),
-                                            Color.Transparent,
-                                        ),
-                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                                    radius = spread,
-                                ),
-                            radius = spread,
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f),
-                        )
+                .drawWithCache {
+                    val spread = size.height * 0.68f
+                    val topCenter = androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.25f)
+                    val bottomCenter = androidx.compose.ui.geometry.Offset(size.width * 0.20f, size.height * 0.78f)
+                    val topBrush =
+                        if (splitGlowTop != null && splitGlowBottom != null) {
+                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                colors =
+                                    listOf(
+                                        splitGlowTop.copy(alpha = 0.92f),
+                                        splitGlowTop.copy(alpha = 0.42f),
+                                        Color.Transparent,
+                                    ),
+                                center = topCenter,
+                                radius = spread,
+                            )
+                        } else {
+                            null
+                        }
+                    val bottomBrush =
+                        if (splitGlowTop != null && splitGlowBottom != null) {
+                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                colors =
+                                    listOf(
+                                        splitGlowBottom.copy(alpha = 0.86f),
+                                        splitGlowBottom.copy(alpha = 0.38f),
+                                        Color.Transparent,
+                                    ),
+                                center = bottomCenter,
+                                radius = spread,
+                            )
+                        } else {
+                            null
+                        }
+                    onDrawBehind {
+                        drawRect(splitBgColor)
+                        topBrush?.let { drawCircle(brush = it, radius = spread, center = topCenter) }
+                        bottomBrush?.let { drawCircle(brush = it, radius = spread, center = bottomCenter) }
                     }
                 },
     )

@@ -6,6 +6,7 @@ import com.erhu.erhu.core.common.result.appResultOf
 import com.erhu.erhu.core.datastore.proto.PlaybackStateProto
 import com.erhu.erhu.core.model.PersistedSoundSettings
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 class SoundSettingsPersistenceImpl(
@@ -18,5 +19,5 @@ class SoundSettingsPersistenceImpl(
             Unit
         }
 
-    override fun observe(): Flow<PersistedSoundSettings?> = dataStore.data.map { it.toSoundSettingsOrNull() }
+    override fun observe(): Flow<PersistedSoundSettings?> = dataStore.data.map { it.toSoundSettingsOrNull() }.distinctUntilChanged()
 }

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 interface SongDao {
     @Query(
         """
-        SELECT s.*, COALESCE(h.plays, 0) AS browser_plays,
+        SELECT $SONG_LIST_COLUMNS_S, COALESCE(h.plays, 0) AS browser_plays,
             COALESCE(h.last_played, 0) AS browser_last_played
         FROM songs s LEFT JOIN (
             SELECT song_id, SUM(play_count) AS plays,
@@ -36,7 +36,7 @@ interface SongDao {
     @Query("SELECT $SONG_LIST_COLUMNS FROM songs ORDER BY title COLLATE NOCASE ASC")
     fun getAllSongs(): Flow<List<SongEntity>>
 
-    @Query("SELECT * FROM songs")
+    @Query("SELECT $SONG_LIST_COLUMNS FROM songs")
     suspend fun getAllSongsOnce(): List<SongEntity>
 
     /** Path, modification time and year of every stored song: lets a scan skip re-reading unchanged files. */
@@ -251,6 +251,11 @@ data class SongTagsRow(
 const val SONG_LIST_COLUMNS =
     "id, title, artist, album, artist_id, album_id, duration_ms, uri, file_path, track_number, year, date_modified, " +
         "artwork_uri, is_enriched, NULL AS lyrics, disc_number, composer, genre, is_favorite, bpm, date_added_ms"
+
+const val SONG_LIST_COLUMNS_S =
+    "s.id, s.title, s.artist, s.album, s.artist_id, s.album_id, s.duration_ms, s.uri, s.file_path, s.track_number, s.year, " +
+        "s.date_modified, s.artwork_uri, s.is_enriched, NULL AS lyrics, s.disc_number, s.composer, s.genre, s.is_favorite, " +
+        "s.bpm, s.date_added_ms"
 
 data class SongScanStamp(
     val id: Long,

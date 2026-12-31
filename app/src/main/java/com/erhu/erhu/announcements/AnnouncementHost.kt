@@ -91,20 +91,22 @@ fun AnnouncementHost(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
             permissionMessage = if (allowed) notificationsEnabledMsg else notificationsDisabledMsg
         }
-    LaunchedEffect(foreground) {
+    LaunchedEffect(foreground, memory.items.isNotEmpty()) {
         if (!foreground) automaticShown = false
-        while (foreground) {
+        while (foreground && memory.items.isNotEmpty()) {
             now = System.currentTimeMillis()
             delay(30000)
         }
     }
     val active =
-        memory.items.filter { it.eligible(controller.installed, now) }.sortedWith(
-            compareByDescending<com.erhu.erhu.core.network.announcements.Announcement> {
-                it.type ==
-                    "important_update"
-            }.thenByDescending { it.publishedAt },
-        )
+        remember(memory.items, controller.installed, now) {
+            memory.items.filter { it.eligible(controller.installed, now) }.sortedWith(
+                compareByDescending<com.erhu.erhu.core.network.announcements.Announcement> {
+                    it.type ==
+                        "important_update"
+                }.thenByDescending { it.publishedAt },
+            )
+        }
     val selected = active.firstOrNull { it.id == selectedId }
     LaunchedEffect(foreground, fresh, requested, selectedId, history, memory.items, memory.read, memory.dismissed) {
         if (!foreground || !fresh || history || selectedId != null) return@LaunchedEffect
@@ -153,10 +155,14 @@ fun AnnouncementHost(
             selectedId = null
         }
     }
-    content {
-        history = true
-        controller.retry()
-    }
+    val openAnnouncements =
+        remember(controller) {
+            {
+                history = true
+                controller.retry()
+            }
+        }
+    content(openAnnouncements)
     val dismiss = {
         selectedId?.let {
             controller.dismiss(it)

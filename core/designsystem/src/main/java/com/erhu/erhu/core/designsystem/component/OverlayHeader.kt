@@ -39,7 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
@@ -128,14 +128,14 @@ fun OverlayHeader(
                     },
                 ).then(
                     if (showScrim && !isLandscape) {
-                        Modifier.drawBehind {
-                            drawRect(
+                        Modifier.drawWithCache {
+                            val brush =
                                 Brush.verticalGradient(
                                     0f to scrim.copy(alpha = SCRIM_TOP_ALPHA),
                                     SCRIM_MID_STOP to scrim.copy(alpha = SCRIM_MID_ALPHA),
                                     1f to Color.Transparent,
-                                ),
-                            )
+                                )
+                            onDrawBehind { drawRect(brush) }
                         }
                     } else {
                         Modifier

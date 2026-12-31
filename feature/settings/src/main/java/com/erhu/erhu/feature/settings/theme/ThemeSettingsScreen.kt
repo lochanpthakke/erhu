@@ -833,25 +833,6 @@ fun ThemeSettingsScreen(
             }
         }
 
-        SettingsSection(title = stringResource(CommonR.string.theme_library_view_mode_title)) {
-            SettingsGroup(selectable = true) {
-                listOf(
-                    Triple("GRID", CommonR.string.theme_view_mode_grid, Icons.Default.GridView),
-                    Triple("LIST", CommonR.string.theme_view_mode_list, Icons.AutoMirrored.Filled.ViewList),
-                    Triple("DRAWER", CommonR.string.theme_view_mode_drawer, Icons.Default.Menu),
-                ).forEach { (mode, labelRes, icon) ->
-                    row {
-                        SettingsChoiceRow(
-                            title = stringResource(labelRes),
-                            selected = libraryLayout == mode,
-                            onClick = { viewModel.selectLibraryLayout(mode) },
-                            leading = { SettingsIcon(icon) },
-                        )
-                    }
-                }
-            }
-        }
-
         SettingsSection(title = stringResource(CommonR.string.theme_widget_section_title)) {
             SettingsGroup(selectable = true) {
                 BuiltInThemes.ALL_BUILT_IN_THEMES.forEach { theme ->

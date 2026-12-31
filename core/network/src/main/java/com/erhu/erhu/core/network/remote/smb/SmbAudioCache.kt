@@ -123,16 +123,21 @@ class SmbAudioCache @Inject constructor(@ApplicationContext context: Context) {
         initialize()
         val name = "${key.prefix}-$suffix"
         val file = File(directory, name)
-        val atomic = android.util.AtomicFile(file)
+        val temp = File(directory, "$name.${java.util.UUID.randomUUID()}.tmp")
         try {
-            val output = atomic.startWrite()
-            try { output.write(data); atomic.finishWrite(output) }
-            catch (e: java.io.IOException) { atomic.failWrite(output); throw e }
+            // Skip flash fsync on every 256 KB block: this is an evictable cacheDir audio cache.
+            temp.outputStream().use { it.write(data) }
+            if (!temp.renameTo(file)) {
+                file.delete()
+                if (!temp.renameTo(file)) throw java.io.IOException("Failed to commit SMB cache block")
+            }
             bytes -= entries.put(name, data.size.toLong()) ?: 0L
             bytes += data.size
             trim()
         } catch (_: java.io.IOException) {
             // Playback must continue if the device cannot write its temporary cache.
+        } finally {
+            temp.delete()
         }
     }
 
@@ -140,7 +145,7 @@ class SmbAudioCache @Inject constructor(@ApplicationContext context: Context) {
         if (initialized) return
         initialized = true
         directory.mkdirs()
-        directory.listFiles()?.filter { it.isFile && it.name.matches(Regex("[0-9]+-[a-f0-9]{64}-(size|[0-9]+)")) }
+        directory.listFiles()?.filter { it.isFile && it.name.matches(BLOCK_FILE_REGEX) }
             ?.sortedBy { it.lastModified() }?.forEach {
                 entries[it.name] = it.length()
                 bytes += it.length()
@@ -167,6 +172,7 @@ class SmbAudioCache @Inject constructor(@ApplicationContext context: Context) {
     companion object {
         val sizes = listOf(256, 512, 1024)
         const val BLOCK_BYTES = 256 * 1024
+        private val BLOCK_FILE_REGEX = Regex("[0-9]+-[a-f0-9]{64}-(size|[0-9]+)")
     }
 }
 

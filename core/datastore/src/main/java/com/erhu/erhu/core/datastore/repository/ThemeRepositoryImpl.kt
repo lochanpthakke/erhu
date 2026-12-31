@@ -16,8 +16,11 @@ import com.erhu.erhu.core.model.CustomColorPreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -37,106 +40,89 @@ class ThemeRepositoryImpl
     ) : ThemeRepository {
         private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
-        override val textDisplayPreferences = dataStore.data.map { proto ->
-            com.erhu.erhu.core.model.TextDisplayPreferences(
-                songTitles = !proto.hasMarqueeSongTitles() || proto.marqueeSongTitles,
-                albumTitles = !proto.hasMarqueeAlbumTitles() || proto.marqueeAlbumTitles,
-                artists = !proto.hasMarqueeArtists() || proto.marqueeArtists,
-            )
-        }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.erhu.erhu.core.model.TextDisplayPreferences())
+        private val protoState: StateFlow<PlaybackStateProto> =
+            dataStore.data
+                .catch { emit(PlaybackStateProto.getDefaultInstance()) }
+                .stateIn(scope, SharingStarted.Eagerly, PlaybackStateProto.getDefaultInstance())
 
-        override val autoDownloadLyrics = dataStore.data.map { it.autoDownloadLyrics }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        private fun <T> mapProto(
+            initial: T,
+            transform: (PlaybackStateProto) -> T,
+        ): StateFlow<T> =
+            protoState
+                .map(transform)
+                .distinctUntilChanged()
+                .stateIn(scope, SharingStarted.WhileSubscribed(5_000L), initial)
 
-        override val portraitImmersiveMode = dataStore.data.map { it.portraitImmersiveMode }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val textDisplayPreferences =
+            mapProto(com.erhu.erhu.core.model.TextDisplayPreferences()) { proto ->
+                com.erhu.erhu.core.model.TextDisplayPreferences(
+                    songTitles = !proto.hasMarqueeSongTitles() || proto.marqueeSongTitles,
+                    albumTitles = !proto.hasMarqueeAlbumTitles() || proto.marqueeAlbumTitles,
+                    artists = !proto.hasMarqueeArtists() || proto.marqueeArtists,
+                )
+            }
 
-        override val playlistLiveCoverOverride = dataStore.data.map { it.playlistLiveCoverOverride }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val autoDownloadLyrics = mapProto(false) { it.autoDownloadLyrics }
 
-        override val useStarFavoriteIcon = dataStore.data.map { it.useStarFavoriteIcon }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val portraitImmersiveMode = mapProto(false) { it.portraitImmersiveMode }
 
-        override val customColorsEnabled = dataStore.data.map { it.customColorsEnabled }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val playlistLiveCoverOverride = mapProto(false) { it.playlistLiveCoverOverride }
 
-        override val customPillColor = dataStore.data.map { it.customPillColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val useStarFavoriteIcon = mapProto(false) { it.useStarFavoriteIcon }
 
-        override val customIconColor = dataStore.data.map { it.customIconColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val customColorsEnabled = mapProto(false) { it.customColorsEnabled }
 
-        override val savedCustomColors = dataStore.data.map { it.savedCustomColorsList }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+        override val customPillColor = mapProto(null) { it.customPillColor.takeIf { c -> c != 0 } }
+
+        override val customIconColor = mapProto(null) { it.customIconColor.takeIf { c -> c != 0 } }
+
+        override val savedCustomColors = mapProto(emptyList()) { it.savedCustomColorsList }
 
         override val savedTargetCustomColors =
-            dataStore.data
-                .map { proto -> proto.savedTargetCustomColorsMap.mapValues { it.value.colorsList } }
-                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyMap())
+            mapProto(emptyMap()) { proto -> proto.savedTargetCustomColorsMap.mapValues { it.value.colorsList } }
 
-        override val customPrimaryFontColor = dataStore.data.map { it.customPrimaryFontColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val customPrimaryFontColor = mapProto(null) { it.customPrimaryFontColor.takeIf { c -> c != 0 } }
 
-        override val customSecondaryFontColor = dataStore.data.map { it.customSecondaryFontColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val customSecondaryFontColor = mapProto(null) { it.customSecondaryFontColor.takeIf { c -> c != 0 } }
 
-        override val nowPlayingPlainCards = dataStore.data.map { it.nowPlayingPlainCards }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val nowPlayingPlainCards = mapProto(false) { it.nowPlayingPlainCards }
 
-        override val disableNowPlayingBlur = dataStore.data.map { it.disableNowPlayingBlur }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val disableNowPlayingBlur = mapProto(false) { it.disableNowPlayingBlur }
 
-        override val disableLandscapeGlow = dataStore.data.map { it.disableLandscapeGlow }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val disableLandscapeGlow = mapProto(false) { it.disableLandscapeGlow }
 
-        override val customNowPlayingCardColor = dataStore.data.map { it.customNowPlayingCardColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val customNowPlayingCardColor = mapProto(null) { it.customNowPlayingCardColor.takeIf { c -> c != 0 } }
 
-        override val customLyricsCardColor = dataStore.data.map { it.customLyricsCardColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val customLyricsCardColor = mapProto(null) { it.customLyricsCardColor.takeIf { c -> c != 0 } }
 
-        override val customNowPlayingBgColor = dataStore.data.map { it.customNowPlayingBgColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val customNowPlayingBgColor = mapProto(null) { it.customNowPlayingBgColor.takeIf { c -> c != 0 } }
 
-        override val glassTintEnabled = dataStore.data.map { it.glassTintEnabled }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val glassTintEnabled = mapProto(false) { it.glassTintEnabled }
 
-        override val customAppBgColor = dataStore.data.map { it.customAppBgColor.takeIf { c -> c != 0 } }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+        override val customAppBgColor = mapProto(null) { it.customAppBgColor.takeIf { c -> c != 0 } }
 
-        override val overrideAppBgEnabled = dataStore.data.map { it.overrideAppBgEnabled }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val overrideAppBgEnabled = mapProto(false) { it.overrideAppBgEnabled }
 
-        override val overrideNowPlayingBgEnabled = dataStore.data.map { it.overrideNowPlayingBgEnabled }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+        override val overrideNowPlayingBgEnabled = mapProto(false) { it.overrideNowPlayingBgEnabled }
 
         override val customColorPresets: StateFlow<List<CustomColorPreset>> =
-            dataStore.data
-                .map { proto -> proto.customColorPresetsList.map { it.toDomain() } }
-                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+            mapProto(emptyList()) { proto -> proto.customColorPresetsList.map { it.toDomain() } }
 
-        override val customFontsFolderUri = dataStore.data.map { it.customFontsFolderUri }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+        override val customFontsFolderUri = mapProto("") { it.customFontsFolderUri }
 
-        override val customFontsFolderPath = dataStore.data.map { it.customFontsFolderPath }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+        override val customFontsFolderPath = mapProto("") { it.customFontsFolderPath }
 
-        override val customPrimaryFontName = dataStore.data.map { it.customPrimaryFontName }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+        override val customPrimaryFontName = mapProto("") { it.customPrimaryFontName }
 
-        override val customPrimaryFontPath = dataStore.data.map { it.customPrimaryFontPath }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+        override val customPrimaryFontPath = mapProto("") { it.customPrimaryFontPath }
 
-        override val customSecondaryFontName = dataStore.data.map { it.customSecondaryFontName }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+        override val customSecondaryFontName = mapProto("") { it.customSecondaryFontName }
 
-        override val customSecondaryFontPath = dataStore.data.map { it.customSecondaryFontPath }
-            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "")
+        override val customSecondaryFontPath = mapProto("") { it.customSecondaryFontPath }
 
         val nowPlayingBackgroundFollowsTheme: StateFlow<Boolean> =
-            dataStore.data
-                .map { it.nowPlayingBackgroundFollowsTheme }
-                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+            mapProto(false) { it.nowPlayingBackgroundFollowsTheme }
 
         override suspend fun setMarquee(field: com.erhu.erhu.core.model.MetadataTextField, enabled: Boolean): AppResult<Unit> = appResultOf {
             dataStore.updateData { current ->
@@ -504,17 +490,16 @@ class ThemeRepositoryImpl
         override val defaultStartSection: StateFlow<String> = _defaultStartSection.asStateFlow()
 
         override val vybeEnabled: StateFlow<Boolean?> =
-            dataStore.data
+            protoState
                 .map { it.vybeEnabledOrDefault() }
-                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+                .distinctUntilChanged()
+                .stateIn(scope, SharingStarted.Eagerly, null)
 
         override val onboardingCompleted: StateFlow<Boolean?> =
-            dataStore.data
-                .map { it.onboardingCompleted }
-                .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+            mapProto(null) { it.onboardingCompleted }
 
         override val navigationSetup: StateFlow<NavigationSetup?> =
-            dataStore.data
+            protoState
                 .map {
                     NavigationSetup(
                         introductionCompleted = it.onboardingCompleted,
@@ -522,7 +507,8 @@ class ThemeRepositoryImpl
                         vybeEnabled = it.vybeEnabledOrDefault(),
                         defaultStartSection = it.defaultStartSection,
                     )
-                }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+                }.distinctUntilChanged()
+                .stateIn(scope, SharingStarted.Eagerly, null)
 
         override suspend fun saveNavigationQuickAccess(
             sections: List<String>,

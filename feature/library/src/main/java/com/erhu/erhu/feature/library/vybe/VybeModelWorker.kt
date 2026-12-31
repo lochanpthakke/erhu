@@ -71,6 +71,7 @@ class VybeModelWorker
                         if (model == null ||
                             model.size != VybeModelStore.MODEL_BYTES
                         ) {
+                            store.archive.delete()
                             return@withContext failure(R.string.vybe_download_invalid_error)
                         }
                         zip.getInputStream(model).use { input ->
@@ -85,6 +86,7 @@ class VybeModelWorker
                                     if (copied >
                                         VybeModelStore.MODEL_BYTES
                                     ) {
+                                        store.archive.delete()
                                         return@withContext failure(R.string.vybe_download_invalid_error)
                                     }
                                     output.write(buffer, 0, count)
@@ -99,28 +101,33 @@ class VybeModelWorker
                         }
                     }
                     if (staging.length() != VybeModelStore.MODEL_BYTES || VybeModelStore.sha256(staging) != VybeModelStore.MODEL_SHA256) {
+                        store.archive.delete()
                         return@withContext failure(R.string.vybe_download_invalid_error)
                     }
                     ensureActive()
                     Files.move(staging.toPath(), store.model.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                    if (!store.isInstalled()) return@withContext failure(R.string.vybe_download_invalid_error)
+                    store.markVerified()
                     store.archive.delete()
                     Result.success()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (missing: MissingAssetException) {
+                    store.archive.delete()
                     android.util.Log.w("VybeModel", "Published model unavailable", missing)
                     failure(R.string.vybe_download_missing_error)
                 } catch (error: IOException) {
                     android.util.Log.w("VybeModel", "Model transfer interrupted", error)
                     if (StatFs(store.directory.path).availableBytes < STORAGE_MARGIN) {
+                        store.archive.delete()
                         failure(R.string.vybe_download_storage_error)
                     } else if (runAttemptCount < MAX_RETRIES) {
                         Result.retry()
                     } else {
+                        store.archive.delete()
                         failure(R.string.vybe_download_network_error)
                     }
                 } catch (error: Exception) {
+                    store.archive.delete()
                     android.util.Log.w("VybeModel", "Model installation failed", error)
                     failure(R.string.vybe_download_install_error)
                 } finally {
@@ -187,11 +194,16 @@ class VybeModelWorker
 
         private fun failure(message: Int) = Result.failure(workDataOf("error" to message))
 
+        private var channelCreated = false
+
         private fun foreground(percent: Int): ForegroundInfo {
             val localized = AppLocaleManager.localizedContext(context)
             val title = localized.getString(R.string.vybe_download_title)
-            val manager = context.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
+            if (!channelCreated) {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                manager.createNotificationChannel(NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW))
+                channelCreated = true
+            }
             val notification =
                 NotificationCompat
                     .Builder(context, CHANNEL)

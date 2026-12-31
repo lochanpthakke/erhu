@@ -7,6 +7,16 @@
         <exclude domain="database" path="empee3.db-wal" />
         <exclude domain="file" path="vybe" />
         <exclude domain="file" path="crash_logs" />
+        <exclude domain="file" path="album-artwork-v1" />
+        <exclude domain="file" path="online-lyrics" />
+        <exclude domain="file" path="remote-art" />
+        <exclude domain="file" path="smb-catalogue" />
+        <exclude domain="file" path="artwork/custom_songs" />
+        <exclude domain="file" path="playlist_artwork" />
+        <exclude domain="file" path="artist_artwork" />
+        <exclude domain="file" path="datastore/announcements.preferences_pb" />
+        <exclude domain="sharedpref" path="smb-downloaded-files.xml" />
+        <exclude domain="sharedpref" path="widget-preview-publication.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="empee3.db" />
@@ -14,5 +24,15 @@
         <exclude domain="database" path="empee3.db-wal" />
         <exclude domain="file" path="vybe" />
         <exclude domain="file" path="crash_logs" />
+        <exclude domain="file" path="album-artwork-v1" />
+        <exclude domain="file" path="online-lyrics" />
+        <exclude domain="file" path="remote-art" />
+        <exclude domain="file" path="smb-catalogue" />
+        <exclude domain="file" path="artwork/custom_songs" />
+        <exclude domain="file" path="playlist_artwork" />
+        <exclude domain="file" path="artist_artwork" />
+        <exclude domain="file" path="datastore/announcements.preferences_pb" />
+        <exclude domain="sharedpref" path="smb-downloaded-files.xml" />
+        <exclude domain="sharedpref" path="widget-preview-publication.xml" />
     </device-transfer>
 </data-extraction-rules>

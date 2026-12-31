@@ -112,15 +112,16 @@ class AlbumArtworkFinder(
                         attemptedImages += candidate.imageUrl
                         currentCoroutineContext().ensureActive()
                         try {
+                            val cachedBytes = cache.bytes(candidate.imageUrl)
                             val bytes =
-                                cache.bytes(candidate.imageUrl)
+                                cachedBytes
                                     ?: withTimeout(minOf(4500, deadline - elapsed()).coerceAtLeast(1)) { download(candidate.imageUrl) }
                             val facts =
                                 inspector.inspect(bytes) ?: run {
                                     imageErrors += "Unsupported image data"
                                     continue
                                 }
-                            cache.saveImage(candidate.imageUrl, bytes)
+                            if (cachedBytes == null) cache.saveImage(candidate.imageUrl, bytes)
                             validated +=
                                 candidate.copy(
                                     width = facts.width,
@@ -169,8 +170,10 @@ class AlbumArtworkFinder(
                         )
                     } catch (e: TimeoutCancellationException) {
                         currentCoroutineContext().ensureActive()
-                        outcomes +=
-                            ProviderOutcome(name, status = ProviderStatus.TIMED_OUT, errorMessage = "Provider timed out")
+                        synchronized(resultLock) {
+                            outcomes +=
+                                ProviderOutcome(name, status = ProviderStatus.TIMED_OUT, errorMessage = "Provider timed out")
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

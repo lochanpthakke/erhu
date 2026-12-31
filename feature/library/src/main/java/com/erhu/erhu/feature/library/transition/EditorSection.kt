@@ -38,23 +38,37 @@ import com.erhu.erhu.core.common.locale.LocaleFormatters
 import com.erhu.erhu.core.designsystem.artwork.SongArtwork
 import com.erhu.erhu.core.designsystem.component.PressIconButton
 import com.erhu.erhu.core.designsystem.foundation.Spacing
+import com.erhu.erhu.core.model.AutomationKind
 import com.erhu.erhu.core.model.EqMove
+import com.erhu.erhu.core.model.TrackFilterType
+import com.erhu.erhu.core.model.TransitionRole
 import com.erhu.erhu.core.model.TransitionSpec
 import com.erhu.erhu.core.model.VolumeShape
 import com.erhu.erhu.core.playback.transition.PreviewState
 import com.erhu.erhu.feature.library.formatTimestamp
+import kotlin.math.roundToInt
 
 // Building blocks of the transition editor (see TransitionEditorScreen).
 
-/** The editor's floating option panels. */
+/** The editor's independent per-track automation sections. */
 internal enum class EditorSection(
-    @param:StringRes val titleRes: Int,
+    val kind: AutomationKind,
     val color: Color,
 ) {
-    VOLUME(R.string.transition_section_volume, AutomationColors.volume),
-    EQ(R.string.transition_section_eq, AutomationColors.eq),
-    FILTER(R.string.transition_section_filter, AutomationColors.filter),
+    VOLUME(AutomationKind.VOLUME, AutomationColors.volume),
+    EQ(AutomationKind.EQ, AutomationColors.eq),
+    FILTER(AutomationKind.FILTER, AutomationColors.filter),
+    TEMPO(AutomationKind.TEMPO, AutomationColors.tempo),
 }
+
+@Composable
+internal fun EditorSection.displayTitle(): String =
+    when (this) {
+        EditorSection.VOLUME -> stringResource(R.string.transition_section_volume)
+        EditorSection.EQ -> stringResource(R.string.transition_section_eq)
+        EditorSection.FILTER -> stringResource(R.string.transition_section_filter)
+        EditorSection.TEMPO -> "Tempo"
+    }
 
 @Composable
 internal fun TrackRow(
@@ -127,19 +141,49 @@ internal fun DurationPill(
 }
 
 @Composable
-internal fun sectionValue(
+internal fun trackSectionValue(
     section: EditorSection,
     spec: TransitionSpec?,
+    role: TransitionRole,
+    trackBpm: Int?,
 ): String {
     if (spec == null) return stringResource(R.string.transition_none)
-    val locale = AppLocaleManager.activeLocale(LocalContext.current)
+    val track = spec.effectiveTrack(role)
     return when (section) {
-        EditorSection.VOLUME ->
-            VolumeShape.of(spec)?.labelRes()?.let { stringResource(it) } ?: stringResource(R.string.transition_custom_curve)
-        EditorSection.EQ ->
-            EqMove.of(spec)?.labelRes()?.let { stringResource(it) }
-                ?: stringResource(R.string.transition_bass_swap_at, LocaleFormatters.formatInteger(percent(spec.bassSwapAt), locale))
-        EditorSection.FILTER -> stringResource(spec.filter.labelRes())
+        EditorSection.VOLUME -> {
+            val vol = track.volumeCurve
+            if (vol != null) {
+                "Custom (${vol.points.size} pts)"
+            } else {
+                VolumeShape.of(spec)?.labelRes()?.let { stringResource(it) } ?: stringResource(R.string.transition_custom_curve)
+            }
+        }
+        EditorSection.EQ -> {
+            val parts =
+                buildList {
+                    if (track.hasBassCut) add("Bass curve")
+                    if (track.midDuck) add("Mid duck")
+                }
+            if (parts.isEmpty()) stringResource(R.string.transition_none) else parts.joinToString(" · ")
+        }
+        EditorSection.FILTER -> {
+            val parts =
+                buildList {
+                    if (track.filterType != TrackFilterType.NONE) add(track.filterType.label)
+                    if (track.echoOut) add("Echo ${track.echoDelayMs}ms")
+                }
+            if (parts.isEmpty()) stringResource(R.string.transition_none) else parts.joinToString(" · ")
+        }
+        EditorSection.TEMPO -> {
+            val curve = track.tempoCurve ?: return "Normal (1.0×)"
+            val startR = curve.valueAt(0f)
+            val endR = curve.valueAt(1f)
+            if (trackBpm != null) {
+                "${(trackBpm * startR).roundToInt()} → ${(trackBpm * endR).roundToInt()} BPM"
+            } else {
+                "${"%.2f".format(startR)}× → ${"%.2f".format(endR)}×"
+            }
+        }
     }
 }
 
@@ -147,26 +191,32 @@ internal fun sectionValue(
 internal fun SectionRow(
     section: EditorSection,
     value: String,
+    highlighted: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val title = stringResource(section.titleRes)
+    val title = section.displayTitle()
     val clickLabel = stringResource(R.string.transition_cd_change_section, title)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
                 .fillMaxWidth()
+                .background(if (highlighted) section.color.copy(alpha = 0.12f) else Color.Transparent)
                 .clickable(onClickLabel = clickLabel, onClick = onClick)
                 .padding(horizontal = Spacing.lg, vertical = Spacing.lg),
     ) {
-        ColorBar(section.color)
+        ColorBar(if (highlighted) section.color else AutomationColors.inactiveCurve.copy(alpha = 0.6f))
         Spacer(Modifier.width(Spacing.md))
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+        )
         Spacer(Modifier.width(Spacing.lg))
         Text(
             value,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (highlighted) section.color else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.End,
@@ -220,7 +270,7 @@ internal fun SheetTitle(
         ColorBar(section.color)
         Spacer(Modifier.width(Spacing.md))
         Text(
-            stringResource(section.titleRes),
+            section.displayTitle(),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),

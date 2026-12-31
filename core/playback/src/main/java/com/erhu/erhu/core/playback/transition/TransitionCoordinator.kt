@@ -39,6 +39,15 @@ internal interface TransitionHost {
         index: Int,
         positionMs: Long,
     )
+
+    /** Temporarily modulates the main player's speed/pitch during an incoming tempo ramp. */
+    fun setSpeedAndPitch(
+        speed: Float,
+        pitch: Float,
+    ) = Unit
+
+    /** Current user-configured pitch (1.0f by default). */
+    val pitch: Float get() = 1f
 }
 
 /** The incoming track's fade, applied inside the main player's audio pipeline. */
@@ -86,6 +95,13 @@ internal interface TailPlayer {
 
     fun setSpeed(speed: Float)
 
+    fun setSpeedAndPitch(
+        speed: Float,
+        pitch: Float,
+    ) = setSpeed(speed)
+
+    val positionMs: Long get() = 0L
+
     /** Stops at once (with a very short ramp) and frees the player. */
     fun release()
 }
@@ -127,6 +143,8 @@ internal class TransitionCoordinator(
         val generation: Int,
         val tail: TailPlayer,
         val incomingEntry: Any?,
+        val outTempo: TempoRampDriver? = null,
+        val inTempo: TempoRampDriver? = null,
     )
 
     private var generation = 0
@@ -237,7 +255,7 @@ internal class TransitionCoordinator(
         if (!isCurrent(item) || item.phase != Phase.STARTING) return
         // Let the tail's short entry ramp get under way before the main player lets go of the track.
         item.phase = Phase.HANDING_OVER
-        item.scheduled += host.postDelayed(HANDOVER_DELAY_MS) { handOver(item) }
+        item.scheduled += host.postDelayed(HANDOVER_DELAY_MS + item.plan.incomingDelayMs) { handOver(item) }
     }
 
     private fun handOver(item: Pending) {
@@ -248,11 +266,61 @@ internal class TransitionCoordinator(
         item.scheduled.forEach(Cancellable::cancel)
         pending = null
         stopActive(cancelFade = false)
-        active = Active(item.generation, tail, item.nextEntry)
-        incomingFade.arm(TransitionAutomation(TransitionRole.INCOMING, item.plan.spec, item.plan.durationMs))
+        active =
+            Active(
+                generation = item.generation,
+                tail = tail,
+                incomingEntry = item.nextEntry,
+                outTempo = startTempoDriver(TransitionRole.OUTGOING, item.plan, tail),
+                inTempo = startTempoDriver(TransitionRole.INCOMING, item.plan, tail),
+            )
+        incomingFade.arm(
+            TransitionAutomation(
+                TransitionRole.INCOMING,
+                item.plan.spec,
+                item.plan.durationMs,
+                leadInMs = -item.plan.incomingDelayMs.toInt(),
+            ),
+        )
         fadeCheck?.cancel()
         fadeCheck = host.postDelayed(FADE_START_TIMEOUT_MS) { if (!incomingFade.hasStarted) incomingFade.cancel() }
         host.advanceTo(item.plan.nextIndex, item.plan.incomingStartMs)
+    }
+
+    private fun startTempoDriver(
+        role: TransitionRole,
+        plan: TransitionDecision.Planned,
+        tail: TailPlayer,
+    ): TempoRampDriver? {
+        val track = plan.spec.effectiveTrack(role)
+        if (!track.hasTempoRamp) return null
+        val baseSpeed = host.speed
+        val basePitch = host.pitch
+        return when (role) {
+            TransitionRole.OUTGOING ->
+                TempoRampDriver(
+                    role = role,
+                    track = track,
+                    baseSpeed = baseSpeed,
+                    basePitch = basePitch,
+                    startMediaMs = plan.startAtMs,
+                    durationMs = plan.durationMs,
+                    positionProvider = { tail.positionMs },
+                    applySpeedPitch = { s, p -> tail.setSpeedAndPitch(s, p) },
+                ).also { it.start() }
+            TransitionRole.INCOMING ->
+                TempoRampDriver(
+                    role = role,
+                    track = track,
+                    baseSpeed = baseSpeed,
+                    basePitch = basePitch,
+                    startMediaMs = plan.incomingStartMs,
+                    durationMs = plan.durationMs,
+                    positionProvider = { host.positionMs },
+                    applySpeedPitch = { s, p -> host.setSpeedAndPitch(s, p) },
+                    onRestore = { host.setSpeedAndPitch(baseSpeed, basePitch) },
+                ).also { it.start() }
+        }
     }
 
     private fun listenerFor(
@@ -288,6 +356,8 @@ internal class TransitionCoordinator(
     private fun stopActive(cancelFade: Boolean) {
         val current = active ?: return
         active = null
+        current.outTempo?.stop(restore = false)
+        current.inTempo?.stop(restore = true)
         current.tail.release()
         if (cancelFade) {
             fadeCheck?.cancel()

@@ -120,6 +120,8 @@ message PlaybackStateProto {
   // False (default): playlist custom live cover plays only on the playlist header.
   // True: overrides Now Playing / Clamshell / Landscape live cover while playing from that playlist.
   bool playlist_live_cover_override = 76;
+  // Standalone song-to-song transitions, keyed "s<fromSongId>>s<toSongId>". Absent = inherit.
+  map<string, CollectionTransitionProto> song_pair_transitions = 77;
 }
 
 message CustomColorPresetProto {
@@ -186,6 +188,27 @@ message TransitionSpecProto {
   // Cue points of a pair: ms skipped at the outgoing track's end, and where the incoming track starts.
   int32 outgoing_cut_ms = 11;
   int32 incoming_start_ms = 12;
+  bool echo_out = 13;
+  int32 echo_delay_ms = 14;
+  bool mid_duck = 15;
+  TrackAutomationProto outgoing_track = 16;
+  TrackAutomationProto incoming_track = 17;
+}
+
+message TrackAutomationProto {
+  repeated float vol_t = 1;
+  repeated float vol_val = 2;
+  repeated float bass_t = 3;
+  repeated float bass_val = 4;
+  bool mid_duck = 5;
+  string filter_type = 6;
+  repeated float filter_t = 7;
+  repeated float filter_val = 8;
+  repeated float tempo_t = 9;
+  repeated float tempo_val = 10;
+  optional bool key_lock = 11;
+  bool echo_out = 12;
+  int32 echo_delay_ms = 13;
 }
 
 // Curve names are stored as strings, so unknown values from other versions fall back to defaults.

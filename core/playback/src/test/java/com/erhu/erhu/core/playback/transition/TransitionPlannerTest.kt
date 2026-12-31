@@ -43,7 +43,7 @@ class TransitionPlannerTest {
         val shortOutgoing = TransitionPlanner.plan(info(outgoing = 3_000)) as TransitionDecision.Planned
         assertEquals(1_500, shortOutgoing.durationMs)
         assertEquals(1_500, shortOutgoing.startAtMs) // never before the middle of the outgoing track
-        assertEquals(NoTransitionReason.TOO_SHORT, reason(info(incoming = 400)))
+        assertEquals(NoTransitionReason.TOO_SHORT, reason(info(incoming = 80)))
         assertEquals(NoTransitionReason.UNKNOWN_DURATION, reason(info(outgoing = 0)))
     }
 

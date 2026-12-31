@@ -56,6 +56,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -207,6 +209,7 @@ fun AlbumDetailScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var menuOpened by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val liveCoverViewModel: LiveCoverViewModel = hiltViewModel()
     val liveCoverVideoPicker =
         rememberLauncherForActivityResult(
@@ -216,16 +219,22 @@ fun AlbumDetailScreen(
             if (uri != null && currentAlbum != null) {
                 liveCoverViewModel.bind(currentAlbum)
                 val tmp = java.io.File(context.cacheDir, "picked_album_live_${currentAlbum.id}.mp4")
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        tmp.outputStream().use { output -> input.copyTo(output) }
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            tmp.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            liveCoverViewModel.importCustomLiveCover(tmp) { msg ->
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        tmp.delete()
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            android.widget.Toast.makeText(context, e.message ?: "Could not read video", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     }
-                    liveCoverViewModel.importCustomLiveCover(tmp) { msg ->
-                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                } catch (e: Exception) {
-                    tmp.delete()
-                    android.widget.Toast.makeText(context, e.message ?: "Could not read video", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -233,13 +242,18 @@ fun AlbumDetailScreen(
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent(),
         ) { uri: Uri? ->
-            if (uri != null && detail?.album != null) {
-                try {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    if (bytes != null && bytes.isNotEmpty()) {
-                        viewModel.applyArtworkBytesToAlbum(detail.album, bytes)
+            val currentAlbum = detail?.album
+            if (uri != null && currentAlbum != null) {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                viewModel.applyArtworkBytesToAlbum(currentAlbum, bytes)
+                            }
+                        }
+                    } catch (_: Exception) {
                     }
-                } catch (_: Exception) {
                 }
             }
         }

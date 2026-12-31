@@ -85,15 +85,3 @@ class SeekToPercentAction : ActionCallback {
         val KEY_PERCENT = ActionParameters.Key<Float>("percent")
     }
 }
-
-class SeekForwardAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters,
-    ) {
-        performWidgetAction(context, "SeekForward") { controller ->
-            controller.seekTo(controller.playbackState.value.positionMs + 10_000L)
-        }
-    }
-}

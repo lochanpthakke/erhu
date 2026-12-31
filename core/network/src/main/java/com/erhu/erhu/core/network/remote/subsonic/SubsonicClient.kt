@@ -250,6 +250,10 @@ internal suspend fun <T> Call.await(read: (Response) -> T): T =
                     call: Call,
                     response: Response,
                 ) {
+                    if (!continuation.isActive) {
+                        response.close()
+                        return
+                    }
                     continuation.resume(runCatching { response.use(read) })
                 }
             },

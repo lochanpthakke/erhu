@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -424,37 +425,46 @@ class LibraryViewModel
                 .distinctUntilChanged()
 
         val searchResults: StateFlow<List<Song>> =
-            combine(settledUtilitySearch, searchIndex) { (query, scope), index ->
-                if (query.isEmpty() || scope != UtilitySearchScope.ALL) {
-                    emptyList()
-                } else {
-                    kotlinx.coroutines.withContext(Dispatchers.Default) {
-                        filterSongs(index.songs, query, UTILITY_SEARCH_LIMIT)
+            settledUtilitySearch
+                .flatMapLatest { (query, scope) ->
+                    if (query.isEmpty() || scope != UtilitySearchScope.ALL) {
+                        flowOf(emptyList())
+                    } else {
+                        searchIndex.map { index ->
+                            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                                filterSongs(index.songs, query, UTILITY_SEARCH_LIMIT)
+                            }
+                        }
                     }
-                }
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         val searchAlbums: StateFlow<List<Album>> =
-            combine(settledUtilitySearch, searchIndex) { (query, scope), index ->
-                if (query.isEmpty() || scope == UtilitySearchScope.ARTISTS_ONLY) {
-                    emptyList()
-                } else {
-                    kotlinx.coroutines.withContext(Dispatchers.Default) {
-                        filterAlbums(index.albums, query, UTILITY_SEARCH_LIMIT)
+            settledUtilitySearch
+                .flatMapLatest { (query, scope) ->
+                    if (query.isEmpty() || scope == UtilitySearchScope.ARTISTS_ONLY) {
+                        flowOf(emptyList())
+                    } else {
+                        searchIndex.map { index ->
+                            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                                filterAlbums(index.albums, query, UTILITY_SEARCH_LIMIT)
+                            }
+                        }
                     }
-                }
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         val searchArtists: StateFlow<List<Artist>> =
-            combine(settledUtilitySearch, searchIndex) { (query, scope), index ->
-                if (query.isEmpty() || scope == UtilitySearchScope.ALBUMS_ONLY) {
-                    emptyList()
-                } else {
-                    kotlinx.coroutines.withContext(Dispatchers.Default) {
-                        filterArtists(index.artists, query, UTILITY_SEARCH_LIMIT)
+            settledUtilitySearch
+                .flatMapLatest { (query, scope) ->
+                    if (query.isEmpty() || scope == UtilitySearchScope.ALBUMS_ONLY) {
+                        flowOf(emptyList())
+                    } else {
+                        searchIndex.map { index ->
+                            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                                filterArtists(index.artists, query, UTILITY_SEARCH_LIMIT)
+                            }
+                        }
                     }
-                }
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         private val _recentSearches = MutableStateFlow<List<String>>(emptyList())
         val recentSearches: StateFlow<List<String>> = _recentSearches.asStateFlow()
@@ -578,7 +588,8 @@ class LibraryViewModel
                         .mapNotNull { artist ->
                             artist.artworkUri?.takeIf(ArtistArtworkCache::hasArtwork)?.let { artist.id to it }
                         }.toMap()
-                }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+                }.flowOn(Dispatchers.Default)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
 
         /**
          * Id of the playing song only. Screens that just highlight the current row
@@ -591,7 +602,7 @@ class LibraryViewModel
                 .distinctUntilChanged()
                 .stateIn(
                     viewModelScope,
-                    SharingStarted.Eagerly,
+                    SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
                     playbackRepository.playbackState.value.currentSong
                         ?.id,
                 )

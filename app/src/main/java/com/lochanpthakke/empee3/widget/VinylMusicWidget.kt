@@ -132,20 +132,32 @@ class VinylMusicWidget : GlanceAppWidget() {
         id: GlanceId,
     ) {
         provideContent {
-            // Throttle position updates to 15-second buckets to eliminate high-frequency SystemUI re-inflation (flickering)
-            val throttledPlaybackFlow =
+            val widgetFlow =
                 remember(context) {
                     context
                         .playbackController()
                         .playbackState
                         .map { state ->
-                            val bucketedPosition = (state.positionMs / 15000) * 15000
-                            state.copy(positionMs = bucketedPosition)
+                            VinylWidgetState(
+                                song = state.currentSong,
+                                isPlaying =
+                                    state.status == PlaybackStatus.PLAYING ||
+                                        state.status == PlaybackStatus.BUFFERING,
+                            )
                         }.distinctUntilChanged()
                 }
-            val initialState = remember(context) { context.playbackController().playbackState.value }
-            val playbackState by throttledPlaybackFlow.collectAsState(initial = initialState)
-            val song = playbackState.currentSong
+            val initialState =
+                remember(context) {
+                    val state = context.playbackController().playbackState.value
+                    VinylWidgetState(
+                        song = state.currentSong,
+                        isPlaying =
+                            state.status == PlaybackStatus.PLAYING ||
+                                state.status == PlaybackStatus.BUFFERING,
+                    )
+                }
+            val widgetState by widgetFlow.collectAsState(initial = initialState)
+            val song = widgetState.song
             // Glance composes on the main thread: crop the artwork and read its colours on a worker.
             val art by produceState(VinylArt.NONE, song?.id) {
                 value =
@@ -165,9 +177,7 @@ class VinylMusicWidget : GlanceAppWidget() {
                 artwork = art.circular,
                 colors = art.colors,
                 hasSong = song != null,
-                isPlaying =
-                    playbackState.status == PlaybackStatus.PLAYING ||
-                        playbackState.status == PlaybackStatus.BUFFERING,
+                isPlaying = widgetState.isPlaying,
             )
         }
     }
@@ -365,3 +375,8 @@ class VinylMusicWidget : GlanceAppWidget() {
         return output
     }
 }
+
+private data class VinylWidgetState(
+    val song: com.erhu.erhu.core.model.Song?,
+    val isPlaying: Boolean,
+)

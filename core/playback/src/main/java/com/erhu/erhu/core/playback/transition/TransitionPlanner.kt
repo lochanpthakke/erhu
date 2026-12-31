@@ -46,6 +46,8 @@ internal sealed interface TransitionDecision {
         val spec: TransitionSpec,
         /** Where the incoming track starts (its cue point; 0 = the beginning). */
         val incomingStartMs: Long = 0L,
+        /** Delay after [startAtMs] before the incoming track enters (when scrolled past the pill's left edge). */
+        val incomingDelayMs: Long = 0L,
     ) : TransitionDecision
 
     data class None(
@@ -59,7 +61,7 @@ internal sealed interface TransitionDecision {
  */
 internal object TransitionPlanner {
     /** Transitions shorter than this are skipped rather than squeezed in. */
-    const val MIN_EFFECTIVE_MS = 300
+    const val MIN_EFFECTIVE_MS = 50
 
     @Suppress("ReturnCount")
     fun plan(info: BoundaryInfo): TransitionDecision {
@@ -71,12 +73,15 @@ internal object TransitionPlanner {
         val duration = spec.effectiveDurationMs(info.outgoingDurationMs, info.incomingDurationMs)
         if (duration < MIN_EFFECTIVE_MS) return none(NoTransitionReason.TOO_SHORT)
         // The transition ends at the outgoing cue point (the track's end unless part of it is cut).
+        val rawIncoming = spec.incomingStartMs.toLong()
+        val delayMs = if (rawIncoming < 0L) (-rawIncoming).coerceAtMost((duration - MIN_EFFECTIVE_MS).toLong().coerceAtLeast(0L)) else 0L
         return TransitionDecision.Planned(
             nextIndex = info.nextIndex,
             startAtMs = spec.outgoingEndMs(info.outgoingDurationMs) - duration,
             durationMs = duration,
             spec = spec,
-            incomingStartMs = spec.incomingStartMs.toLong(),
+            incomingStartMs = rawIncoming.coerceAtLeast(0L),
+            incomingDelayMs = delayMs,
         )
     }
 

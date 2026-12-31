@@ -50,12 +50,12 @@ class CustomEqAudioProcessor
         private var current: Array<Array<BandFilter>> = emptyArray()
 
         /** While a change fades in: the chains with the new settings, run beside [current]. */
-        private var next: Array<Array<BandFilter>>? = null
+        @Volatile private var next: Array<Array<BandFilter>>? = null
         private var fadePosition = 0
         private var fadeLength = 1
 
         /** True when every band of [current] passes audio unchanged. */
-        private var currentFlat = true
+        @Volatile private var currentFlat = true
 
         /**
          * Safety limiter after the bands: boosts keep their full effect, and only a sample that would
@@ -209,9 +209,10 @@ class CustomEqAudioProcessor
             if (resetRequested) {
                 resetRequested = false
                 finishFade()
+                limiterGain = 1f
                 current.forEach { chain -> chain.forEach { it.resetState() } }
             }
-            if (!coefficientsDirty) return
+            if (!isEqEnabled || !coefficientsDirty) return
             coefficientsDirty = false
             if (next != null) finishFade()
             val rate = sampleRate()

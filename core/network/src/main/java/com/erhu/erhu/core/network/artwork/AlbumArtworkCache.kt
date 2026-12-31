@@ -70,7 +70,7 @@ class AlbumArtworkCache(
         bytes: ByteArray,
     ) {
         directory.mkdirs()
-        val temp = File(directory, target.name + ".tmp")
+        val temp = File(directory, "${target.name}.${java.util.UUID.randomUUID()}.tmp")
         try {
             temp.outputStream().use {
                 it.write(bytes)
@@ -88,7 +88,10 @@ class AlbumArtworkCache(
         }
     }
 
+    private val writesSincePrune = java.util.concurrent.atomic.AtomicInteger(0)
+
     private fun prune() {
+        if (writesSincePrune.incrementAndGet() % 16 != 0) return
         val files =
             directory
                 .listFiles()

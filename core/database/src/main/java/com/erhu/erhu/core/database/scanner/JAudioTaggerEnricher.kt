@@ -43,6 +43,30 @@ class JAudioTaggerEnricher
                 null
             }
 
+        data class CoreTags(
+            val title: String?,
+            val artist: String?,
+            val album: String?,
+            val albumArtist: String?,
+        )
+
+        @Suppress("TooGenericExceptionCaught")
+        fun readCoreTags(filePath: String): CoreTags {
+            val file = File(filePath)
+            if (!file.exists()) return CoreTags(null, null, null, null)
+            return try {
+                val tag = AudioFileIO.read(file).tag ?: return CoreTags(null, null, null, null)
+                CoreTags(
+                    title = tag.getFirst(FieldKey.TITLE).takeIf { it.isNotBlank() },
+                    artist = tag.getFirst(FieldKey.ARTIST).takeIf { it.isNotBlank() },
+                    album = tag.getFirst(FieldKey.ALBUM).takeIf { it.isNotBlank() },
+                    albumArtist = tag.getFirst(FieldKey.ALBUM_ARTIST).takeIf { it.isNotBlank() },
+                )
+            } catch (_: Exception) {
+                CoreTags(null, null, null, null)
+            }
+        }
+
         @Suppress("TooGenericExceptionCaught")
         fun extractYearFromId3Header(filePath: String): Int {
             val file = File(filePath)
@@ -56,8 +80,7 @@ class JAudioTaggerEnricher
                         .ifBlank { tag.getFirst(FieldKey.ORIGINAL_YEAR) }
                         .takeIf { it.isNotBlank() } ?: return 0
 
-                val regex = Regex("""\b(19\d{2}|20\d{2})\b""")
-                val match = regex.find(yearStr)
+                val match = YEAR_REGEX.find(yearStr)
                 match?.value?.toIntOrNull() ?: 0
             } catch (_: Exception) {
                 0
@@ -119,5 +142,6 @@ class JAudioTaggerEnricher
 
         companion object {
             private const val TAG = "JAudioTaggerEnricher"
+            private val YEAR_REGEX = Regex("""\b(19\d{2}|20\d{2})\b""")
         }
     }

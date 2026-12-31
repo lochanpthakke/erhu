@@ -101,6 +101,17 @@ android {
             // TextProofreader and TextSummarizer. VYBE's TextEmbedder loads libmediapipe_tasks_jni (kept).
             excludes += "**/libmediapipe_tasks_textgenai_jni.so"
         }
+        resources {
+            excludes +=
+                listOf(
+                    "DebugProbesKt.bin",
+                    "kotlin-tooling-metadata.json",
+                    "META-INF/AL2.0",
+                    "META-INF/LGPL2.1",
+                    "META-INF/DEPENDENCIES",
+                    "META-INF/INDEX.LIST",
+                )
+        }
     }
 
     val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -165,6 +176,7 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.lifecycle:lifecycle-process:2.11.0")
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)

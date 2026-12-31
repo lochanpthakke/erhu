@@ -203,20 +203,25 @@ class VybeNameIndex(
     }
 }
 
+private val COMBINING_MARKS_REGEX = Regex("""\p{M}+""")
+private val NON_ALNUM_DOLLAR_REGEX = Regex("""[^\p{L}\p{N}$]+""")
+private val ARTIST_SPLIT_REGEX = Regex("""\s+(?:feat\.?|ft\.?|featuring|with|&)\s+|/|;""", RegexOption.IGNORE_CASE)
+private val IGNORED_ARTIST_KEYS = setOf("unknown", "unknown artist", "various artists")
+
 internal fun nameWords(text: String): List<String> = nameKey(text).split(' ').filter(String::isNotEmpty)
 
 internal fun nameKey(text: String): String =
     Normalizer
         .normalize(text, Normalizer.Form.NFKD)
-        .replace(Regex("""\p{M}+"""), "")
+        .replace(COMBINING_MARKS_REGEX, "")
         .lowercase(Locale.ROOT)
-        .replace(Regex("""[^\p{L}\p{N}$]+"""), " ")
+        .replace(NON_ALNUM_DOLLAR_REGEX, " ")
         .trim()
 
 internal fun artistCredits(text: String): List<String> =
-    (listOf(text) + text.split(Regex("""\s+(?:feat\.?|ft\.?|featuring|with|&)\s+|/|;""", RegexOption.IGNORE_CASE)))
+    (listOf(text) + text.split(ARTIST_SPLIT_REGEX))
         .map(String::trim)
-        .filter { it.isNotEmpty() && nameKey(it) !in setOf("unknown", "unknown artist", "various artists") }
+        .filter { it.isNotEmpty() && nameKey(it) !in IGNORED_ARTIST_KEYS }
         .distinct()
 
 internal fun containsWords(

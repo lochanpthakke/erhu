@@ -118,7 +118,9 @@ class PlaybackControllerImpl
                     host =
                         PlayerTransitionHost(
                             player = exo,
-                            resolve = transitionSettings::resolve,
+                            resolve = { outOrigin, inOrigin, outSongId, inSongId ->
+                                transitionSettings.resolve(outOrigin, inOrigin, outSongId, inSongId)
+                            },
                             abLoopEnabled = {
                                 abLoop.state?.enabled == true || soundRepository.soundSettings.value.utilities.sleepAtTrackEnd
                             },
@@ -472,8 +474,6 @@ class PlaybackControllerImpl
                     ArtworkLoader.load(context, current.uri, current.artworkUri, PRELOAD_ARTWORK_SIZE_PX)
                     for (song in upcoming) {
                         ArtworkLoader.loadForDisplay(context, song.uri, song.artworkUri, PRELOAD_DISPLAY_ARTWORK_SIZE_PX)
-                        // Reuses the @768 software bitmap in memory (< 1 ms) so notification artwork never hits disk on skip.
-                        ArtworkLoader.load(context, song.uri, song.artworkUri, PRELOAD_ARTWORK_SIZE_PX)
                     }
                 }
         }
@@ -816,14 +816,14 @@ class PlaybackControllerImpl
             private const val TAG = "PlaybackController"
             private const val POSITION_POLL_INTERVAL_MS = 250L
 
-            /** Persist the position roughly every 5 s while playing. */
-            private const val PERSIST_EVERY_N_POLLS = 20
+            /** Persist the position roughly every 60 s while playing (pause/track-change/queue edits persist immediately). */
+            private const val PERSIST_EVERY_N_POLLS = 240
             private const val PERSIST_DEBOUNCE_MS = 600L
             private const val PRELOAD_ARTWORK_DELAY_MS = 600L
             private const val PRELOAD_ARTWORK_SIZE_PX = 512
             private const val PRELOAD_DISPLAY_ARTWORK_SIZE_PX = 768
-            private const val PRELOAD_UPCOMING_TRACKS = 5
-            private const val PRELOAD_PREVIOUS_TRACKS = 2
+            private const val PRELOAD_UPCOMING_TRACKS = 2
+            private const val PRELOAD_PREVIOUS_TRACKS = 1
 
             /** Record the listening time so far about once a minute while playing. */
             private const val LISTENING_CHECKPOINT_POLLS = 240

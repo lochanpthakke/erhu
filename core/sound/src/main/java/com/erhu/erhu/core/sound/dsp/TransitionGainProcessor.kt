@@ -42,11 +42,30 @@ data class TransitionAutomation(
         return (shaped * entry).coerceIn(0f, 1f)
     }
 
-    /** Low-shelf gain in dB at [ms]; 0 without a bass swap. */
-    fun bassDbAt(ms: Double): Float = if (!spec.bassSwap) 0f else spec.bassDb(role, progress(ms).coerceIn(0f, 1f))
+    private val track get() = spec.effectiveTrack(role)
+
+    val hasBass: Boolean get() = track.hasBassCut || spec.bassSwap
+    val hasMidDuck: Boolean get() = track.midDuck
+    val hasFilter: Boolean get() = track.hasFilter || spec.filter.affects(role)
+    val hasEcho: Boolean get() = track.echoOut
+    val echoDelayMs: Int get() = track.echoDelayMs
+
+    /** Low-shelf gain in dB at [ms]; 0 without a bass cut/swap. */
+    fun bassDbAt(ms: Double): Float = if (!hasBass) 0f else spec.bassDb(role, progress(ms).coerceIn(0f, 1f))
+
+    /** Mid/vocal duck gain in dB at [ms] (works independently on either track). */
+    fun midDuckDbAt(ms: Double): Float {
+        if (!track.midDuck) return 0f
+        val t = progress(ms).coerceIn(0f, 1f)
+        val depth = if (role == TransitionRole.OUTGOING) t else 1f - t
+        return TransitionSpec.MID_DUCK_DB * depth
+    }
+
+    /** Normalized transition progress 0..1 (negative during lead-in). */
+    fun normalizedProgress(ms: Double): Float = progress(ms)
 
     /** The filter sweep on this track at [ms], or null when this track is not filtered. */
-    fun filterAt(ms: Double): FilterSetting? = spec.filter.settingAt(role, progress(ms))
+    fun filterAt(ms: Double): FilterSetting? = spec.filterSettingAt(role, progress(ms))
 
     /** True once an incoming automation is over and the audio plays unchanged again. */
     fun isFinished(ms: Double): Boolean = role == TransitionRole.INCOMING && progress(ms) >= 1f
@@ -88,8 +107,14 @@ class TransitionGainProcessor(
     private var frame = 0L
     private var filters: Array<BiquadFilter> = emptyArray()
     private var filterDb = 0f
+    private var midFilters: Array<BiquadFilter> = emptyArray()
+    private var midFilterDb = 0f
     private var passFilters: Array<PassFilter> = emptyArray()
     private var passSetting: FilterSetting? = null
+    private var echoBuffer: FloatArray = FloatArray(0)
+    private var echoLpState: FloatArray = FloatArray(0)
+    private var echoWriteFrame = 0
+    private var echoDelayFrames = 0
 
     /** True while an automation is waiting for its flush or still shaping the audio. */
     val isEngaged: Boolean get() = state.get() != State.Idle
@@ -125,8 +150,14 @@ class TransitionGainProcessor(
         frame = 0L
         filters = emptyArray()
         filterDb = 0f
+        midFilters = emptyArray()
+        midFilterDb = 0f
         passFilters = emptyArray()
         passSetting = null
+        echoBuffer = FloatArray(0)
+        echoLpState = FloatArray(0)
+        echoWriteFrame = 0
+        echoDelayFrames = 0
         state.compareAndSet(current, next)
     }
 
@@ -134,8 +165,13 @@ class TransitionGainProcessor(
         state.set(State.Idle)
         frame = 0L
         filters = emptyArray()
+        midFilters = emptyArray()
         passFilters = emptyArray()
         passSetting = null
+        echoBuffer = FloatArray(0)
+        echoLpState = FloatArray(0)
+        echoWriteFrame = 0
+        echoDelayFrames = 0
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -164,20 +200,30 @@ class TransitionGainProcessor(
         val float = format.encoding == C.ENCODING_PCM_FLOAT
         val bytesPerFrame = channels * if (float) Float.SIZE_BYTES else Short.SIZE_BYTES
         val automation = running.automation
-        val bass = automation.spec.bassSwap
-        val sweep = automation.spec.filter.affects(automation.role)
-        prepareFilters(channels, bass, sweep)
+        val bass = automation.hasBass
+        val midDuck = automation.hasMidDuck
+        val echo = automation.hasEcho
+        val sweep = automation.hasFilter
+        prepareFilters(channels, sampleRate, bass, midDuck, sweep, echo, automation.echoDelayMs)
         val source = input.order(ByteOrder.nativeOrder())
         while (source.remaining() >= bytesPerFrame) {
             val ms = frame * msPerFrame
             val gain = automation.gainAt(ms)
+            val t = automation.normalizedProgress(ms)
             if (frame % FILTER_UPDATE_FRAMES == 0L) {
                 if (bass) updateFilters(automation.bassDbAt(ms), sampleRate)
+                if (midDuck) updateMidFilters(automation.midDuckDbAt(ms), sampleRate)
                 if (sweep) updatePassFilters(automation.filterAt(ms), sampleRate)
             }
+            val echoTailEnv = if (echo && t >= 0f) ((1f - t) / ECHO_END_FADE).coerceIn(0f, 1f) else 0f
             for (channel in 0 until channels) {
                 val x = if (float) source.float else source.short / PCM16_SCALE
-                write(output, float, shape(channel, x, sweep, bass) * gain)
+                val dry = shape(channel, x, sweep, bass, midDuck) * gain
+                val outSample = if (echo && echoDelayFrames > 0) processEcho(channel, channels, dry, t, echoTailEnv) else dry
+                write(output, float, outSample)
+            }
+            if (echo && echoDelayFrames > 0) {
+                echoWriteFrame = (echoWriteFrame + 1) % echoDelayFrames
             }
             frame++
         }
@@ -186,31 +232,80 @@ class TransitionGainProcessor(
         if (automation.isFinished(frame * msPerFrame)) state.compareAndSet(running, State.Idle)
     }
 
-    /** One filter (and bass shelf) per channel, made once per automation and format. */
+    /** One filter (and bass shelf / mid duck / echo ring buffer) per channel, made once per automation and format. */
+    @Suppress("LongParameterList")
     private fun prepareFilters(
         channels: Int,
+        sampleRate: Int,
         bass: Boolean,
+        midDuck: Boolean,
         sweep: Boolean,
+        echo: Boolean,
+        echoDelayMs: Int,
     ) {
         if (bass && filters.size != channels) {
             filters = Array(channels) { BiquadFilter() }
             filterDb = Float.NaN
         }
+        if (midDuck && midFilters.size != channels) {
+            midFilters = Array(channels) { BiquadFilter() }
+            midFilterDb = Float.NaN
+        }
         if (sweep && passFilters.size != channels) {
             passFilters = Array(channels) { PassFilter() }
             passSetting = null
         }
+        if (echo) {
+            val neededFrames = ((echoDelayMs.toLong() * sampleRate) / MS_PER_S).toInt().coerceIn(64, sampleRate)
+            if (echoDelayFrames != neededFrames || echoBuffer.size != neededFrames * channels) {
+                echoDelayFrames = neededFrames
+                echoBuffer = FloatArray(neededFrames * channels)
+                echoLpState = FloatArray(channels)
+                echoWriteFrame = 0
+            }
+        }
     }
 
-    /** Filter sweep first, then the bass shelf: each player has its own filters, so no state is shared. */
+    /** Filter sweep first, then bass shelf, then mid/vocal duck. */
     private fun shape(
         channel: Int,
         x: Float,
         sweep: Boolean,
         bass: Boolean,
+        midDuck: Boolean,
     ): Float {
         val swept = if (sweep) passFilters[channel].process(x) else x
-        return if (bass) filters[channel].processSample(swept) else swept
+        val bassed = if (bass) filters[channel].processSample(swept) else swept
+        return if (midDuck) midFilters[channel].processSample(bassed) else bassed
+    }
+
+    /** Warm stereo feedback echo tail: feeds dry signal in, damps repeats with a gentle 1-pole low-pass. */
+    private fun processEcho(
+        channel: Int,
+        channels: Int,
+        dry: Float,
+        t: Float,
+        tailEnv: Float,
+    ): Float {
+        val idx = echoWriteFrame * channels + channel
+        val delayed = echoBuffer[idx]
+        // Gentle low-pass damping (~3.5 kHz warmth) on repeats
+        val lp = echoLpState[channel] + ECHO_LP_COEF * (delayed - echoLpState[channel])
+        echoLpState[channel] = if (lp.isFinite()) lp else 0f
+        // Feed outgoing audio into the delay line as the transition progresses
+        val send = if (t >= -0.05f) dry else 0f
+        val next = (send + echoLpState[channel] * ECHO_FEEDBACK).coerceIn(-1.5f, 1.5f)
+        echoBuffer[idx] = if (next.isFinite()) next else 0f
+        return (dry + echoLpState[channel] * ECHO_WET * tailEnv).coerceIn(-1f, 1f)
+    }
+
+    private fun updateMidFilters(
+        db: Float,
+        sampleRate: Int,
+    ) {
+        if (!midFilterDb.isNaN() && abs(db - midFilterDb) < FILTER_STEP_DB) return
+        midFilterDb = db
+        midFilters.forEach { it.configure(TransitionSpec.MID_DUCK_HZ, sampleRate, db, MID_DUCK_Q, FilterType.PEAKING) }
     }
 
     private fun write(
@@ -258,6 +353,11 @@ class TransitionGainProcessor(
         const val FILTER_UPDATE_FRAMES = 32L
         const val FILTER_STEP_DB = 0.05f
         const val SHELF_SLOPE = 0.707f
+        const val MID_DUCK_Q = 0.8f
         const val CUTOFF_STEP = 0.005f
+        const val ECHO_FEEDBACK = 0.56f
+        const val ECHO_WET = 0.65f
+        const val ECHO_LP_COEF = 0.35f
+        const val ECHO_END_FADE = 0.15f
     }
 }

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -184,22 +185,27 @@ class LibraryRepositoryImpl
                     }
                 }.distinctUntilChanged()
 
-        override fun searchSongs(query: String): Flow<List<Song>> =
-            songDao.getAllSongs().map { list ->
-                val trimmed = query.trim()
-                if (trimmed.isBlank()) {
-                    emptyList()
-                } else {
-                    list.map { it.toDomainModel() }.filter { song ->
-                        com.erhu.erhu.core.common.util.SearchNormalizer
-                            .matches(song.title, trimmed) ||
+        override fun searchSongs(query: String): Flow<List<Song>> {
+            val trimmed = query.trim()
+            if (trimmed.isBlank()) return flowOf(emptyList())
+            val prepared =
+                com.erhu.erhu.core.common.util.SearchNormalizer
+                    .prepareQuery(trimmed)
+            return songDao
+                .getAllSongs()
+                .map { list ->
+                    list
+                        .filter { song ->
                             com.erhu.erhu.core.common.util.SearchNormalizer
-                                .matches(song.artist, trimmed) ||
-                            com.erhu.erhu.core.common.util.SearchNormalizer
-                                .matches(song.album, trimmed)
-                    }
-                }
-            }
+                                .matches(song.title, prepared.rawLower) ||
+                                com.erhu.erhu.core.common.util.SearchNormalizer
+                                    .matches(song.artist, prepared.rawLower) ||
+                                com.erhu.erhu.core.common.util.SearchNormalizer
+                                    .matches(song.album, prepared.rawLower)
+                        }.map { it.toDomainModel() }
+                }.distinctUntilChanged()
+                .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        }
 
         override fun observeIsFavorite(songId: Long): Flow<Boolean> =
             songDao.observeSongById(songId).map { it?.isFavorite == true }.distinctUntilChanged()

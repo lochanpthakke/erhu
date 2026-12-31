@@ -212,10 +212,14 @@ class ThemeViewModel
             }
         }
 
+        private var sidebarGlassUpdate: Job? = null
+
         fun setSidebarGlassyness(value: Float) {
-            viewModelScope.launch {
-                themeRepository.setSidebarGlassyness(value)
-            }
+            sidebarGlassUpdate?.cancel()
+            sidebarGlassUpdate =
+                viewModelScope.launch {
+                    themeRepository.setSidebarGlassyness(value)
+                }
         }
 
         fun setUiGlassyness(value: Float) {
@@ -250,11 +254,7 @@ class ThemeViewModel
                     is AppResult.Success -> {
                         val data = result.data
                         _importMessage.value = ThemeImportMessage.Success(data.name)
-                        if (data.isSkin) {
-                            themeRepository.setAppTheme(data.themeId)
-                        } else {
-                            themeRepository.setAppTheme(data.themeId)
-                        }
+                        themeRepository.setAppTheme(data.themeId)
                     }
                     is AppResult.Error -> {
                         _importMessage.value = ThemeImportMessage.Failure(result.error.message)

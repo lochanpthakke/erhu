@@ -36,6 +36,8 @@ data class ReplayGainData(
     }
 
     companion object {
+        private val DB_SUFFIX_REGEX = Regex("(?i)\\s*dB$")
+
         fun fromTags(tags: Map<String, String>): ReplayGainData {
             val values = tags.mapKeys { it.key.lowercase(java.util.Locale.ROOT) }
 
@@ -46,7 +48,7 @@ data class ReplayGainData(
             ): Float? =
                 values[name]
                     ?.trim()
-                    ?.replace(Regex("(?i)\\s*dB$"), "")
+                    ?.replace(DB_SUFFIX_REGEX, "")
                     ?.toFloatOrNull()
                     ?.takeIf { it.isFinite() && it in min..max }
             return ReplayGainData(
@@ -71,6 +73,9 @@ internal class AudioUtilityDsp {
     private var mono = 0f
     private var balance = 0f
     private var targetGain = 1f
+    private var lastPreampDb = Float.NaN
+    private var lastReplayGain = ReplayGainData()
+    private var lastReplayGainMode = ReplayGainMode.OFF
     private var smooth = 0.001f
     private var release = 0.999f
     private var limitGain = 1f
@@ -93,7 +98,18 @@ internal class AudioUtilityDsp {
     fun beginBlock(): Boolean {
         val s = settings
         blockSettings = s
-        targetGain = 10.0.pow(s.preampDb / 20.0).toFloat() * replayGain.gain(s.replayGain)
+        val rg = replayGain
+        if (s.preampDb != lastPreampDb || rg != lastReplayGain || s.replayGain != lastReplayGainMode) {
+            lastPreampDb = s.preampDb
+            lastReplayGain = rg
+            lastReplayGainMode = s.replayGain
+            targetGain =
+                if (s.preampDb == 0f && s.replayGain == ReplayGainMode.OFF) {
+                    1f
+                } else {
+                    10.0.pow(s.preampDb / 20.0).toFloat() * rg.gain(s.replayGain)
+                }
+        }
         if (s.bassDb != bassDb) {
             bassDb = s.bassDb
             bass.forEach { it.configure(120f.coerceAtMost(rate * 0.2f), rate, bassDb, 0.707f, FilterType.LOW_SHELF) }
@@ -120,11 +136,20 @@ internal class AudioUtilityDsp {
         amplitude += (targetGain - amplitude) * smooth
         mono += ((if (s.mono) 1f else 0f) - mono) * smooth
         balance += (s.balance - balance) * smooth
-        var mean = 0f
-        for (sample in frame) mean += sample / frame.size
-        for (ch in frame.indices) {
-            val sample = (frame[ch] + (mean - frame[ch]) * mono) * amplitude
-            frame[ch] = if (bassDb != 0f) bass[ch].processSample(sample) else sample
+        val applyMono = mono > 0.00001f || s.mono
+        if (applyMono) {
+            var mean = 0f
+            val invSize = 1f / frame.size
+            for (sample in frame) mean += sample * invSize
+            for (ch in frame.indices) {
+                val sample = (frame[ch] + (mean - frame[ch]) * mono) * amplitude
+                frame[ch] = if (bassDb != 0f) bass[ch].processSample(sample) else sample
+            }
+        } else {
+            for (ch in frame.indices) {
+                val sample = frame[ch] * amplitude
+                frame[ch] = if (bassDb != 0f) bass[ch].processSample(sample) else sample
+            }
         }
     }
 

@@ -660,12 +660,24 @@ private fun MetadataSettingsSubPage(
     val sourceOptions by viewModel.metadataSourceOptions.collectAsState()
     val confidenceThreshold by viewModel.confidenceThreshold.collectAsState()
     val context = LocalContext.current
-    val hasAllFilesAccess =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            android.os.Environment.isExternalStorageManager()
-        } else {
-            true
-        }
+    var hasAllFilesAccess by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.os.Environment.isExternalStorageManager()
+            } else {
+                true
+            },
+        )
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        hasAllFilesAccess =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.os.Environment.isExternalStorageManager()
+            } else {
+                true
+            }
+        onPauseOrDispose {}
+    }
 
     SettingsPage(title = title, navigation = TopBarNavigation.Detail(onBack)) {
         SettingsSection(

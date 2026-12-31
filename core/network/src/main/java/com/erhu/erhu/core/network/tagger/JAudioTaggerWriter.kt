@@ -65,6 +65,10 @@ class JAudioTaggerWriter
                             ?: throw UnsupportedFormatException("Unknown audio format for ${request.filePath}")
 
                     val dir = workDir.get().apply { mkdirs() }
+                    val cutoff = System.currentTimeMillis() - STALE_TEMP_AGE_MS
+                    dir.listFiles()?.forEach { stale ->
+                        if (stale.isFile && stale.lastModified() < cutoff) stale.delete()
+                    }
                     val id = UUID.randomUUID().toString()
                     val backup = File(dir, "$id-original.$extension")
                     val edited = File(dir, "$id-edited.$extension")
@@ -288,10 +292,13 @@ class JAudioTaggerWriter
                 BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOptions)
                     ?: return rawBytes
 
-            val baos = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, baos)
-            bitmap.recycle()
-            return baos.toByteArray()
+            return try {
+                val baos = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+                baos.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
         }
 
         private class UnsupportedFormatException(
@@ -301,5 +308,6 @@ class JAudioTaggerWriter
         companion object {
             private const val TAG = "JAudioTaggerWriter"
             private const val MAX_IMAGE_SIZE = 1440
+            private const val STALE_TEMP_AGE_MS = 60L * 60L * 1000L
         }
     }

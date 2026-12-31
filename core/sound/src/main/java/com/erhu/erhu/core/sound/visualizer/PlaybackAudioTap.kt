@@ -118,7 +118,7 @@ class PlaybackAudioTap
             val first = writtenFrames
             if (enabled) copyMono(buffer.duplicate().order(ByteOrder.nativeOrder()), first, frames, ch)
             writtenFrames = first + frames
-            lastWriteNanos = System.nanoTime()
+            if (enabled || lastWriteNanos == 0L) lastWriteNanos = System.nanoTime()
         }
 
         /** Downmixes [frames] interleaved frames of [data] into the ring, starting at frame [first]. */

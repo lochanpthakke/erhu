@@ -151,7 +151,7 @@ class AnnouncementWorker
             }
             if (!controller.configured) return Result.success()
             val id = inputData.getString("id")
-            if (!controller.refresh(id, true)) return if (runAttemptCount < 3) Result.retry() else Result.failure()
+            if (!controller.refresh(id, force = id != null)) return if (runAttemptCount < 3) Result.retry() else Result.failure()
             if (id != null) {
                 if (inputData.getString("event") == "invalidate") notifications.cancel(id) else notifications.show(id)
             }

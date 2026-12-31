@@ -164,6 +164,23 @@ class LibraryWriter
  * A fingerprint of everything derived from a scan (albums, artists, credits, album artists, unverified
  * segments), from the entities' own values: equal fingerprints mean the same rows would be written.
  */
-internal fun derivedFingerprint(entities: LibraryEntities): String =
-    listOf(entities.albums, entities.artists, entities.crossRefs, entities.albumArtists, entities.unverified)
-        .joinToString("/") { "${it.size}:${it.hashCode()}:${it.toString().hashCode()}" }
+internal fun derivedFingerprint(entities: LibraryEntities): String {
+    var hash = -0x340d631b7bdddcdbL
+    val prime = 0x100000001b3L
+    fun mix(value: Int) {
+        hash = (hash xor value.toLong()) * prime
+    }
+    val lists =
+        arrayOf(
+            entities.albums,
+            entities.artists,
+            entities.crossRefs,
+            entities.albumArtists,
+            entities.unverified,
+        )
+    for (list in lists) {
+        mix(list.size)
+        for (item in list) mix(item.hashCode())
+    }
+    return java.lang.Long.toUnsignedString(hash, 16)
+}

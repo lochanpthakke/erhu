@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -147,19 +148,24 @@ fun PlaylistDetailScreen(
         ) { uri: android.net.Uri? ->
             if (uri != null) pickedCoverUri = uri
         }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val liveCoverPicker =
         androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
         ) { uri: android.net.Uri? ->
             if (uri != null) {
                 val tmp = java.io.File(context.cacheDir, "picked_playlist_live_$playlistId.mp4")
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        tmp.outputStream().use { output -> input.copyTo(output) }
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            tmp.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            viewModel.setOpenPlaylistLiveCover(tmp)
+                        }
+                    } catch (_: Exception) {
+                        tmp.delete()
                     }
-                    viewModel.setOpenPlaylistLiveCover(tmp)
-                } catch (_: Exception) {
-                    tmp.delete()
                 }
             }
         }

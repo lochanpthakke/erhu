@@ -31,11 +31,13 @@ sealed interface PreviewState {
 
     /**
      * Playing. [positionMs] is relative to the transition start (negative during the lead-in),
-     * [durationMs] the effective transition duration.
+     * [durationMs] the effective transition duration. [soloRole] is non-null when auditioning a
+     * single track alone.
      */
     data class Playing(
         val positionMs: Long,
         val durationMs: Int,
+        val soloRole: TransitionRole? = null,
     ) : PreviewState
 
     data class Unavailable(
@@ -64,12 +66,35 @@ class TransitionPreview
         private val _state = MutableStateFlow<PreviewState>(PreviewState.Idle)
         val state: StateFlow<PreviewState> = _state.asStateFlow()
 
+        private val _looping = MutableStateFlow(false)
+        val looping: StateFlow<Boolean> = _looping.asStateFlow()
+
         private var outgoing: ExoTailPlayer? = null
         private var incoming: ExoTailPlayer? = null
+        private var outTempoDriver: TempoRampDriver? = null
+        private var inTempoDriver: TempoRampDriver? = null
         private var startIncoming: Cancellable? = null
+        private var outReadySub: Cancellable? = null
+        private var inReadySub: Cancellable? = null
+        private var readyTimeoutJob: Job? = null
         private var ticker: Job? = null
+        private var retryJob: Job? = null
         private var resumeMain = false
         private var mainItemAtStart: Any? = null
+        private var lastRequest: PreviewRequest? = null
+
+        private data class PreviewRequest(
+            val from: Song,
+            val to: Song,
+            val spec: TransitionSpec,
+            val startOffsetMs: Long?,
+            val maxLeadInMs: Long,
+            val maxTailOutMs: Long,
+        )
+
+        fun setLooping(enabled: Boolean) {
+            _looping.value = enabled
+        }
 
         /** The user started the main player during a preview: the preview yields at once. */
         private val mainListener =
@@ -86,49 +111,47 @@ class TransitionPreview
             from: Song,
             to: Song,
             spec: TransitionSpec,
+            startOffsetMs: Long? = null,
+            maxLeadInMs: Long = LEAD_IN_MS,
+            maxTailOutMs: Long = TAIL_OUT_MS,
+        ) {
+            startInternal(from, to, spec, startOffsetMs, maxLeadInMs, maxTailOutMs, preserveMainResume = false)
+        }
+
+        /** Auditions a single track around its cue point so the user can find the exact drop or outro. */
+        fun startSolo(
+            song: Song,
+            role: TransitionRole,
+            trackStartMs: Long,
+            transitionStartRefMs: Long,
+            effectiveDurationMs: Int,
         ) {
             stop()
-            val clean = spec.sanitized()
-            val duration = clean.effectiveDurationMs(from.durationMs, to.durationMs)
-            if (from.uri.isBlank() || to.uri.isBlank() || duration < TransitionPlanner.MIN_EFFECTIVE_MS) {
+            if (song.uri.isBlank()) {
                 _state.value = PreviewState.Unavailable(R.string.transition_preview_tracks_unavailable)
                 return
             }
-            val startAt = clean.outgoingEndMs(from.durationMs) - duration
-            val incomingStart = clean.incomingStartMs.toLong()
-            val leadIn = minOf(LEAD_IN_MS, startAt)
-            resumeMain = player.playWhenReady
-            mainItemAtStart = player.currentMediaItem
-            if (resumeMain) player.pause()
-            player.addListener(mainListener)
-
+            captureAndPauseMainIfNeeded()
+            mediaSources.setSmbPlaybackBuffering(true)
             val settings = soundRepository.soundSettings.value
-            val outPlayer = ExoTailPlayer(context, settings, mediaSourceFactory = mediaSources.mediaSourceFactory()).also { outgoing = it }
-            val inPlayer = ExoTailPlayer(context, settings, mediaSourceFactory = mediaSources.mediaSourceFactory()).also { incoming = it }
-            val failed =
-                object : TailListener {
-                    override fun onAudible() = Unit
-
-                    override fun onFinished() = Unit
-
-                    override fun onError() = fail()
-                }
-            outPlayer.prepareSegment(
-                from.toMediaItem(),
-                startAt - leadIn,
-                TransitionAutomation(TransitionRole.OUTGOING, clean, duration, leadInMs = leadIn.toInt()),
+            val soloStart = trackStartMs.coerceIn(0L, (song.durationMs - 200L).coerceAtLeast(0L))
+            val soloEnd = (soloStart + SOLO_DURATION_MS).coerceAtMost(song.durationMs.coerceAtLeast(soloStart + 200L))
+            val soloPlayer =
+                ExoTailPlayer(context, settings, mediaSourceFactory = mediaSources.mediaSourceFactory()).also { outgoing = it }
+            val flatSpec = TransitionSpec(durationMs = effectiveDurationMs.coerceAtLeast(TransitionSpec.MIN_DURATION_MS))
+            // Use an automation with leadInMs larger than solo duration so gain stays 1.0 (outgoing) without shaping.
+            soloPlayer.prepareSegment(
+                song.toMediaItem(),
+                soloStart,
+                TransitionAutomation(
+                    TransitionRole.OUTGOING,
+                    flatSpec,
+                    durationMs = flatSpec.durationMs,
+                    leadInMs = (SOLO_DURATION_MS + 5_000L).toInt(),
+                ),
                 1f,
                 player.volume,
-                startAt + duration,
-                failed,
-            )
-            inPlayer.prepareSegment(
-                to.toMediaItem(),
-                incomingStart,
-                TransitionAutomation(TransitionRole.INCOMING, clean, duration),
-                1f,
-                player.volume,
-                incomingStart + duration + TAIL_OUT_MS,
+                soloEnd,
                 object : TailListener {
                     override fun onAudible() = Unit
 
@@ -137,32 +160,301 @@ class TransitionPreview
                     override fun onError() = fail()
                 },
             )
-            // The incoming track starts when the outgoing one reaches the transition point (media time).
-            startIncoming = outPlayer.atPosition(startAt) { inPlayer.start() }
-            outPlayer.start()
-            _state.value = PreviewState.Playing(-leadIn, duration)
+            soloPlayer.start()
+            _state.value = PreviewState.Playing(soloStart - transitionStartRefMs, effectiveDurationMs, soloRole = role)
             ticker =
                 scope.launch {
                     while (isActive && outgoing != null) {
-                        _state.value = PreviewState.Playing(previewPosition(startAt, incomingStart), duration)
+                        val pos = (outgoing?.positionMs ?: soloStart) - transitionStartRefMs
+                        _state.value = PreviewState.Playing(pos, effectiveDurationMs, soloRole = role)
                         delay(TICK_MS)
                     }
                 }
         }
 
-        /** Stops the preview and frees both players; resumes the main player if the preview paused it. */
-        fun stop() {
+        private fun startInternal(
+            from: Song,
+            to: Song,
+            spec: TransitionSpec,
+            startOffsetMs: Long?,
+            maxLeadInMs: Long,
+            maxTailOutMs: Long,
+            preserveMainResume: Boolean,
+            retryCount: Int = 0,
+        ) {
+            retryJob?.cancel()
+            retryJob = null
+            if (preserveMainResume) {
+                releasePlayersOnly()
+            } else {
+                stop()
+            }
+            val clean = spec.sanitized()
+            val duration = clean.effectiveDurationMs(from.durationMs, to.durationMs)
+            if (from.uri.isBlank() || to.uri.isBlank() || duration < TransitionPlanner.MIN_EFFECTIVE_MS) {
+                _state.value = PreviewState.Unavailable(R.string.transition_preview_tracks_unavailable)
+                return
+            }
+            val boundedTailOut = maxTailOutMs.coerceIn(100L, MAX_VISIBLE_TAIL_MS)
+            lastRequest = PreviewRequest(from, to, clean, startOffsetMs, maxLeadInMs, boundedTailOut)
+            val startAt = (clean.outgoingEndMs(from.durationMs) - duration).coerceAtLeast(0L)
+            val rawIncomingStart = clean.incomingStartMs.toLong()
+            val entryDelayMs = if (rawIncomingStart < 0L) (-rawIncomingStart).coerceAtMost((duration - 50).toLong().coerceAtLeast(0L)) else 0L
+            val incomingStart = rawIncomingStart.coerceAtLeast(0L).coerceAtMost((to.durationMs - 200L).coerceAtLeast(0L))
+            val maxLeadIn = minOf(maxLeadInMs.coerceAtLeast(0L), startAt)
+            val requestedOffset = startOffsetMs?.coerceIn(-maxLeadIn, duration.toLong() + boundedTailOut - 100L) ?: -maxLeadIn
+            if (!preserveMainResume) captureAndPauseMainIfNeeded()
+            mediaSources.setSmbPlaybackBuffering(true)
+
+            val settings = soundRepository.soundSettings.value
+            val inPlayer = ExoTailPlayer(context, settings, mediaSourceFactory = mediaSources.mediaSourceFactory()).also { incoming = it }
+            val failed =
+                object : TailListener {
+                    override fun onAudible() = Unit
+
+                    override fun onFinished() = Unit
+
+                    override fun onError() = handlePreviewError(retryCount)
+                }
+            val onDone =
+                object : TailListener {
+                    override fun onAudible() = Unit
+
+                    override fun onFinished() {
+                        val req = lastRequest
+                        if (_looping.value && req != null) {
+                            startInternal(
+                                req.from,
+                                req.to,
+                                req.spec,
+                                req.startOffsetMs,
+                                req.maxLeadInMs,
+                                req.maxTailOutMs,
+                                preserveMainResume = true,
+                            )
+                        } else {
+                            stop()
+                        }
+                    }
+
+                    override fun onError() = handlePreviewError(retryCount)
+                }
+
+            if (requestedOffset < entryDelayMs) {
+                val outPlayer = ExoTailPlayer(context, settings, mediaSourceFactory = mediaSources.mediaSourceFactory()).also { outgoing = it }
+                val outSeekMs = (startAt + requestedOffset).coerceIn(0L, (from.durationMs - 200L).coerceAtLeast(0L))
+                val outLeadInMs = (-requestedOffset).toInt()
+                val outTrack = clean.effectiveTrack(TransitionRole.OUTGOING)
+                val inTrack = clean.effectiveTrack(TransitionRole.INCOMING)
+                val outInitT = (requestedOffset.toFloat() / duration.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val outInitRatio = if (outTrack.hasTempoRamp) outTrack.tempoRatioAt(outInitT) else 1f
+                val inInitRatio = if (inTrack.hasTempoRamp) inTrack.tempoRatioAt(0f) else 1f
+                outPlayer.prepareSegment(
+                    from.toMediaItem(),
+                    outSeekMs,
+                    TransitionAutomation(TransitionRole.OUTGOING, clean, duration, leadInMs = outLeadInMs),
+                    outInitRatio,
+                    player.volume,
+                    (startAt + duration).coerceAtMost(from.durationMs.coerceAtLeast(outSeekMs + 100L)),
+                    failed,
+                )
+                inPlayer.prepareSegment(
+                    to.toMediaItem(),
+                    incomingStart,
+                    TransitionAutomation(TransitionRole.INCOMING, clean, duration, leadInMs = -entryDelayMs.toInt()),
+                    inInitRatio,
+                    player.volume,
+                    (incomingStart + (duration - entryDelayMs) + boundedTailOut).coerceAtMost(to.durationMs.coerceAtLeast(incomingStart + 100L)),
+                    onDone,
+                )
+                if (outTrack.hasTempoRamp && !outTrack.keyLock) {
+                    outPlayer.setSpeedAndPitch(outInitRatio, outInitRatio)
+                }
+                if (inTrack.hasTempoRamp && !inTrack.keyLock) {
+                    inPlayer.setSpeedAndPitch(inInitRatio, inInitRatio)
+                }
+                val triggerAt = (startAt + entryDelayMs - INCOMING_START_LEAD_MS).coerceAtLeast(outSeekMs)
+                outTempoDriver =
+                    TempoRampDriver(
+                        role = TransitionRole.OUTGOING,
+                        track = outTrack,
+                        baseSpeed = 1f,
+                        basePitch = 1f,
+                        startMediaMs = startAt,
+                        durationMs = duration,
+                        positionProvider = { outPlayer.positionMs },
+                        applySpeedPitch = { s, p -> outPlayer.setSpeedAndPitch(s, p) },
+                    )
+                inTempoDriver =
+                    TempoRampDriver(
+                        role = TransitionRole.INCOMING,
+                        track = inTrack,
+                        baseSpeed = 1f,
+                        basePitch = 1f,
+                        startMediaMs = incomingStart - entryDelayMs,
+                        durationMs = duration,
+                        positionProvider = { inPlayer.positionMs },
+                        applySpeedPitch = { s, p -> inPlayer.setSpeedAndPitch(s, p) },
+                        onRestore = { inPlayer.setSpeedAndPitch(1f, 1f) },
+                    )
+                _state.value = PreviewState.Playing(requestedOffset, duration)
+                // Wait until both players are buffered and STATE_READY so incoming never stalls or dips at collision.
+                var started = false
+                var outReady = false
+                var inReady = false
+                val startBoth = {
+                    if (!started && outgoing === outPlayer && incoming === inPlayer) {
+                        started = true
+                        readyTimeoutJob?.cancel()
+                        readyTimeoutJob = null
+                        outReadySub?.cancel()
+                        outReadySub = null
+                        inReadySub?.cancel()
+                        inReadySub = null
+                        startIncoming =
+                            outPlayer.atPosition(triggerAt) {
+                                inPlayer.start()
+                                inTempoDriver?.start(delayFirstTick = true)
+                            }
+                        outPlayer.start()
+                        outTempoDriver?.start(delayFirstTick = true)
+                        startTicker(startAt, incomingStart, entryDelayMs, requestedOffset, duration)
+                    }
+                }
+                outReadySub =
+                    outPlayer.whenReady {
+                        outReady = true
+                        if (inReady) startBoth()
+                    }
+                inReadySub =
+                    inPlayer.whenReady {
+                        inReady = true
+                        if (outReady) startBoth()
+                    }
+                readyTimeoutJob =
+                    scope.launch {
+                        delay(READY_TIMEOUT_MS)
+                        startBoth()
+                    }
+                return
+            } else {
+                // Auditioning from at/after incoming entry: start incoming (and outgoing if still in overlap) immediately.
+                val offset = requestedOffset
+                if (offset < duration) {
+                    val outPlayer = ExoTailPlayer(context, settings, mediaSourceFactory = mediaSources.mediaSourceFactory()).also { outgoing = it }
+                    val outSeekMs = (startAt + offset).coerceIn(0L, (from.durationMs - 200L).coerceAtLeast(0L))
+                    outPlayer.prepareSegment(
+                        from.toMediaItem(),
+                        outSeekMs,
+                        TransitionAutomation(TransitionRole.OUTGOING, clean, duration, leadInMs = -offset.toInt()),
+                        1f,
+                        player.volume,
+                        (startAt + duration).coerceAtMost(from.durationMs.coerceAtLeast(outSeekMs + 100L)),
+                        failed,
+                    )
+                    outPlayer.start()
+                    outTempoDriver =
+                        TempoRampDriver(
+                            role = TransitionRole.OUTGOING,
+                            track = clean.effectiveTrack(TransitionRole.OUTGOING),
+                            baseSpeed = 1f,
+                            basePitch = 1f,
+                            startMediaMs = startAt,
+                            durationMs = duration,
+                            positionProvider = { outPlayer.positionMs },
+                            applySpeedPitch = { s, p -> outPlayer.setSpeedAndPitch(s, p) },
+                        ).also { it.start() }
+                }
+                val inSeekMs = (incomingStart + (offset - entryDelayMs)).coerceIn(0L, (to.durationMs - 200L).coerceAtLeast(0L))
+                inPlayer.prepareSegment(
+                    to.toMediaItem(),
+                    inSeekMs,
+                    TransitionAutomation(TransitionRole.INCOMING, clean, duration, leadInMs = -offset.toInt()),
+                    1f,
+                    player.volume,
+                    (incomingStart + (duration - entryDelayMs) + boundedTailOut).coerceAtMost(to.durationMs.coerceAtLeast(inSeekMs + 100L)),
+                    onDone,
+                )
+                inPlayer.start()
+                inTempoDriver =
+                    TempoRampDriver(
+                        role = TransitionRole.INCOMING,
+                        track = clean.effectiveTrack(TransitionRole.INCOMING),
+                        baseSpeed = 1f,
+                        basePitch = 1f,
+                        startMediaMs = incomingStart - entryDelayMs,
+                        durationMs = duration,
+                        positionProvider = { inPlayer.positionMs },
+                        applySpeedPitch = { s, p -> inPlayer.setSpeedAndPitch(s, p) },
+                        onRestore = { inPlayer.setSpeedAndPitch(1f, 1f) },
+                    ).also { it.start() }
+                _state.value = PreviewState.Playing(offset, duration)
+            }
+            startTicker(startAt, incomingStart, entryDelayMs, requestedOffset, duration)
+        }
+
+        private fun startTicker(
+            startAt: Long,
+            incomingStart: Long,
+            entryDelayMs: Long,
+            requestedOffset: Long,
+            duration: Int,
+        ) {
+            ticker?.cancel()
+            var lastReportedPos = requestedOffset
+            ticker =
+                scope.launch {
+                    while (isActive && (outgoing != null || incoming != null)) {
+                        val rawPos = previewPosition(startAt, incomingStart, entryDelayMs, requestedOffset)
+                        // Guard against tiny backward jumps when handing clock tracking from outgoing to incoming.
+                        val monotonicPos = maxOf(rawPos, lastReportedPos)
+                        lastReportedPos = monotonicPos
+                        _state.value = PreviewState.Playing(monotonicPos, duration)
+                        delay(TICK_MS)
+                    }
+                }
+        }
+
+        private fun captureAndPauseMainIfNeeded() {
+            if (outgoing == null && incoming == null) {
+                resumeMain = player.playWhenReady
+                mainItemAtStart = player.currentMediaItem
+                if (resumeMain) player.pause()
+                player.addListener(mainListener)
+            }
+        }
+
+        private fun releasePlayersOnly() {
             ticker?.cancel()
             ticker = null
+            outTempoDriver?.stop(restore = false)
+            outTempoDriver = null
+            inTempoDriver?.stop(restore = false)
+            inTempoDriver = null
             startIncoming?.cancel()
             startIncoming = null
+            outReadySub?.cancel()
+            outReadySub = null
+            inReadySub?.cancel()
+            inReadySub = null
+            readyTimeoutJob?.cancel()
+            readyTimeoutJob = null
             outgoing?.release()
             incoming?.release()
-            val hadPreview = outgoing != null
-            player.removeListener(mainListener)
             outgoing = null
             incoming = null
-            if (_state.value is PreviewState.Playing) _state.value = PreviewState.Idle
+        }
+
+        /** Stops the preview and frees both players; resumes the main player if the preview paused it. */
+        fun stop() {
+            val hadPreview = outgoing != null || incoming != null
+            retryJob?.cancel()
+            retryJob = null
+            releasePlayersOnly()
+            mediaSources.setSmbPlaybackBuffering(false)
+            lastRequest = null
+            player.removeListener(mainListener)
+            _state.value = PreviewState.Idle
             if (hadPreview && shouldResumeMain()) player.play()
             resumeMain = false
             mainItemAtStart = null
@@ -175,9 +467,41 @@ class TransitionPreview
         private fun previewPosition(
             startAt: Long,
             incomingStart: Long,
+            entryDelayMs: Long,
+            initialOffset: Long,
         ): Long {
             val inc = incoming?.positionMs ?: 0L
-            return if (inc > incomingStart) inc - incomingStart else (outgoing?.positionMs ?: 0L) - startAt
+            return if (initialOffset >= entryDelayMs || inc > incomingStart) {
+                (inc - incomingStart) + entryDelayMs
+            } else {
+                (outgoing?.positionMs ?: 0L) - startAt
+            }
+        }
+
+        private fun handlePreviewError(retryCount: Int) {
+            val req = lastRequest
+            if (req != null && retryCount < MAX_ERROR_RETRIES) {
+                releasePlayersOnly()
+                retryJob?.cancel()
+                retryJob =
+                    scope.launch {
+                        delay(RETRY_DELAY_MS)
+                        if (lastRequest == req) {
+                            startInternal(
+                                req.from,
+                                req.to,
+                                req.spec,
+                                req.startOffsetMs,
+                                req.maxLeadInMs,
+                                req.maxTailOutMs,
+                                preserveMainResume = true,
+                                retryCount = retryCount + 1,
+                            )
+                        }
+                    }
+            } else {
+                fail()
+            }
         }
 
         private fun fail() {
@@ -186,11 +510,20 @@ class TransitionPreview
         }
 
         private companion object {
-            /** Outgoing audio heard before the transition starts. */
-            const val LEAD_IN_MS = 4_000L
+            /** Outgoing audio heard before the transition starts (up to 6s when playhead is parked earlier). */
+            const val LEAD_IN_MS = 6_000L
 
-            /** Incoming audio heard after the transition ends. */
+            /** Incoming audio heard after the transition ends (capped to visible timeline tail). */
             const val TAIL_OUT_MS = 3_000L
-            const val TICK_MS = 50L
+            const val MAX_VISIBLE_TAIL_MS = 16_000L
+
+            /** Compensates for secondary player AudioTrack start-up so preview matches TransitionCoordinator. */
+            const val INCOMING_START_LEAD_MS = 80L
+            const val READY_TIMEOUT_MS = 2_500L
+            const val SOLO_DURATION_MS = 10_000L
+            /** 60fps smooth DAW playhead cursor updates. */
+            const val TICK_MS = 16L
+            const val MAX_ERROR_RETRIES = 1
+            const val RETRY_DELAY_MS = 250L
         }
     }

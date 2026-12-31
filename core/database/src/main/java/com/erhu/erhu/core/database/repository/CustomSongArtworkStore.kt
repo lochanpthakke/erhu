@@ -16,13 +16,9 @@ data class SavedArtworkResult(
 class CustomSongArtworkStore(
     private val directory: File,
 ) {
-    init {
-        directory.mkdirs()
-    }
-
     /**
      * Inspects [stream], detects format/animation, writes to a versioned file for [songId],
-     * and deletes any previous custom artwork for this song.
+     * and deletes any previous custom artwork for this song only after the new file succeeds.
      */
     fun save(
         songId: Long,
@@ -30,20 +26,37 @@ class CustomSongArtworkStore(
         timestamp: Long,
     ): SavedArtworkResult {
         directory.mkdirs()
-        val bytes = stream.readBytes()
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read <= 0) break
+            total += read
+            require(total <= MAX_CUSTOM_ARTWORK_BYTES) { "Custom artwork exceeds 15 MB limit" }
+            out.write(buffer, 0, read)
+        }
+        val bytes = out.toByteArray()
         val (mimeType, ext, isAnimated) = detectFormat(bytes)
-
-        // Delete any existing files for this song in our directory
-        deleteExistingForSong(songId)
 
         val targetFile = File(directory, "song_${songId}_$timestamp.$ext")
         targetFile.writeBytes(bytes)
+
+        // Delete previous versions only after the replacement is safely on disk.
+        val prefix = "song_${songId}_"
+        directory.listFiles()?.forEach { file ->
+            if (file.name.startsWith(prefix) && file.name != targetFile.name) file.delete()
+        }
 
         return SavedArtworkResult(
             file = targetFile,
             mimeType = mimeType,
             isAnimated = isAnimated,
         )
+    }
+
+    private companion object {
+        const val MAX_CUSTOM_ARTWORK_BYTES = 15 * 1024 * 1024
     }
 
     fun delete(filePath: String?) {
