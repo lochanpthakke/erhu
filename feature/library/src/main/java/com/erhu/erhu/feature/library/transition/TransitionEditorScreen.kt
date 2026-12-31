@@ -114,6 +114,7 @@ internal fun TransitionEditorScreen(
     val overviews by viewModel.overviewWaveforms.collectAsState()
     val preview by viewModel.previewState.collectAsState()
     val previewLooping by viewModel.previewLooping.collectAsState()
+    val soloRole by viewModel.soloRole.collectAsState()
     val detectedBpms by viewModel.detectedBpms.collectAsState()
     val detectingBpmIds by viewModel.detectingBpmIds.collectAsState()
 
@@ -172,7 +173,6 @@ internal fun TransitionEditorScreen(
         }
 
     val loudnessDeltaDb = remember(waves.outgoing, waves.incoming) { BeatGridHelper.loudnessDeltaDb(waves.outgoing, waves.incoming) }
-    val playingState = preview as? PreviewState.Playing
 
     Box(
         modifier =
@@ -216,7 +216,7 @@ internal fun TransitionEditorScreen(
                         overview = overviews.outgoing,
                         bpm = outBpm,
                         detectingBpm = fromTrack.song.id in detectingBpmIds,
-                        isSoloing = playingState?.soloRole == TransitionRole.OUTGOING,
+                        isSoloing = soloRole == TransitionRole.OUTGOING,
                         onDragCueStart = viewModel::beginDrag,
                         onDragCue = { viewModel.setCuePosition(TransitionRole.OUTGOING, it, refreshNow = false) },
                         onDragCueEnd = { viewModel.refreshWaveforms() },
@@ -326,7 +326,7 @@ internal fun TransitionEditorScreen(
                         overview = overviews.incoming,
                         bpm = inBpm,
                         detectingBpm = toTrack.song.id in detectingBpmIds,
-                        isSoloing = playingState?.soloRole == TransitionRole.INCOMING,
+                        isSoloing = soloRole == TransitionRole.INCOMING,
                         onDragCueStart = viewModel::beginDrag,
                         onDragCue = { viewModel.setCuePosition(TransitionRole.INCOMING, it, refreshNow = false) },
                         onDragCueEnd = { viewModel.refreshWaveforms() },
@@ -536,7 +536,7 @@ private fun TimelineBlock(
                     )
                 },
             incomingWave = pairSongs?.let { laneWave(waves.incoming, (shown ?: draft.editBase()).incomingStartMs.toLong()) },
-            playheadMs = (preview as? PreviewState.Playing)?.positionMs,
+            playheadMsFlow = viewModel.playheadMs,
             playheadAnchorMs = playheadAnchorMs,
             selectedCurve = selectedCurve,
             zoom = zoom,

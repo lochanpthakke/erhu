@@ -398,7 +398,7 @@ data class TransitionSpec(
     companion object {
         /** Duration presets: Cut (0.05s) through 16s. Custom durations are allowed within [MIN_DURATION_MS]..[MAX_DURATION_MS]. */
         val DURATION_PRESETS_MS: List<Int> = listOf(50, 500, 1_000, 2_000, 4_000, 6_000, 8_000, 12_000, 16_000)
-        const val DEFAULT_DURATION_MS = 2_000
+        const val DEFAULT_DURATION_MS = 6_000
         const val MIN_DURATION_MS = 50
         const val MAX_DURATION_MS = 24_000
 

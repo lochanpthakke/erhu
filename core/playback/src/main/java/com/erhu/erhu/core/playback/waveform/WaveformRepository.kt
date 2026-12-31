@@ -176,7 +176,7 @@ class WaveformRepository
                         fileFingerprint(downloaded.toString(), downloaded.path)
                     }
                 }
-                val cachedSize = smbSizeCache[raw]
+                val cachedSize = smbSizeCache[raw] ?: smb.cachedLength(smbRef)?.also { smbSizeCache[raw] = it }
                 if (cachedSize != null) return SourceFingerprint(raw, cachedSize, 0L)
                 return try {
                     val ds = smb.open(smbRef)

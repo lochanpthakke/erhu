@@ -48,8 +48,9 @@ internal class PairWaveformLoader(
         val margin = maxOf(contextFor(duration).toLong(), extraMarginMs)
         val outEnd = spec.outgoingEndMs(outDuration)
         val inStart = spec.incomingStartMs.toLong().coerceAtLeast(0L)
-        // Adaptive window: tight around the visible transition + context so SMB streams decode 3-4x faster!
-        val desiredWindowMs = (duration + 2L * margin + 8_000L).coerceIn(MIN_WINDOW_MS, TransitionStudioViewModel.WINDOW_MS)
+        // Adaptive window snapped to 2s buckets so small cue/duration tweaks hit the waveform memory cache.
+        val rawWindowMs = (duration + 2L * margin + 8_000L).coerceIn(MIN_WINDOW_MS, TransitionStudioViewModel.WINDOW_MS)
+        val desiredWindowMs = ((rawWindowMs + WINDOW_BUCKET_MS - 1L) / WINDOW_BUCKET_MS) * WINDOW_BUCKET_MS
         val waves = state.value
         if (!waves.outgoing.covers((outEnd - duration - margin).coerceAtLeast(0L), (outEnd + margin).coerceAtMost(outDuration))) {
             outJob = load(from, outDuration, outEnd - duration / 2, desiredWindowMs, outJob) { w -> copy(outgoing = w) }
@@ -107,7 +108,14 @@ internal class PairWaveformLoader(
     ): Job {
         previous?.cancel()
         val length = windowMs.coerceAtMost(trackMs.coerceAtLeast(1L))
-        val start = (centerMs - length / 2).coerceIn(0L, (trackMs - length).coerceAtLeast(0L))
+        val rawStart = (centerMs - length / 2).coerceIn(0L, (trackMs - length).coerceAtLeast(0L))
+        // Quantize start to 2s buckets (when not clamped to track edges) to maximize segment LRU cache hits.
+        val start =
+            if (rawStart == 0L || rawStart >= trackMs - length) {
+                rawStart
+            } else {
+                (rawStart / WINDOW_BUCKET_MS) * WINDOW_BUCKET_MS
+            }
         state.update { it.set(LaneWindow(BandWaveformLoad.Loading, start, length)) }
         return scope.launch {
             waveforms.segment(song, start, start + length, TransitionStudioViewModel.WAVEFORM_BINS).collect { load ->
@@ -118,6 +126,7 @@ internal class PairWaveformLoader(
 
     private companion object {
         const val MIN_WINDOW_MS = 14_000L
+        const val WINDOW_BUCKET_MS = 2_000L
         const val OVERVIEW_START_DELAY_MS = 350L
     }
 }

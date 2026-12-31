@@ -227,11 +227,14 @@ internal fun TrackMacroCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            IconButton(onClick = onToggleSolo, modifier = Modifier.size(40.dp)) {
+            IconButton(
+                onClick = onToggleSolo,
+                modifier = Modifier.size(40.dp),
+            ) {
                 Icon(
-                    if (isSoloing) Icons.Default.Stop else Icons.Default.Headphones,
-                    contentDescription = if (isSoloing) "Stop solo" else "Solo $roleLabel",
-                    tint = if (isSoloing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    Icons.Default.Headphones,
+                    contentDescription = if (isSoloing) "Unsolo $roleLabel" else "Solo $roleLabel",
+                    tint = if (isSoloing) AutomationColors.volume else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
             }

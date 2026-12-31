@@ -1,6 +1,8 @@
 package com.erhu.erhu.feature.library.transition
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -10,11 +12,14 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -32,6 +37,7 @@ import com.erhu.erhu.core.model.BandWaveformLoad
 import com.erhu.erhu.core.model.CurvePoint
 import com.erhu.erhu.core.model.TransitionRole
 import com.erhu.erhu.core.model.TransitionSpec
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -159,7 +165,7 @@ internal fun TransitionTimelineCanvas(
     durationMs: Int,
     outgoingWave: LaneWave?,
     incomingWave: LaneWave?,
-    playheadMs: Long?,
+    playheadMsFlow: StateFlow<Long?>,
     playheadAnchorMs: Long,
     selectedCurve: SelectedCurve?,
     zoom: Float,
@@ -191,80 +197,112 @@ internal fun TransitionTimelineCanvas(
         } else {
             stringResource(R.string.transition_timeline_cd_active, localizedDurationLabel(durationMs))
         }
-    Canvas(
-        modifier =
-            modifier
-                .semantics { contentDescription = description }
-                .pointerInput(durationMs, contextMs) {
-                    awaitEachGesture {
-                        val geometry = TimelineGeometry(size.width.toFloat(), size.height.toFloat(), durationMs, contextMs, laneGap)
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val shown = currentSpec ?: return@awaitEachGesture
-                        val options =
-                            GestureOptions(
-                                selected = currentSelected,
-                                dragLanes = currentDraggable,
-                                hitRadius = hitRadius,
-                                curveHitPx = curveHitPx,
-                                playheadHandleZonePx = playheadHandleZonePx,
-                                playheadHitHalfWidthPx = playheadHitHalfWidthPx,
-                                playheadAnchorMs = currentAnchorMs,
+    Box(modifier = modifier) {
+        // Static layer: waveforms, beat grids, and automation curves (0 Hz redraw during preview playback).
+        Canvas(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = description }
+                    .pointerInput(durationMs, contextMs) {
+                        awaitEachGesture {
+                            val geometry = TimelineGeometry(size.width.toFloat(), size.height.toFloat(), durationMs, contextMs, laneGap)
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val shown = currentSpec ?: return@awaitEachGesture
+                            val options =
+                                GestureOptions(
+                                    selected = currentSelected,
+                                    dragLanes = currentDraggable,
+                                    hitRadius = hitRadius,
+                                    curveHitPx = curveHitPx,
+                                    playheadHandleZonePx = playheadHandleZonePx,
+                                    playheadHitHalfWidthPx = playheadHitHalfWidthPx,
+                                    playheadAnchorMs = currentAnchorMs,
+                                )
+                            timelineGesture(
+                                down = down,
+                                geometry = geometry,
+                                spec = shown,
+                                options = options,
+                                handlers = currentHandlers,
+                                onHaptic = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
                             )
-                        timelineGesture(
-                            down = down,
-                            geometry = geometry,
-                            spec = shown,
-                            options = options,
-                            handlers = currentHandlers,
-                            onHaptic = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                        )
-                    }
-                },
-    ) {
-        val geometry = TimelineGeometry(size.width, size.height, durationMs, contextMs, laneGap)
-        drawWindow(geometry, colors.surfaceContainerHighest, spec != null)
-        if (showBeatGrid) {
-            if (outgoingGrid != null) {
-                drawBeatGrid(TransitionRole.OUTGOING, outgoingGrid, geometry, colors.onSurface)
+                        }
+                    },
+        ) {
+            val geometry = TimelineGeometry(size.width, size.height, durationMs, contextMs, laneGap)
+            drawWindow(geometry, colors.surfaceContainerHighest, spec != null)
+            if (showBeatGrid) {
+                if (outgoingGrid != null) {
+                    drawBeatGrid(TransitionRole.OUTGOING, outgoingGrid, geometry, colors.onSurface)
+                }
+                if (incomingGrid != null) {
+                    drawBeatGrid(TransitionRole.INCOMING, incomingGrid, geometry, colors.onSurface)
+                }
+                if (outgoingGrid == null && incomingGrid == null && spec != null) {
+                    drawFallbackPillGrid(geometry, colors.onSurface)
+                }
             }
-            if (incomingGrid != null) {
-                drawBeatGrid(TransitionRole.INCOMING, incomingGrid, geometry, colors.onSurface)
-            }
-            if (outgoingGrid == null && incomingGrid == null && spec != null) {
-                drawFallbackPillGrid(geometry, colors.onSurface)
-            }
-        }
-        drawWave(TransitionRole.OUTGOING, outgoingWave, spec, durationMs, geometry)
-        drawWave(TransitionRole.INCOMING, incomingWave, spec, durationMs, geometry)
-        drawTimeRuler(geometry, colors.onSurfaceVariant)
-        if (spec != null) {
-            // Pass 1: all unselected active curves across both tracks in muted grey.
-            TransitionRole.entries.forEach { role ->
-                TransitionEditing.activeKinds(spec, role).forEach { kind ->
-                    val curveId = SelectedCurve(role, kind)
-                    if (curveId != selectedCurve) {
-                        val pts = TransitionEditing.normalizedPoints(spec, role, kind)
-                        if (pts != null) {
-                            drawAutomationCurve(role, kind, pts, geometry, highlighted = false, pointRadius = 0f)
+            drawWave(TransitionRole.OUTGOING, outgoingWave, spec, durationMs, geometry)
+            drawWave(TransitionRole.INCOMING, incomingWave, spec, durationMs, geometry)
+            drawTimeRuler(geometry, colors.onSurfaceVariant)
+            if (spec != null) {
+                // Pass 1: all unselected active curves across both tracks in muted grey.
+                TransitionRole.entries.forEach { role ->
+                    TransitionEditing.activeKinds(spec, role).forEach { kind ->
+                        val curveId = SelectedCurve(role, kind)
+                        if (curveId != selectedCurve) {
+                            val pts = TransitionEditing.normalizedPoints(spec, role, kind)
+                            if (pts != null) {
+                                drawAutomationCurve(role, kind, pts, geometry, highlighted = false, pointRadius = 0f)
+                            }
                         }
                     }
                 }
-            }
-            // Pass 2: the single selected curve on top in its signature color with draggable handles.
-            selectedCurve?.let { active ->
-                val pts = TransitionEditing.normalizedPoints(spec, active.role, active.kind)
-                if (pts != null) {
-                    drawAutomationCurve(active.role, active.kind, pts, geometry, highlighted = true, pointRadius = pointRadius)
+                // Pass 2: the single selected curve on top in its signature color with draggable handles.
+                selectedCurve?.let { active ->
+                    val pts = TransitionEditing.normalizedPoints(spec, active.role, active.kind)
+                    if (pts != null) {
+                        drawAutomationCurve(active.role, active.kind, pts, geometry, highlighted = true, pointRadius = pointRadius)
+                    }
                 }
             }
         }
+        // Lightweight 60 fps overlay: only redraws the single vertical playhead line + cap.
+        PlayheadOverlayCanvas(
+            playheadMsFlow = playheadMsFlow,
+            playheadAnchorMs = playheadAnchorMs,
+            durationMs = durationMs,
+            contextMs = contextMs,
+            laneGap = laneGap,
+            color = colors.primary,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun PlayheadOverlayCanvas(
+    playheadMsFlow: StateFlow<Long?>,
+    playheadAnchorMs: Long,
+    durationMs: Int,
+    contextMs: Int,
+    laneGap: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val playheadMs by playheadMsFlow.collectAsState()
+    val capPath = remember { Path() }
+    Canvas(modifier = modifier) {
+        val geometry = TimelineGeometry(size.width, size.height, durationMs, contextMs, laneGap)
         val rawCursorMs = playheadMs ?: playheadAnchorMs
         val clampedCursorMs = rawCursorMs.coerceIn(-contextMs.toLong(), (durationMs + contextMs).toLong())
         drawPlayheadCursor(
             x = geometry.xOfMs(clampedCursorMs.toFloat()),
             height = size.height,
-            color = colors.primary,
+            color = color,
             isPlaying = playheadMs != null,
+            capPath = capPath,
         )
     }
 }
@@ -380,16 +418,14 @@ private suspend fun AwaitPointerEventScope.dragCurvePoint(
     onHaptic: () -> Unit,
 ) {
     down.consume()
-    var released = false
     val slop =
         withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-            awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }.also { released = it == null }
+            awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
         }
     if (slop == null) {
-        if (!released) {
-            onHaptic()
-            handlers.onRemovePoint(curve.role, curve.kind, index)
-        }
+        // Quick tap (or long-press) on an interior breakpoint removes it; endpoints are ignored by removeAutomationPoint.
+        onHaptic()
+        handlers.onRemovePoint(curve.role, curve.kind, index)
         return
     }
     handlers.onDragStart()

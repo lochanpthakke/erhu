@@ -161,6 +161,11 @@ internal class ExoTailPlayer(
             .build()
     private var listener: TailListener? = null
     private var readyListener: (() -> Unit)? = null
+    private var prewarmOnDone: (() -> Unit)? = null
+    private var prewarming = false
+    private var prewarmSeekMs = 0L
+    private var prewarmTargetVolume = 1f
+    private var lastAutomation: TransitionAutomation? = null
     private var audibleReported = false
     private var released = false
     private var endMessage: Cancellable? = null
@@ -215,6 +220,10 @@ internal class ExoTailPlayer(
                 eventTime: AnalyticsListener.EventTime,
                 playoutStartSystemTimeMs: Long,
             ) {
+                if (prewarming) {
+                    finishPrewarm()
+                    return
+                }
                 if (!audibleReported && player.playWhenReady) {
                     audibleReported = true
                     listener?.onAudible()
@@ -249,6 +258,7 @@ internal class ExoTailPlayer(
     ) {
         val item = source as? MediaItem ?: return listener.onError()
         this.listener = listener
+        lastAutomation = automation
         gain.arm(automation)
         player.addListener(playerListener)
         player.addAnalyticsListener(analytics)
@@ -277,6 +287,57 @@ internal class ExoTailPlayer(
         }
         readyListener = action
         return Cancellable { if (readyListener === action) readyListener = null }
+    }
+
+    /**
+     * Mutes and briefly runs playback until [AudioTrack] and the audio decoder are warm and active,
+     * then pauses, seeks back to [seekBackMs], re-arms [TransitionGainProcessor], and restores
+     * [targetVolume]. Subsequent [start] calls resume the warm [AudioTrack] with minimal latency.
+     */
+    fun prewarm(
+        seekBackMs: Long,
+        targetVolume: Float,
+        onWarmed: () -> Unit,
+    ): Cancellable {
+        if (released) return Cancellable {}
+        prewarming = true
+        prewarmSeekMs = seekBackMs
+        prewarmTargetVolume = targetVolume
+        prewarmOnDone = onWarmed
+        player.volume = 0f
+        player.playWhenReady = true
+        return Cancellable {
+            if (prewarmOnDone === onWarmed) {
+                prewarmOnDone = null
+                if (prewarming && !released) {
+                    prewarming = false
+                    player.playWhenReady = false
+                    lastAutomation?.let { gain.arm(it) }
+                    player.seekTo(prewarmSeekMs)
+                    player.volume = prewarmTargetVolume
+                    audibleReported = false
+                }
+            }
+        }
+    }
+
+    private fun finishPrewarm() {
+        if (!prewarming || released) return
+        prewarming = false
+        val callback = prewarmOnDone
+        prewarmOnDone = null
+        player.playWhenReady = false
+        lastAutomation?.let { gain.arm(it) }
+        player.seekTo(prewarmSeekMs)
+        player.volume = prewarmTargetVolume
+        audibleReported = false
+        if (callback != null) {
+            if (player.playbackState == Player.STATE_READY) {
+                callback()
+            } else {
+                readyListener = callback
+            }
+        }
     }
 
     /** Current position of this player (main thread). */
@@ -331,6 +392,8 @@ internal class ExoTailPlayer(
         released = true
         listener = null
         readyListener = null
+        prewarmOnDone = null
+        prewarming = false
         endMessage?.cancel()
         // The platform ramps a volume change, so stopping does not click.
         player.volume = 0f

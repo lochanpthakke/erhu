@@ -219,9 +219,12 @@ class TransitionStudioViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
         val savedSongPairs: StateFlow<List<SavedSongPair>> =
-            combine(settings.config, allSongs) { config, songs ->
+            combine(
+                settings.config.map { it.songPairs }.distinctUntilChanged(),
+                allSongs,
+            ) { songPairs, songs ->
                 val byId = songs.associateBy { it.id }
-                config.songPairs.entries.mapNotNull { (key, choice) ->
+                songPairs.entries.mapNotNull { (key, choice) ->
                     val from = byId[key.fromSongId] ?: return@mapNotNull null
                     val to = byId[key.toSongId] ?: return@mapNotNull null
                     SavedSongPair(key, from, to, choice, choice.specOrNull())
@@ -240,7 +243,9 @@ class TransitionStudioViewModel
         private val laneLoader = PairWaveformLoader(waveforms, viewModelScope, _pairWaveforms, _overviewWaveforms)
 
         val previewState: StateFlow<PreviewState> = preview.state
+        val playheadMs: StateFlow<Long?> = preview.playheadMs
         val previewLooping: StateFlow<Boolean> = preview.looping
+        val soloRole: StateFlow<TransitionRole?> = preview.soloRole
 
         /** Key of the pair currently being previewed from a list (studio or standalone), or null. */
         private val _previewingKey = MutableStateFlow<String?>(null)
@@ -343,6 +348,7 @@ class TransitionStudioViewModel
         fun openEditor(target: EditorTarget) {
             previewRestartJob?.cancel()
             preview.stop()
+            preview.setSoloRole(null)
             _previewingKey.value = null
             val config = settings.config.value
             val (original, inherited) =
@@ -719,6 +725,7 @@ class TransitionStudioViewModel
         fun cancelEditor() {
             previewRestartJob?.cancel()
             preview.stop()
+            preview.setSoloRole(null)
             _previewingKey.value = null
             laneLoader.cancel()
             _draft.value = null
@@ -749,31 +756,10 @@ class TransitionStudioViewModel
             )
         }
 
-        /** Auditions a single track (Outgoing or Incoming) around its cue point. */
+        /** DAW-style solo toggle: only hear the selected track (mutes the other without starting/stopping playback). */
         fun toggleSolo(role: TransitionRole) {
-            val current = preview.state.value as? PreviewState.Playing
-            if (current?.soloRole == role) {
-                preview.stop()
-                return
-            }
-            val draft = _draft.value ?: return
-            val (from, to) = draft.target.pairSongs() ?: return
-            val spec = draft.shown ?: draft.editBase()
-            val effectiveMs = spec.effectiveDurationMs(from.durationMs, to.durationMs).coerceAtLeast(1)
-            val song = if (role == TransitionRole.OUTGOING) from else to
-            val transitionStartRef =
-                if (role == TransitionRole.OUTGOING) {
-                    spec.outgoingEndMs(from.durationMs) - effectiveMs
-                } else {
-                    spec.incomingStartMs.toLong()
-                }
-            val soloStart =
-                if (role == TransitionRole.OUTGOING) {
-                    (transitionStartRef - SOLO_LEAD_IN_MS).coerceAtLeast(0L)
-                } else {
-                    transitionStartRef.coerceAtLeast(0L)
-                }
-            preview.startSolo(song, role, soloStart, transitionStartRef, effectiveMs)
+            val next = if (preview.soloRole.value == role) null else role
+            preview.setSoloRole(next)
         }
 
         /** If preview is actively playing (not solo), restart it smoothly after a tweak settles. */

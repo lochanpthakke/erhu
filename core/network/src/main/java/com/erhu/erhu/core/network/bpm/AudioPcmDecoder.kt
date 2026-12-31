@@ -112,6 +112,8 @@ class AudioPcmDecoder
             var size = 0
             var sum = 0f
             var summed = 0
+            var shorts = ShortArray(0)
+            var floats = FloatArray(0)
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             val deadline = System.nanoTime() + TIMEOUT_NANOS
@@ -147,20 +149,44 @@ class AudioPcmDecoder
                     }
                 }
                 if (index < 0) continue
-                val buffer = requireNotNull(codec.getOutputBuffer(index)).order(ByteOrder.nativeOrder())
+                val buffer = requireNotNull(codec.getOutputBuffer(index))
                 buffer.position(info.offset)
                 buffer.limit(info.offset + info.size)
-                val frames = if (floatPcm) info.size / (FLOAT_BYTES * channels) else info.size / (SHORT_BYTES * channels)
-                repeat(frames) {
-                    var mono = 0f
-                    repeat(channels) {
-                        mono += if (floatPcm) buffer.getFloat() else buffer.getShort() / SHORT_SCALE
+                val pcm = buffer.slice().order(ByteOrder.nativeOrder())
+                val invChannels = 1f / channels
+                if (floatPcm) {
+                    val sampleCount = info.size / FLOAT_BYTES
+                    if (floats.size < sampleCount) floats = FloatArray(sampleCount)
+                    pcm.asFloatBuffer().get(floats, 0, sampleCount)
+                    var offset = 0
+                    val limit = (sampleCount / channels) * channels
+                    while (offset < limit) {
+                        var mono = 0f
+                        for (c in 0 until channels) mono += floats[offset + c]
+                        offset += channels
+                        sum += mono * invChannels
+                        if (++summed == step) {
+                            if (size < out.size) out[size++] = sum / step
+                            sum = 0f
+                            summed = 0
+                        }
                     }
-                    sum += mono / channels
-                    if (++summed == step) {
-                        if (size < out.size) out[size++] = sum / step
-                        sum = 0f
-                        summed = 0
+                } else {
+                    val sampleCount = info.size / SHORT_BYTES
+                    if (shorts.size < sampleCount) shorts = ShortArray(sampleCount)
+                    pcm.asShortBuffer().get(shorts, 0, sampleCount)
+                    var offset = 0
+                    val limit = (sampleCount / channels) * channels
+                    while (offset < limit) {
+                        var mono = 0f
+                        for (c in 0 until channels) mono += shorts[offset + c] / SHORT_SCALE
+                        offset += channels
+                        sum += mono * invChannels
+                        if (++summed == step) {
+                            if (size < out.size) out[size++] = sum / step
+                            sum = 0f
+                            summed = 0
+                        }
                     }
                 }
                 codec.releaseOutputBuffer(index, false)

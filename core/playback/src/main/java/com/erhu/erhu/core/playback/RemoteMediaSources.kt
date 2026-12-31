@@ -11,6 +11,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
 import com.erhu.erhu.core.model.RemoteAccessException
 import com.erhu.erhu.core.model.RemoteRef
 import com.erhu.erhu.core.model.RemoteStreamResolver
@@ -61,7 +63,12 @@ class RemoteMediaSources
                 ::resolve,
             )
 
-        fun mediaSourceFactory(): MediaSource.Factory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory())
+        fun mediaSourceFactory(): MediaSource.Factory =
+            DefaultMediaSourceFactory(
+                context,
+                DefaultExtractorsFactory()
+                    .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING),
+            ).setDataSourceFactory(dataSourceFactory())
 
         internal val smbCacheSettings get() = smb.audioCache.settings
         private val smbPrefetchMutex = kotlinx.coroutines.sync.Mutex()

@@ -239,6 +239,9 @@ class SmbLibrary @Inject constructor(
         }
     }
 
+    /** Returns the cached byte length for [ref] if already known locally, avoiding a network open. */
+    fun cachedLength(ref: RemoteRef): Long? = audioCache.length(audioCache.key(ref))
+
     fun open(ref: RemoteRef): MediaDataSource {
         if (sources.source(ref.sourceId)?.provider != provider || credentials.load(ref.sourceId) == null) {
             throw IOException("SMB source is unavailable or needs sign-in")

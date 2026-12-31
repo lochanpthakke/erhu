@@ -206,15 +206,29 @@ class TransitionGainProcessor(
         val sweep = automation.hasFilter
         prepareFilters(channels, sampleRate, bass, midDuck, sweep, echo, automation.echoDelayMs)
         val source = input.order(ByteOrder.nativeOrder())
+        // Update gain every ~0.67 ms (32 frames at 48 kHz, 1 frame at 1 kHz test rate) with linear per-frame ramp.
+        val gainBlockFrames = (sampleRate / GAIN_BLOCK_RATE_HZ).toLong().coerceIn(1L, FILTER_UPDATE_FRAMES)
+        var blockGain = automation.gainAt(frame * msPerFrame)
+        var gainStep = 0f
+        var blockT = automation.normalizedProgress(frame * msPerFrame)
+        var tStep = 0f
         while (source.remaining() >= bytesPerFrame) {
-            val ms = frame * msPerFrame
-            val gain = automation.gainAt(ms)
-            val t = automation.normalizedProgress(ms)
+            if (frame % gainBlockFrames == 0L) {
+                val ms = frame * msPerFrame
+                val nextMs = (frame + gainBlockFrames) * msPerFrame
+                blockGain = automation.gainAt(ms)
+                gainStep = (automation.gainAt(nextMs) - blockGain) / gainBlockFrames
+                blockT = automation.normalizedProgress(ms)
+                tStep = (automation.normalizedProgress(nextMs) - blockT) / gainBlockFrames
+            }
             if (frame % FILTER_UPDATE_FRAMES == 0L) {
+                val ms = frame * msPerFrame
                 if (bass) updateFilters(automation.bassDbAt(ms), sampleRate)
                 if (midDuck) updateMidFilters(automation.midDuckDbAt(ms), sampleRate)
                 if (sweep) updatePassFilters(automation.filterAt(ms), sampleRate)
             }
+            val gain = blockGain
+            val t = blockT
             val echoTailEnv = if (echo && t >= 0f) ((1f - t) / ECHO_END_FADE).coerceIn(0f, 1f) else 0f
             for (channel in 0 until channels) {
                 val x = if (float) source.float else source.short / PCM16_SCALE
@@ -225,6 +239,8 @@ class TransitionGainProcessor(
             if (echo && echoDelayFrames > 0) {
                 echoWriteFrame = (echoWriteFrame + 1) % echoDelayFrames
             }
+            blockGain += gainStep
+            blockT += tStep
             frame++
         }
         // A partial frame cannot occur with valid PCM; pass any stray bytes through unchanged.
@@ -351,6 +367,7 @@ class TransitionGainProcessor(
 
         /** Coefficients follow the automation every 32 frames (under 1 ms) in steps of at most 0.05 dB. */
         const val FILTER_UPDATE_FRAMES = 32L
+        const val GAIN_BLOCK_RATE_HZ = 1_500
         const val FILTER_STEP_DB = 0.05f
         const val SHELF_SLOPE = 0.707f
         const val MID_DUCK_Q = 0.8f

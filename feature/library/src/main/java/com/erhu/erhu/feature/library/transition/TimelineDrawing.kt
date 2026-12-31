@@ -10,14 +10,10 @@ import com.erhu.erhu.core.model.AutomationKind
 import com.erhu.erhu.core.model.BandLevels
 import com.erhu.erhu.core.model.BandWaveformLoad
 import com.erhu.erhu.core.model.CurvePoint
-import com.erhu.erhu.core.model.PassType
-import com.erhu.erhu.core.model.TransitionCurve
-import com.erhu.erhu.core.model.TransitionFilter
 import com.erhu.erhu.core.model.TransitionRole
 import com.erhu.erhu.core.model.TransitionSpec
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.ln
 
 // Drawing of the transition timeline (see TransitionTimelineCanvas).
 
@@ -152,6 +148,7 @@ internal fun DrawScope.drawPlayheadCursor(
     height: Float,
     color: Color,
     isPlaying: Boolean,
+    capPath: Path = Path(),
 ) {
     if (x !in 0f..size.width) return
     // Full-height crisp cursor line
@@ -164,16 +161,14 @@ internal fun DrawScope.drawPlayheadCursor(
     // Draggable top cap (small inverted trapezoid / pentagon handle)
     val capHalf = 10f
     val capH = 14f
-    val cap =
-        Path().apply {
-            moveTo(x - capHalf, 0f)
-            lineTo(x + capHalf, 0f)
-            lineTo(x + capHalf, capH * 0.55f)
-            lineTo(x, capH)
-            lineTo(x - capHalf, capH * 0.55f)
-            close()
-        }
-    drawPath(cap, color = color)
+    capPath.reset()
+    capPath.moveTo(x - capHalf, 0f)
+    capPath.lineTo(x + capHalf, 0f)
+    capPath.lineTo(x + capHalf, capH * 0.55f)
+    capPath.lineTo(x, capH)
+    capPath.lineTo(x - capHalf, capH * 0.55f)
+    capPath.close()
+    drawPath(capPath, color = color)
 }
 
 /** The level the track plays at, at transition time [ms] (outside the window: before = start level, after = end level). */
@@ -208,15 +203,27 @@ internal fun DrawScope.drawWave(
         return
     }
     val levels = load.levels
+    val sizeCount = levels.size
+    if (sizeCount == 0 || wave.binMs <= 0f) return
     val mid = geometry.laneMid(role)
     val half = geometry.laneHeight / 2
-    val barWidth = (geometry.width / levels.size.coerceAtLeast(1) * BAR_OVERLAP).coerceAtLeast(1.5f)
-    for (i in 0 until levels.size) {
+    val minVisibleMs = -geometry.contextMs.toFloat()
+    val maxVisibleMs = (geometry.durationMs + geometry.contextMs).toFloat()
+    val firstBin = floor((minVisibleMs - wave.startMs) / wave.binMs).toInt().coerceIn(0, sizeCount - 1)
+    val lastBin = ceil((maxVisibleMs - wave.startMs) / wave.binMs).toInt().coerceIn(0, sizeCount - 1)
+    if (firstBin > lastBin) return
+    val binStep = (geometry.msPerPixel / wave.binMs).toInt().coerceAtLeast(1)
+    val visibleBars = ((lastBin - firstBin) / binStep).coerceAtLeast(1)
+    val barWidth = (geometry.width / visibleBars * BAR_OVERLAP).coerceAtLeast(1.5f)
+    var i = firstBin
+    while (i <= lastBin) {
         val ms = wave.startMs + i * wave.binMs
         val x = geometry.xOfMs(ms)
-        if (x < 0f || x > geometry.width) continue
-        val gain = levelAt(role, spec, ms, durationMs)
-        drawBands(levels, i, x, mid, half, barWidth, gain)
+        if (x in 0f..geometry.width) {
+            val gain = levelAt(role, spec, ms, durationMs)
+            drawBands(levels, i, x, mid, half, barWidth, gain)
+        }
+        i += binStep
     }
 }
 
@@ -310,81 +317,6 @@ internal fun DrawScope.drawAutomationCurve(
     }
 }
 
-internal fun DrawScope.drawVolume(
-    role: TransitionRole,
-    spec: TransitionSpec,
-    geometry: TimelineGeometry,
-    pointRadius: Float,
-) {
-    val path = Path()
-    for (i in 0..CURVE_STEPS) {
-        val t = i / CURVE_STEPS.toFloat()
-        val point = Offset(geometry.xOfT(t), geometry.yOfGain(role, spec.gain(role, t)))
-        if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-    }
-    drawPath(path, AutomationColors.volume, style = CURVE_STROKE)
-    if (pointRadius <= 0f) return
-    TransitionEditing.curveOf(spec, role).points.forEach { p ->
-        val center = Offset(geometry.xOfT(p.t), geometry.yOfGain(role, p.gain))
-        drawCircle(Color.White, pointRadius + 2f, center)
-        drawCircle(AutomationColors.volume, pointRadius, center)
-    }
-}
-
-/** Bass: full bass on the lane's centre line, cut at the lane's bottom edge. */
-internal fun DrawScope.drawBass(
-    role: TransitionRole,
-    spec: TransitionSpec,
-    geometry: TimelineGeometry,
-    showHandle: Boolean = false,
-    handleRadius: Float = 0f,
-) {
-    val path = Path()
-    for (i in 0..CURVE_STEPS) {
-        val t = i / CURVE_STEPS.toFloat()
-        val depth = spec.bassDb(role, t) / TransitionSpec.BASS_CUT_DB
-        val point = Offset(geometry.xOfT(t), geometry.laneMid(role) + depth * geometry.laneHeight / 2)
-        if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-    }
-    drawPath(path, AutomationColors.eq, style = CURVE_STROKE)
-    if (showHandle && role == TransitionRole.OUTGOING && handleRadius > 0f) {
-        val x = geometry.xOfT(spec.bassSwapAt)
-        // Vertical swap guide across both lanes + draggable handle in the center
-        drawLine(AutomationColors.eq.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, geometry.height), strokeWidth = 3f)
-        val cy = geometry.height / 2f
-        drawCircle(Color.White, handleRadius + 3f, Offset(x, cy))
-        drawCircle(AutomationColors.eq, handleRadius, Offset(x, cy))
-    }
-}
-
-/** Filter: open on the centre line; a high-pass rises towards the top as it thins, a low-pass falls as it darkens. */
-internal fun DrawScope.drawFilter(
-    role: TransitionRole,
-    filter: TransitionFilter,
-    geometry: TimelineGeometry,
-) {
-    val path = Path()
-    for (i in 0..CURVE_STEPS) {
-        val t = i / CURVE_STEPS.toFloat()
-        val setting = filter.settingAt(role, t) ?: return
-        val depth =
-            when (setting.type) {
-                PassType.HIGH_PASS -> -logPosition(setting.hz, TransitionFilter.HIGH_PASS_OPEN_HZ, TransitionFilter.HIGH_PASS_THIN_HZ)
-                PassType.LOW_PASS -> logPosition(setting.hz, TransitionFilter.LOW_PASS_OPEN_HZ, TransitionFilter.LOW_PASS_DARK_HZ)
-            }
-        val point = Offset(geometry.xOfT(t), geometry.laneMid(role) + depth * geometry.laneHeight / 2)
-        if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
-    }
-    drawPath(path, AutomationColors.filter, style = CURVE_STROKE)
-}
-
-/** 0 at [open], 1 at [closed], even in pitch. */
-private fun logPosition(
-    hz: Float,
-    open: Float,
-    closed: Float,
-): Float = (ln(hz / open) / ln(closed / open)).coerceIn(0f, 1f)
-
 private val CURVE_STROKE = Stroke(width = LINE_WIDTH)
 private val INACTIVE_CURVE_STROKE = Stroke(width = 2.6f)
 private const val INACTIVE_CURVE_ALPHA = 0.48f
@@ -394,7 +326,6 @@ private const val DIM_ALPHA = 0.28f
 private const val BAR_OVERLAP = 1.9f
 private const val WAVE_SCALE = 5.2f
 private const val LINE_WIDTH = 5.5f
-private const val CURVE_STEPS = 96
 private const val BEAT1_WIDTH = 2.6f
 private const val BEAT1_CAP_WIDTH = 5f
 private const val BEAT_CAP_PX = 14f

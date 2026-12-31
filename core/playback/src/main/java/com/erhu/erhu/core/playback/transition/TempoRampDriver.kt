@@ -43,8 +43,8 @@ internal class TempoRampDriver(
                     lastAppliedPitch = pitch
                     applySpeedPitch(speed, pitch)
                 }
-                if (role == TransitionRole.INCOMING && rawT >= 1f) {
-                    stop(restore = true)
+                if (rawT >= 1f) {
+                    stop(restore = role == TransitionRole.INCOMING)
                 } else {
                     handler.postDelayed(this, TICK_MS)
                 }

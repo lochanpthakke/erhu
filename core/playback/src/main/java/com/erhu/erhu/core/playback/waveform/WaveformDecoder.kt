@@ -123,7 +123,22 @@ internal class WaveformDecoder(
                 (if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L)
                     .takeIf { it > 0 } ?: (fallbackDurationMs * MICROS_PER_MS)
             require(durationUs > 0 || rangeUs != null) { "Unknown duration" }
-            if (rangeUs != null) extractor.seekTo(rangeUs.first, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            if (rangeUs != null) {
+                if (mime.equals("audio/mpeg", ignoreCase = true) && rangeUs.first > 0L) {
+                    // Stagefright MediaExtractor.seekTo() on MP3s without a Xing/VBRI table estimates
+                    // by CBR bitrate and can drift 0.3–1.5s late in a track; stepping compressed frame
+                    // headers from 0 gives exact frame-counted timestamps matching ExoPlayer's
+                    // Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING.
+                    val targetUs = (rangeUs.first - MP3_PREROLL_US).coerceAtLeast(0L)
+                    var stepped = 0
+                    while (extractor.sampleTime in 0L until targetUs) {
+                        if (++stepped and 63 == 0) currentCoroutineContext().ensureActive()
+                        if (!extractor.advance()) break
+                    }
+                } else {
+                    extractor.seekTo(rangeUs.first, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                }
+            }
 
             val decoder = MediaCodec.createDecoderByType(mime).also { codec = it }
             decoder.configure(format, null, null, 0)
@@ -204,6 +219,7 @@ internal class WaveformDecoder(
     private companion object {
         const val TIMEOUT_US = 10_000L
         const val MICROS_PER_MS = 1_000L
+        const val MP3_PREROLL_US = 100_000L
         const val DEFAULT_SAMPLE_RATE = 44_100
     }
 }
